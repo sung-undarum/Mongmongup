@@ -1,4 +1,4 @@
-/* 몽몽업 확장 — 오프스크린: 화면 없이 발췌 이미지를 그린다 (app.js 의 window.MM 을 쓴다) */
+/* 먼백업 확장 — 오프스크린: 화면 없이 발췌 이미지를 그린다 (app.js 의 window.MM 을 쓴다) */
 chrome.runtime.onMessage.addListener(function (msg, sender, send) {
   if (!msg || !/^mm-/.test(msg.type || '')) return false;
   (async function () {

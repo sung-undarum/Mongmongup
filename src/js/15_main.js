@@ -102,7 +102,7 @@ function showHelp(){
   '<li><b>꾸미기</b>에서 바꾼 값은 그 테마 안에서만, 테마마다 기억됩니다.</li>'+
   '<li><b>테마 편집</b>을 켜면 글상자 위치 · 여백 · 배경 · 오버레이 · 정렬(가로/세로/정가운데) · 가이드가 열립니다.</li></ul>'+
   '<h4>강조 기호</h4><ul><li><code>**굵게**</code> <code>*기울임*</code> <code>~~취소선~~</code> <code>__밑줄__</code> <code>~~~물결~~~</code> <code>==형광==</code> <code># 제목</code> — 꾸미기에서 모양 입히기 · 기호만 지우기 · 그대로 중 고릅니다.</li></ul>';
-  Modal.open({title:'몽몽업 사용법',body:b,buttons:[{t:'글꼴 저작권',fn:()=>{ showLicenses(); return false; }},{t:'닫기',pri:true}]});
+  Modal.open({title:'먼백업 사용법',body:b,buttons:[{t:'글꼴 저작권',fn:()=>{ showLicenses(); return false; }},{t:'닫기',pri:true}]});
 }
 
 /* ---------- 부팅 ---------- */
@@ -176,6 +176,7 @@ function wire(){
   on(document,'keydown',function(e){
     const typing=/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||'');
     const mod=e.ctrlKey||e.metaKey;
+    if(isTxMode()){ if(mod&&e.key.toLowerCase()==='s'){ e.preventDefault(); txDownload(Settings.txFmt||'txt'); } return; }
     if(mod&&e.key.toLowerCase()==='s'){ e.preventDefault(); doExport(); return; }
     if(typing) return;
     if(mod&&e.key.toLowerCase()==='z'){ e.preventDefault(); if(e.shiftKey) Hist.redo(); else Hist.undo(); }
@@ -186,12 +187,18 @@ function wire(){
   /* 글 칸이 아닌 곳에 붙여넣어도 받아 준다 */
   on(document,'paste',function(e){
     const t=e.target; if(t&&(/INPUT|TEXTAREA/.test(t.tagName)||t.isContentEditable)) return;
+    if(isTxMode()){   /* 텍스트 발췌: 아무 데나 붙여넣어도 원본에 */
+      const h=e.clipboardData.getData('text/html'), x=e.clipboardData.getData('text/plain');
+      if(h||x){ e.preventDefault(); txAppend(h?TXL.sanitizePastedHTML(h):esc(x).replace(/\n/g,'<br>')); toast('원본에 붙여넣었습니다'); }
+      return;
+    }
     let text=e.clipboardData.getData('text/plain'); const html=e.clipboardData.getData('text/html');
     if(html&&/<(em|i)\b/i.test(html)&&!/\*[^*\n]+\*/.test(text)) text=htmlToMarked(html);
     if(text.trim()){ e.preventDefault(); loadText(text); toast('붙여넣었습니다'); }
   });
   wireStage();
   wireGrips();
+  if(!ENV.offscreen) Mode.wire();
   if(ENV.popup) wirePopup();
 }
 /* 패널 ↔ 미리보기 손잡이: 넓은 화면은 패널 폭, 폰은 미리보기 높이. 두 번 누르면 처음대로 */

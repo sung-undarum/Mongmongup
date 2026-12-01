@@ -1,4 +1,4 @@
-/* 몽몽업 확장 — AI 사이트에서: 글을 긁으면 [바로 내보내기 · 편집 · 사이트로] 라벨이 뜬다 */
+/* 먼백업 확장 — AI 사이트에서: 글을 긁으면 [바로 내보내기 · 편집 · 사이트로] 라벨이 뜬다 */
 (function () {
   if (window.__mmContent) return;
   window.__mmContent = true;
@@ -137,7 +137,7 @@
       return;
     }
     if (r && r.error) { note('만들지 못했습니다 — ' + esc(r.error), [btn('✕', hide, 'x')], 6000); return; }
-    note('저장했습니다' + (r && r.n > 1 ? ' (' + r.n + '장)' : '') + ' · 다운로드 폴더의 몽몽업', [], 2600);
+    note('저장했습니다' + (r && r.n > 1 ? ' (' + r.n + '장)' : '') + ' · 다운로드 폴더의 먼백업', [], 2600);
     clipNow = null; themeNow = '';
   }
 

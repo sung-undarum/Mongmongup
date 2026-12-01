@@ -1,12 +1,12 @@
 {
   "manifest_version": 3,
-  "name": "몽몽업 · 발췌 이미지",
-  "short_name": "몽몽업",
+  "name": "먼백업 · 발췌 이미지",
+  "short_name": "먼백업",
   "description": "AI 채팅에서 긁은 대화를 바로 발췌 이미지(PNG)로. 바로 내보내기 · 편집 · 사이트로.",
   "version": "1.2.0",
   "icons": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" },
   "action": {
-    "default_title": "몽몽업",
+    "default_title": "먼백업",
     "default_popup": "ext/popup.html",
     "default_icon": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png" }
   },

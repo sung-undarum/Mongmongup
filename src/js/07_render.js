@@ -292,6 +292,16 @@ function nowMemoLabel(){
   return d.getFullYear()+'년 '+(d.getMonth()+1)+'월 '+d.getDate()+'일 '+(h<12?'오전 ':'오후 ')+((h%12)||12)+':'+('0'+d.getMinutes()).slice(-2);
 }
 /* ---------- 레이아웃별 ---------- */
+/* 글 · 대사 사이에 넣은 사진 (카톡 · 메모): doc.inl=[{id,asset,at:'@top'|'@end'|블록키,pos:'before'|'after',w}] */
+function inlPhotos(ctx,at,pos){
+  return (ctx.doc.inl||[]).filter(x=>x&&x.asset&&x.at===at&&(at==='@top'||at==='@end'||(x.pos||'before')===pos));
+}
+function inlEl(x,ctx,side){
+  const w=el('div','mm-inl'+(side?' '+side:'')); w.setAttribute('data-inl',x.id);
+  const im=el('img'); im.alt=''; im.src=Assets.url(x.asset);
+  const f=el('div','mm-inl-f'); f.style.width=(x.w||100)+'%'; f.appendChild(im); w.appendChild(f);
+  return w;
+}
 const LAYOUT={
   prose:function(blocks,ctx,flow){
     const th=ctx.th, sp=th.sp;
@@ -385,12 +395,16 @@ const LAYOUT={
     }
     const ms=el('div','mm-msgs');
     if(C.date){ const d=el('div','mm-date'); d.textContent=C.date; ms.appendChild(d); }
+    if(ctx.pi===0) inlPhotos(ctx,'@top').forEach(x=>ms.appendChild(inlEl(x,ctx,'c')));
     let prev=null;
+    const sideOf=b=>{ if(!b||!b.who||b.sys||b.kind==='n') return 'c'; const inf=whoInfo(b.who,ctx); return inf.me?'me':'you'+(th.sp.avatar?' av':''); };
     blocks.forEach(function(b,i){
+      inlPhotos(ctx,b.key,'before').forEach(x=>{ ms.appendChild(inlEl(x,ctx,sideOf(b))); prev=null; });
+      const after=()=>inlPhotos(ctx,b.key,'after').forEach(x=>{ ms.appendChild(inlEl(x,ctx,sideOf(b))); prev=null; });
       let n=commonBlock(b,ctx);
-      if(n){ ms.appendChild(n); prev=null; return; }
+      if(n){ ms.appendChild(n); prev=null; after(); return; }
       if(b.sys||b.kind==='n'||(b.kind==='t'&&!b.who)){
-        n=blkEl(b,'mm-csys'); n.appendChild(textEl(b,th,'span')); ms.appendChild(n); prev=null; return;
+        n=blkEl(b,'mm-csys'); n.appendChild(textEl(b,th,'span')); ms.appendChild(n); prev=null; after(); return;
       }
       const info=b.who?whoInfo(b.who,ctx):null;
       const me=!!(info&&info.me);
@@ -406,7 +420,9 @@ const LAYOUT={
       if(C.time&&last&&b.time){ const tm=el('span','mm-ct'); tm.textContent=b.time; cl.appendChild(tm); }
       cc.appendChild(cl); n.appendChild(cc);
       ms.appendChild(n); prev=b;
+      after();
     });
+    if(ctx.pi===ctx.last) inlPhotos(ctx,'@end').forEach(x=>ms.appendChild(inlEl(x,ctx,'c')));
     ph.appendChild(ms);
     if(C.input){ const ip=el('div','mm-input'); ip.innerHTML='<span class="pl">＋</span><span class="bx"></span><span class="sd"></span>'; ph.appendChild(ip); }
     flow.appendChild(ph);
@@ -442,7 +458,11 @@ const LAYOUT={
         if(M.date&&b.when){ const d=el('div','mm-mdate'); d.textContent=memoWhenLabel(b.when); w.appendChild(d); }
         if(b.tag){ const g=el('div','mm-mtag'); g.textContent=b.tag; w.appendChild(g); }
         if(b.title){ const t=textEl({key:b.key+'#t',text:b.title},th,'div','mm-mtitle'); w.appendChild(t); }
-        const bd=el('div','mm-mbody'); body(b.text,b.key,bd); w.appendChild(bd);
+        const bd=el('div','mm-mbody');
+        inlPhotos(ctx,b.key,'before').forEach(x=>bd.appendChild(inlEl(x,ctx)));
+        body(b.text,b.key,bd);
+        inlPhotos(ctx,b.key,'after').forEach(x=>bd.appendChild(inlEl(x,ctx)));
+        w.appendChild(bd);
         flow.appendChild(w);
       });
       home();
@@ -454,7 +474,13 @@ const LAYOUT={
     const title=M.head||ctx.doc.title;
     if(title){ const t=el('div','mm-mtitle'); t.textContent=title; w.appendChild(t); }
     const bd=el('div','mm-mbody');
-    blocks.forEach(function(b){ const n=commonBlock(b,ctx)||blkEl(b,'mm-mp'); if(!n.firstChild) n.appendChild(textEl(b,th)); bd.appendChild(n); });
+    if(ctx.pi===0) inlPhotos(ctx,'@top').forEach(x=>bd.appendChild(inlEl(x,ctx)));
+    blocks.forEach(function(b){
+      inlPhotos(ctx,b.key,'before').forEach(x=>bd.appendChild(inlEl(x,ctx)));
+      const n=commonBlock(b,ctx)||blkEl(b,'mm-mp'); if(!n.firstChild) n.appendChild(textEl(b,th)); bd.appendChild(n);
+      inlPhotos(ctx,b.key,'after').forEach(x=>bd.appendChild(inlEl(x,ctx)));
+    });
+    if(ctx.pi===ctx.last) inlPhotos(ctx,'@end').forEach(x=>bd.appendChild(inlEl(x,ctx)));
     w.appendChild(bd); flow.appendChild(w);
     home();
   }
@@ -697,6 +723,7 @@ function buildPage(blocks,ctx,pi,total){
     if(th.text.align==='justify') flow.style.wordBreak='normal';
     /* 바탕 없이 사진에 바로 얹을 때: 그 면 색으로 아주 옅은 번짐 — 잔점 위에서도 읽히게 */
     if(bi===0&&regionHalo) flow.style.textShadow='0 0 .18em '+withAlpha(regionHalo,.9)+',0 0 .5em '+withAlpha(regionHalo,.7);   /* 양쪽 맞춤은 글자 단위로 끊어야 띄어쓰기가 벌어지지 않는다 */
+    ctx.pi=pi; ctx.last=total-1;
     (LAYOUT[th.layout]||LAYOUT.prose)(parts[bi]||[],ctx,flow);
     box.appendChild(flow);
     boxes.appendChild(box);

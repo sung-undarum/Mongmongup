@@ -3,35 +3,44 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>몽몽업 · 발췌 이미지 메이커</title>
+<title>먼백업 · 발췌 이미지 메이커</title>
 <meta name="description" content="AI 채팅 발췌를 붙여넣으면 바로 PNG 발췌 이미지로 만들어 주는 편집기.">
 <meta name="theme-color" content="#ececed">
 <link rel="icon" href="icons/icon-48.png" type="image/png">
-<link rel="stylesheet" href="app.css?v=20261201.0640">
+<link rel="stylesheet" href="app.css?v=20261201.0719">
 </head>
 <body>
 <header class="topbar">
   <div class="tb-left">
     <button class="btn ico hide-m" id="btnRailL" title="왼쪽 패널 접기"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
-    <span class="mark"><i></i><span>몽몽업</span></span>
-    <input id="docTitle" class="doc-title" placeholder="제목 (파일 이름)" spellcheck="false" autocomplete="off">
+    <span class="mark"><i></i><span>먼백업</span></span>
+    <div class="modesw" id="modeSw" role="tablist" aria-label="만들 것">
+      <button data-mode="img" role="tab"><span class="l-long">발췌 이미지</span><span class="l-short">이미지</span></button>
+      <button data-mode="tx" role="tab"><span class="l-long">텍스트 발췌</span><span class="l-short">텍스트</span></button>
+    </div>
+    <input id="docTitle" class="doc-title img-only" placeholder="제목 (파일 이름)" spellcheck="false" autocomplete="off">
   </div>
   <div class="tb-right">
-    <button class="btn ico hide-m" id="btnUndo" title="되돌리기 (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
-    <button class="btn ico hide-m" id="btnRedo" title="다시 실행 (Ctrl+Shift+Z)"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
-    <span class="tb-sep hide-m"></span>
+    <button class="btn ico hide-m img-only" id="btnUndo" title="되돌리기 (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+    <button class="btn ico hide-m img-only" id="btnRedo" title="다시 실행 (Ctrl+Shift+Z)"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+    <span class="tb-sep hide-m img-only"></span>
     <button class="btn ico" id="btnDark" title="어두운 화면"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button>
     <button class="btn ico" id="btnHelp" title="사용법 · 글꼴 저작권">?</button>
-    <button class="btn ghost" id="btnEditTheme" title="테마 편집 켜기/끄기"><span>테마 편집</span></button>
-    <span class="exp-wrap">
+    <button class="btn ghost img-only" id="btnEditTheme" title="테마 편집 켜기/끄기"><span>테마 편집</span></button>
+    <button class="btn ghost tx-only" id="btnTxCopy" title="결과 복사">복사</button>
+    <span class="exp-wrap tx-only">
+      <button class="btn primary" id="btnTxSave">TXT<span class="tb-lbl">&nbsp;저장</span></button><button class="btn primary exp-more" id="btnTxSaveOpt" aria-label="다른 형식으로 저장">▾</button>
+      <div class="menu" id="txMenu" hidden></div>
+    </span>
+    <span class="exp-wrap img-only">
       <button class="btn primary" id="btnExport">PNG<span class="tb-lbl">&nbsp;저장</span></button><button class="btn primary exp-more" id="btnExportOpt" aria-label="저장 설정">▾</button>
       <div class="menu" id="expMenu" hidden></div>
     </span>
   </div>
 </header>
-<nav class="favbar" id="favBar" aria-label="즐겨찾는 테마"></nav>
+<nav class="favbar img-only" id="favBar" aria-label="즐겨찾는 테마"></nav>
 
-<main class="shell">
+<main class="shell img-only">
   <aside class="rail rail-l" id="railL">
     <div class="rail-head">
       <div class="tabsw" id="tabs">
@@ -66,7 +75,35 @@
   </aside>
 </main>
 
+<main class="txapp tx-only" id="txApp">
+  <aside class="rail rail-l tx-rail" id="txRail">
+    <div class="rail-head">
+      <div class="tabsw" id="txTabs">
+        <button data-tab="in" class="on">입력</button>
+        <button data-tab="clean">정리</button>
+        <button data-tab="name">이름</button>
+        <button data-tab="review">검토</button>
+        <button data-tab="epub">EPUB</button>
+      </div>
+    </div>
+    <div class="rail-scroll" id="txScroll">
+      <div data-pane="in" id="txIn"></div>
+      <div data-pane="clean" id="txClean" hidden></div>
+      <div data-pane="name" id="txName" hidden></div>
+      <div data-pane="review" id="txReview" hidden></div>
+      <div data-pane="epub" id="txEpub" hidden></div>
+    </div>
+  </aside>
+  <section class="tx-stage" id="txStage">
+    <div class="tx-bar" id="txBar"></div>
+    <div class="tx-view" id="txView">
+      <div class="tx-empty" id="txEmpty"><b>정리할 채팅을 넣어 주세요</b><span>왼쪽 <b>입력</b>에 채팅방을 긁어 붙여넣거나, 백업 파일(MHT · HTML · Markdown · TXT)을 여세요. 유저 · 캐릭터 응답, 지문 · 대사를 나눠 정리합니다.</span></div>
+      <article class="tx-doc" id="txDoc" hidden></article>
+    </div>
+  </section>
+</main>
+
 <div id="modals"></div>
-<script src="app.js?v=20261201.0640"></script>
+<script src="app.js?v=20261201.0719"></script>
 </body>
 </html>

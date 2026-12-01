@@ -1,4 +1,4 @@
-/* 몽몽업 확장 — 도구 막대 팝업 */
+/* 먼백업 확장 — 도구 막대 팝업 */
 (async function () {
   const $ = s => document.querySelector(s);
   const st = await chrome.storage.local.get('settings');

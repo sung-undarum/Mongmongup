@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """확장앱 꾸러미(zip) 만들기 — 풀어서 크롬 '압축해제된 확장 프로그램 로드'로 바로 설치.
 
-  python3 tools/pack_ext.py          가벼운 꾸러미 (글꼴은 몽몽업 사이트에서 받아 옴) → dist/mongmongup-extension.zip
+  python3 tools/pack_ext.py          가벼운 꾸러미 (글꼴은 먼백업 사이트에서 받아 옴) → dist/mongmongup-extension.zip
   python3 tools/pack_ext.py --full   글꼴까지 넣은 꾸러미 (인터넷 없이도 됨, 수십 MB) → dist/mongmongup-extension-full.zip
 """
 import os, sys, json, zipfile
@@ -11,17 +11,17 @@ FULL = '--full' in sys.argv
 TOP = 'mongmongup-extension'
 FILES = ['manifest.json', 'app.js', 'app.css', 'index.html']
 DIRS = ['ext', 'icons', 'assets'] + (['fonts'] if FULL else [])
-INSTALL = """몽몽업 확장앱 설치
+INSTALL = """먼백업 확장앱 설치
 
 1. 이 zip 을 풀면 mongmongup-extension 폴더가 생깁니다. (설치한 뒤에도 폴더는 지우지 말고 두세요)
 2. 크롬 주소창에 chrome://extensions 를 열고 오른쪽 위 '개발자 모드'를 켭니다.
 3. '압축해제된 확장 프로그램을 로드합니다'를 누르고 mongmongup-extension 폴더를 고릅니다.
-4. 주소창 옆 퍼즐 조각 아이콘에서 몽몽업을 고정해 두면 편합니다.
+4. 주소창 옆 퍼즐 조각 아이콘에서 먼백업을 고정해 두면 편합니다.
 
 %s
-업데이트: 새 zip 을 같은 자리에 덮어 풀고, chrome://extensions 에서 몽몽업의 새로고침(↻)을 누르세요.
+업데이트: 새 zip 을 같은 자리에 덮어 풀고, chrome://extensions 에서 먼백업의 새로고침(↻)을 누르세요.
 엣지 · 웨일도 확장 관리 화면에서 개발자 모드를 켜고 같은 방법으로 설치합니다.
-""" % ('글꼴이 모두 들어 있어 인터넷 없이도 씁니다.' if FULL else '글꼴은 몽몽업 사이트(sung-undarum.github.io/Mongmongup)에서 받아 옵니다 — 인터넷이 연결돼 있어야 합니다.')
+""" % ('글꼴이 모두 들어 있어 인터넷 없이도 씁니다.' if FULL else '글꼴은 먼백업 사이트(sung-undarum.github.io/Mongmongup)에서 받아 옵니다 — 인터넷이 연결돼 있어야 합니다.')
 
 def main():
     os.makedirs(os.path.join(ROOT, 'dist'), exist_ok=True)

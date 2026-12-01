@@ -53,8 +53,8 @@ const Backup={
         await this.api(rp+'/git/refs',{method:'POST',body:{ref:'refs/heads/'+this.cfg.branch,sha:def.object.sha}});
         return def.object.sha;
       }
-      await this.api(rp+'/contents/'+this.cfg.dir+'/README.md',{method:'PUT',body:{message:'몽몽업 백업 폴더 만들기',branch:this.cfg.branch,
-        content:btoa(unescape(encodeURIComponent('# 몽몽업 백업\n\n몽몽업 발췌 이미지 메이커가 테마 · 캐릭터 · 사진 · 설정을 백업하는 폴더입니다.\n')))}});
+      await this.api(rp+'/contents/'+this.cfg.dir+'/README.md',{method:'PUT',body:{message:'먼백업 백업 폴더 만들기',branch:this.cfg.branch,
+        content:btoa(unescape(encodeURIComponent('# 먼백업 백업\n\n먼백업 발췌 이미지 메이커가 테마 · 캐릭터 · 사진 · 설정을 백업하는 폴더입니다.\n')))}});
       const r2=await this.api(rp+'/git/ref/heads/'+br);
       return r2.object.sha;
     }
@@ -95,7 +95,7 @@ const Backup={
       let nt;
       try{ nt=await this.api(rp+'/git/trees',{method:'POST',body:{base_tree:commit.tree.sha,tree:tree}}); }
       catch(e){ /* 지울 파일이 이미 없으면 422 — 지우기 빼고 다시 */ nt=await this.api(rp+'/git/trees',{method:'POST',body:{base_tree:commit.tree.sha,tree:tree.filter(t=>t.sha!==null)}}); }
-      const nc=await this.api(rp+'/git/commits',{method:'POST',body:{message:'몽몽업 백업 '+new Date().toLocaleString('ko-KR'),tree:nt.sha,parents:[head]}});
+      const nc=await this.api(rp+'/git/commits',{method:'POST',body:{message:'먼백업 백업 '+new Date().toLocaleString('ko-KR'),tree:nt.sha,parents:[head]}});
       for(let i=0;i<3;i++){
         try{ await this.api(rp+'/git/refs/heads/'+encodeURIComponent(c.branch),{method:'PATCH',body:{sha:nc.sha}}); break; }
         catch(e){ if(i===2) throw e; await sleep(700*(i+1)); }
@@ -119,7 +119,7 @@ const Backup={
       const tr=await this.api(rp+'/git/trees/'+ref.object.sha+'?recursive=1');
       const mine=(tr.tree||[]).filter(t=>t.type==='blob'&&t.path.indexOf(c.dir+'/')===0);
       const libF=mine.find(t=>t.path===c.dir+'/library.json');
-      if(!libF){ if(o.quiet) return 0; throw new Error('이 저장소에 몽몽업 백업이 없습니다'); }
+      if(!libF){ if(o.quiet) return 0; throw new Error('이 저장소에 먼백업 백업이 없습니다'); }
       const dec=async sha=>{ const b=await this.api(rp+'/git/blobs/'+sha); const bin=atob(b.content.replace(/\n/g,'')); const u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); return JSON.parse(new TextDecoder().decode(u)); };
       const lib=await dec(libF.sha);
       const items=Object.assign({},lib.items||{});
@@ -161,14 +161,14 @@ const Backup={
       const d=await this.collect();
       const items=Object.assign({},d.lib,d.files);
       const blob=new Blob([JSON.stringify({mongmongup:'backup',v:1,t:Date.now(),items:items})],{type:'application/json'});
-      downloadBlob(blob,'몽몽업_백업_'+stamp()+'.json');
+      downloadBlob(blob,'먼백업_백업_'+stamp()+'.json');
       toast('백업 파일을 저장했습니다');
     }finally{ busy(false); }
   },
   importFile:async function(){
     const f=await pickFile('.json,application/json'); if(!f) return;
     let o; try{ o=JSON.parse(await readFile(f,'text')); }catch(e){ toast('백업 파일을 읽지 못했습니다','warn'); return; }
-    if(!o||!o.items){ if(o&&(o.theme||o.layout)){ const id=await Themes.importJson(o.theme||o); applyTheme(id); toast('테마 파일로 불러왔습니다'); return; } toast('몽몽업 백업 파일이 아닙니다','warn'); return; }
+    if(!o||!o.items){ if(o&&(o.theme||o.layout)){ const id=await Themes.importJson(o.theme||o); applyTheme(id); toast('테마 파일로 불러왔습니다'); return; } toast('먼백업 백업 파일이 아닙니다','warn'); return; }
     const how=await Modal.choice('백업 불러오기',Object.keys(o.items).length+'개 항목이 있습니다.',[
       {t:'합치기',d:'둘 중 더 최근에 고친 것을 남깁니다',v:'merge'},{t:'백업으로 덮어쓰기',d:'백업에 있는 것은 모두 백업 것으로',v:'over'}]);
     if(!how) return;

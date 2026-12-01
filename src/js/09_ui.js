@@ -150,10 +150,11 @@ const UI={
   },
   select:function(opts,val,fn){
     const s=el('select','tx');
-    let grp=null,lastG=null;
+    const grps={};   /* 같은 분류는 한 묶음에 */
     opts.forEach(function(o){
-      if(o.g&&o.g!==lastG){ grp=el('optgroup'); grp.label=o.g; s.appendChild(grp); lastG=o.g; }
-      const op=el('option'); op.value=o.v; op.textContent=o.l; (o.g?grp:s).appendChild(op);
+      let grp=null;
+      if(o.g){ grp=grps[o.g]; if(!grp){ grp=grps[o.g]=el('optgroup'); grp.label=o.g; s.appendChild(grp); } }
+      const op=el('option'); op.value=o.v; op.textContent=o.l; (grp||s).appendChild(op);
     });
     s.value=val;
     on(s,'change',()=>fn(s.value));

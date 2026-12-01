@@ -783,13 +783,13 @@ function paneSettings(){
   /* 화면 */
   const gu=UI.grp('앱 화면',{fold:true,key:'app'});
   gu.body.appendChild(UI.fld('어두운 화면',UI.toggle(document.documentElement.classList.contains('dark'),v=>setDark(v))));
-  gu.body.appendChild(el('div','hint','몽몽업 '+VERSION));
+  gu.body.appendChild(el('div','hint','먼백업 '+VERSION));
   p.appendChild(gu);
   $('#railScroll').scrollTop=keep;
 }
 function showLicenses(){
   const b=el('div','help-b');
-  b.appendChild(el('p','hint','몽몽업에 미리 넣어 둔 글꼴과 저작권입니다. 글꼴은 웹에서 빨리 쓰도록 글자 범위별 조각(woff2)으로 나눠 두었고, 글꼴 파일 자체를 팔거나 나눠 주는 용도로는 쓸 수 없습니다. 만든 발췌 이미지는 자유롭게 쓰셔도 됩니다.'));
+  b.appendChild(el('p','hint','먼백업에 미리 넣어 둔 글꼴과 저작권입니다. 글꼴은 웹에서 빨리 쓰도록 글자 범위별 조각(woff2)으로 나눠 두었고, 글꼴 파일 자체를 팔거나 나눠 주는 용도로는 쓸 수 없습니다. 만든 발췌 이미지는 자유롭게 쓰셔도 됩니다.'));
   const seen={};
   Fonts.list.forEach(function(f){
     const L=f.license||{}; const key=L.name+L.holder;

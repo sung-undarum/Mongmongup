@@ -1,4 +1,4 @@
-/* 몽몽업 확장 — 백그라운드
+/* 먼백업 확장 — 백그라운드
    · 등록한 AI 사이트에 content.js 를 건다
    · 바로 내보내기: 오프스크린 문서에서 그리고 다운로드
    · 편집: 팝업 창으로 편집기 · 사이트로: 발췌짤 사이트(또는 확장 안 편집기) 열기
@@ -88,7 +88,7 @@ async function openSite(clip) {
 /* 한글 파일 이름을 거절하는 환경이 있다 — 그러면 영문 이름으로 */
 async function saveDownload(f, i) {
   const clean = f.name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_');
-  const tries = ['몽몽업/' + clean, clean, 'mongmongup/mongmongup_' + Date.now().toString(36) + '_' + i + '.png'];
+  const tries = ['먼백업/' + clean, clean, 'mongmongup/mongmongup_' + Date.now().toString(36) + '_' + i + '.png'];
   for (const name of tries) {
     try { return await chrome.downloads.download({ url: f.url, filename: name, saveAs: false, conflictAction: 'uniquify' }); }
     catch (e) { /* next */ }
@@ -177,13 +177,13 @@ async function buildMenus(force) {
   if (!force && sig === menuSig) return;
   menuSig = sig;
   await new Promise(r => chrome.contextMenus.removeAll(r));
-  chrome.contextMenus.create({ id: 'mm-edit', title: '몽몽업: 발췌 이미지 편집', contexts: ['selection'] });
-  chrome.contextMenus.create({ id: 'mm-quick', title: '몽몽업: 바로 내보내기', contexts: ['selection'] });
+  chrome.contextMenus.create({ id: 'mm-edit', title: '먼백업: 발췌 이미지 편집', contexts: ['selection'] });
+  chrome.contextMenus.create({ id: 'mm-quick', title: '먼백업: 바로 내보내기', contexts: ['selection'] });
   if (favs.length) {
-    chrome.contextMenus.create({ id: 'mm-qpick', title: '몽몽업: 테마 골라 내보내기', contexts: ['selection'] });
+    chrome.contextMenus.create({ id: 'mm-qpick', title: '먼백업: 테마 골라 내보내기', contexts: ['selection'] });
     favs.forEach(f => chrome.contextMenus.create({ id: 'mm-q:' + f.id, parentId: 'mm-qpick', title: '★ ' + f.name, contexts: ['selection'] }));
   }
-  chrome.contextMenus.create({ id: 'mm-site', title: '몽몽업: 발췌짤 사이트로', contexts: ['selection'] });
+  chrome.contextMenus.create({ id: 'mm-site', title: '먼백업: 발췌짤 사이트로', contexts: ['selection'] });
 }
 chrome.runtime.onInstalled.addListener(function () {
   buildMenus(true);

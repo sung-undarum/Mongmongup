@@ -1,0 +1,552 @@
+/* ============================================================
+   TEXT · 화면 — 왼쪽: 입력 · 정리 · 이름 · 검토 · EPUB / 가운데: 결과 읽기
+   ============================================================ */
+const TX_ICONS={
+  in:'<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M5 19.5h14"/>',
+  basic:'<path d="M4 7h16M4 12h10M4 17h7"/><path d="m16 15 2 2 3.5-4"/>',
+  quote:'<path d="M4.5 5.5h15v10.5H10l-5.5 4z"/><path d="M9 9.5v2M12 9.5v2M15 9.5v2"/>',
+  review:'<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
+  shield:'<path d="M12 3.5 19 6v5.5c0 4.3-3 7.6-7 9-4-1.4-7-4.7-7-9V6z"/>',
+  preset:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h5"/>'
+};
+/* 펼침 카드 — 한 번에 하나 */
+function txSec(into,key,icon,title,sum,build){
+  const U=TX.ui||(TX.ui={}), open=U.sec===key;
+  const s=el('section','sec'+(open?' open':''));
+  const h=el('button','sec-h','<span class="ic"><svg viewBox="0 0 24 24">'+(TX_ICONS[icon]||STY_ICONS[icon]||'')+'</svg></span><span class="tx"><b>'+esc(title)+'</b><small></small></span>');
+  $('small',h).textContent=sum;
+  on(h,'click',()=>{ U.sec=open?null:key; txPane(TX.tab); });
+  s.appendChild(h);
+  if(open){ const b=el('div','sec-b'); build(b); s.appendChild(b); }
+  into.appendChild(s);
+}
+const txGet=p=>getPath(TX.st,p);
+const txSetF=(p,v,live)=>{ TX.set(p,v,live); if(!live) txSums(); };
+function txSums(){ if(TX.tab==='clean'||TX.tab==='name'||TX.tab==='epub') txPane(TX.tab); }
+
+function txUi(){
+  if(!$('#txDocCss')){ const s=el('style'); s.id='txDocCss'; s.textContent=TX_DOC_CSS; document.head.appendChild(s); }
+  $$('#txTabs button').forEach(b=>on(b,'click',()=>{ TX.tab=b.getAttribute('data-tab'); try{ localStorage.setItem('mm.txTab',TX.tab); }catch(e){} txTabs(); $('#txScroll').scrollTop=0; }));
+  try{ TX.tab=localStorage.getItem('mm.txTab')||'in'; }catch(e){}
+  txBar();
+  const doc=$('#txDoc');
+  on(doc,'click',function(e){
+    const p=e.target.closest('.p[data-k]');
+    if(!p||!TX.st.sp.on) return;
+    if(getSelection&&String(getSelection())) return;   /* 글을 고르는 중이면 */
+    txWhoPop(p);
+  });
+  txTabs();
+}
+function txTabs(){
+  $$('#txTabs button').forEach(b=>b.classList.toggle('on',b.getAttribute('data-tab')===TX.tab));
+  $$('#txScroll [data-pane]').forEach(p=>{ p.hidden=p.getAttribute('data-pane')!==TX.tab; });
+  txPane(TX.tab);
+}
+function txPane(t){ ({in:txPaneIn,clean:txPaneClean,name:txPaneName,review:txPaneReview,epub:txPaneEpub}[t]||txPaneIn)(); }
+function txPaint(){
+  txDocPaint(); txStatsPaint();
+  const R=TX.res, n=R?R.dup.length+R.ooc.length+R.kw.length:0, b=$('#txTabs [data-tab="review"]');
+  if(b) b.innerHTML='검토'+(n?'<i class="tbadge">'+n+'</i>':'');
+  if(TX.tab==='review') txPaneReview();
+  if(TX.tab==='name') txNameList();
+}
+
+/* ── 가운데: 결과 ── */
+function txBar(){
+  const b=$('#txBar'); b.innerHTML='';
+  const f=el('div','tx-find');
+  const i=el('input','tx'); i.placeholder='결과에서 찾기'; i.type='search'; i.value=TX.q||'';
+  const cnt=el('span','cnt','');
+  const go=d=>{ TX.qi+=d; txFind(true); };
+  on(i,'input',debounce(()=>{ TX.q=i.value; TX.qi=0; txFind(true); },200));
+  on(i,'keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); go(e.shiftKey?-1:1); } });
+  const pv=el('button','btn ico sm','‹'), nx=el('button','btn ico sm','›'); pv.title='이전'; nx.title='다음';
+  on(pv,'click',()=>go(-1)); on(nx,'click',()=>go(1));
+  [i,cnt,pv,nx].forEach(n=>f.appendChild(n));
+  b.appendChild(f);
+  const r=el('div','tx-bar-r');
+  r.appendChild(UI.seg([['read','읽기'],['text','텍스트']],TX.st.view.mode,v=>{ TX.st.view.mode=v; TX.save(); txDocPaint(); }));
+  const fs=el('div','tx-fs');
+  const dn=el('button','btn ico sm','가−'), up=el('button','btn ico sm','가+'), v=el('span','v',TX.st.view.size+'');
+  const setS=d=>{ TX.st.view.size=clamp(TX.st.view.size+d,12,26); v.textContent=TX.st.view.size; TX.save(); txDocPaint(); };
+  on(dn,'click',()=>setS(-1)); on(up,'click',()=>setS(1)); dn.title='글자 작게'; up.title='글자 크게';
+  [dn,v,up].forEach(n=>fs.appendChild(n));
+  r.appendChild(fs);
+  b.appendChild(r);
+  TX._cnt=cnt;
+}
+function txDocPaint(){
+  const d=$('#txDoc'), R=TX.res; if(!d) return;
+  d.style.fontSize=TX.st.view.size+'px';
+  const empty=!R||!R.items.length;
+  $('#txEmpty').hidden=!empty; d.hidden=empty;
+  if(empty) return;
+  if(TX.st.view.mode==='text'){ d.className='tx-doc as-text'; d.textContent=R.text; }
+  else{ d.className='tx-doc'+(TX.st.sp.on?' who-on':''); d.innerHTML=txBodyHtml('preview'); }
+  if(TX.q) txFind(false);
+}
+function txFind(jump){
+  const d=$('#txDoc'), q=(TX.q||'').trim(), cnt=TX._cnt;
+  $$('mark.tx-hit',d).forEach(m=>{ const t=document.createTextNode(m.textContent); m.replaceWith(t); });
+  d.normalize();
+  if(!q){ if(cnt) cnt.textContent=''; return; }
+  const w=document.createTreeWalker(d,NodeFilter.SHOW_TEXT), hits=[], lq=q.toLowerCase();
+  let n; const nodes=[]; while((n=w.nextNode())) nodes.push(n);
+  nodes.forEach(function(t){
+    const v=t.nodeValue, lv=v.toLowerCase(); let i=lv.indexOf(lq), cur=t, off=0;
+    while(i>=0&&hits.length<2000){
+      const a=cur.splitText(i-off), b=a.splitText(q.length);
+      const m=el('mark','tx-hit'); a.parentNode.insertBefore(m,a); m.appendChild(a); hits.push(m);
+      cur=b; off=i+q.length; i=lv.indexOf(lq,off);
+    }
+  });
+  if(!hits.length){ if(cnt) cnt.textContent='0'; return; }
+  TX.qi=((TX.qi%hits.length)+hits.length)%hits.length;
+  hits[TX.qi].classList.add('on');
+  if(cnt) cnt.textContent=(TX.qi+1)+'/'+hits.length;
+  if(jump) hits[TX.qi].scrollIntoView({block:'center'});
+}
+
+/* 문단을 누르면: 이 문단의 화자 */
+function txWhoPop(p){
+  const key=p.getAttribute('data-k'), it=TX.res.items.find(x=>x.key===key); if(!it) return;
+  const sp=TX.st.sp, cur=sp.ovr[key];
+  const pop=el('div','tx-pop'), list=el('div','tx-pop-l');
+  pop.appendChild(el('div','tx-pop-h','이 문단의 화자'));
+  const pick=function(v){ if(v==null) delete sp.ovr[key]; else sp.ovr[key]=v; TX.save(); close(); txRun(); };
+  const opt=function(label,v,color,on_){
+    const b=el('button','tx-who'+(on_?' on':''),(color?'<i style="background:'+color+'"></i>':'<i class="no"></i>')+'<span>'+esc(label)+'</span>');
+    on(b,'click',()=>pick(v)); list.appendChild(b);
+  };
+  const autoName=it.who||(it.owner==='user'?txUserName():sp.mode==='story'?'':txCharName());
+  opt('자동'+(autoName?' ('+autoName+')':it.kind==='scene'?' (지문)':''),null,'',!cur);
+  opt('지문 · 나레이션','@narr','',cur==='@narr');
+  opt('이름 없이','@none','',cur==='@none');
+  const names=[txUserName()].concat(sp.mode==='one'||sp.char.name?[txCharName()]:[]).concat(txNames().map(n=>n.name));
+  names.filter((v,i,a)=>v&&a.indexOf(v)===i).forEach(nm=>opt(nm,nm,txColor(nm,nm===txUserName()?'user':'char'),cur===nm));
+  pop.appendChild(list);
+  const add=el('div','tx-pop-add'); const inp=el('input','tx'); inp.placeholder='새 이름';
+  const ok=UI.btn('더하기',()=>{ const v=inp.value.trim(); if(!v) return; txAddName(v,true); pick(v); },'primary sm');
+  on(inp,'keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); ok.click(); } });
+  add.appendChild(inp); add.appendChild(ok); pop.appendChild(add);
+  document.body.appendChild(pop);
+  const r=p.getBoundingClientRect(), W=Math.min(260,innerWidth-16);
+  pop.style.width=W+'px';
+  pop.style.left=clamp(r.left,8,innerWidth-W-8)+'px';
+  const H=pop.offsetHeight; let y=r.bottom+6; if(y+H>innerHeight-8) y=Math.max(8,r.top-H-6);
+  pop.style.top=y+'px';
+  p.classList.add('picking');
+  const off=function(e){ if(!pop.contains(e.target)) close(); };
+  function close(){ pop.remove(); p.classList.remove('picking'); document.removeEventListener('pointerdown',off,true); }
+  setTimeout(()=>document.addEventListener('pointerdown',off,true),0);
+}
+function txAddName(v,manual){
+  const L=TX.st.sp.names||(TX.st.sp.names=[]);
+  const parts=String(v).split(/\s*[,，、]\s*/).map(s=>s.trim()).filter(Boolean); if(!parts.length) return;
+  const nm=parts[0], ex=L.find(x=>x.name===nm);
+  if(ex){ ex.off=false; if(parts.length>1) ex.aliases=parts.slice(1); return; }
+  L.push({name:nm,aliases:parts.slice(1),color:TX_PAL[(L.length+2)%TX_PAL.length],auto:!manual});
+  TX.save();
+}
+
+/* ── 입력 ── */
+function txPaneIn(){
+  const p=$('#txIn'); p.innerHTML='';
+  const g=UI.grp('원본');
+  g.body.appendChild(el('p','grp-d','AI 채팅 화면을 긁어 붙여넣거나(서식째), 백업 파일을 여세요. <b>MHT · HTML · Markdown · TXT</b> 를 읽습니다. 유저 · 캐릭터 응답과 지문 · 대사를 알아서 나눕니다.'));
+  const row=el('div','row wrap'); row.style.marginBottom='8px';
+  row.appendChild(UI.btn(ico('file')+'파일 열기',async()=>{ const f=await pickFile('.mht,.mhtml,.html,.htm,.md,.markdown,.txt,text/*'); if(f) txLoadFile(f); },'primary sm'));
+  row.appendChild(UI.btn(ico('paste')+'붙여넣기',async()=>{
+    try{
+      if(navigator.clipboard&&navigator.clipboard.read){
+        const items=await navigator.clipboard.read();
+        for(const it of items){ if(it.types.indexOf('text/html')>=0){ const h=await (await it.getType('text/html')).text(); txAppend(TXL.sanitizePastedHTML(h)); return; } }
+      }
+      const t=await navigator.clipboard.readText(); if(t) txAppend(esc(t).replace(/\n/g,'<br>'));
+    }catch(e){ toast('아래 칸을 누르고 Ctrl+V(길게 눌러 붙여넣기) 해 주세요','warn'); const b=$('#txSrc'); if(b) b.focus(); }
+  },'ghost sm'));
+  row.appendChild(UI.btn('비우기',async()=>{
+    if(TX.st.src.html&&!(await Modal.confirm('원본을 비울까요?','붙여넣은 글과 검토 선택을 지웁니다.','비우기'))) return;
+    TX.st.src={html:'',name:''}; TX.st.dec={dup:{},ooc:{},kw:{}}; TX.save(); txSrcPaint(); txRun();
+  },'ghost sm'));
+  g.body.appendChild(row);
+  const box=el('div','tx-src'); box.id='txSrc'; box.contentEditable='true'; box.spellcheck=false;
+  box.setAttribute('data-ph','여기에 붙여넣기 — 채팅방을 통째로 긁어도 됩니다');
+  on(box,'paste',function(e){
+    const d=e.clipboardData; if(!d) return;
+    const h=d.getData('text/html'), t=d.getData('text/plain');
+    if(!h&&!t) return;
+    e.preventDefault();
+    txInsert(box,h?TXL.sanitizePastedHTML(h):esc(t).replace(/\n/g,'<br>'));
+    TX.st.dec={dup:{},ooc:{},kw:{}};
+    txSrcCommit();
+  });
+  on(box,'input',debounce(txSrcCommit,450));
+  g.body.appendChild(box);
+  const nm=el('div','hint tx-srcname'); g.body.appendChild(nm);
+  p.appendChild(g);
+  txSrcPaint();
+
+  const gr=UI.grp('범위 자르기',{fold:true,key:'txRange'});
+  gr.body.appendChild(el('p','grp-d','원본에서 이 글자로 시작해 이 글자로 끝나는 곳만 남깁니다. 비우면 처음 · 끝까지.'));
+  gr.body.appendChild(UI.fld('시작 글자',UI.text(TX.st.range.start,v=>TX.set('range.start',v),{ph:'예: 첫 대사 몇 글자'}),{stack:true}));
+  gr.body.appendChild(UI.fld('끝 글자',UI.text(TX.st.range.end,v=>TX.set('range.end',v),{ph:'예: 마지막 문장 몇 글자'}),{stack:true}));
+  p.appendChild(gr);
+
+  const gs=UI.grp('결과');
+  gs.body.appendChild(UI.fld('파일 이름',UI.text(TX.st.file,v=>{ TX.st.file=v.trim(); TX.save(); },{ph:'저장할 파일 이름'}),{stack:true}));
+  const st=el('div','tx-stats'); st.id='txStats'; gs.body.appendChild(st);
+  const ex=el('div','row wrap'); ex.style.marginTop='8px';
+  ex.appendChild(UI.btn(ico('copy')+'복사',txCopy,'primary sm'));
+  [['txt','TXT'],['html','HTML'],['md','Markdown'],['epub','EPUB']].forEach(k=>ex.appendChild(UI.btn(k[1],()=>txDownload(k[0]),'ghost sm')));
+  gs.body.appendChild(ex);
+  gs.body.appendChild(el('div','hint','Markdown 은 유저 · 캐릭터 · 지문 · 대사 · 화자를 그대로 담아, 다시 불러와 이어 고칠 수 있습니다.'));
+  p.appendChild(gs);
+  txStatsPaint();
+}
+function txInsert(box,html){
+  const sel=getSelection();
+  if(sel&&sel.rangeCount&&box.contains(sel.getRangeAt(0).commonAncestorContainer)){
+    const r=sel.getRangeAt(0); r.deleteContents();
+    const frag=r.createContextualFragment(html), last=frag.lastChild;
+    r.insertNode(frag);
+    if(last){ const r2=document.createRange(); r2.setStartAfter(last); r2.collapse(true); sel.removeAllRanges(); sel.addRange(r2); }
+  }else box.insertAdjacentHTML('beforeend',html);
+}
+function txAppend(html){
+  TX.st.src.html=(TX.st.src.html?TX.st.src.html+'<br>':'')+html; TX.st.dec={dup:{},ooc:{},kw:{}};
+  TX.save(); txSrcPaint(); txRun();
+}
+function txSrcCommit(){
+  const b=$('#txSrc'); if(!b) return;
+  const h=b.innerHTML;
+  TX.st.src.html=TXL.htmlToPlainText(h).trim()?h:'';
+  TX.save(); txRun(); txSrcName();
+}
+function txSrcPaint(){
+  const b=$('#txSrc'); if(!b) return;
+  const h=TX.st.src.html||'';
+  /* 아주 긴 원본은 칸에 다 그리지 않는다 (읽고 고치는 건 결과에서) */
+  if(h.length>1500000){ b.contentEditable='false'; b.classList.add('big'); b.innerHTML='<div class="tx-big">긴 원본 ('+Math.round(h.length/1024)+' KB) — 칸에는 보이지 않지만 그대로 정리됩니다. 새로 붙여넣으려면 <b>비우기</b>를 누르세요.</div>'; }
+  else{ b.contentEditable='true'; b.classList.remove('big'); b.innerHTML=h; }
+  txSrcName();
+}
+function txSrcName(){ const n=$('.tx-srcname'); if(n) n.textContent=TX.st.src.name?'불러온 파일 · '+TX.st.src.name:''; }
+function txStatsPaint(){
+  const n=$('#txStats'); if(!n) return;
+  const s=TX.res&&TX.res.stats; n.innerHTML='';
+  if(!s){ n.appendChild(el('div','hint','아직 글이 없습니다')); return; }
+  const fmt=v=>Number(v||0).toLocaleString('ko-KR');
+  [['글자',s.chars],['공백 빼고',s.noSpace],['문단',s.paras],['지문',s.scene],['대사',s.dlg],['유저 응답',s.user],['캐릭터 응답',s.char]].forEach(function(x){
+    n.appendChild(el('div','st','<b>'+fmt(x[1])+'</b><span>'+x[0]+'</span>'));
+  });
+}
+
+/* ── 정리 ── */
+function txPaneClean(){
+  const p=$('#txClean'); const sc=$('#txScroll'), keep=sc.scrollTop; p.innerHTML='';
+  const O=TX.st.opt, on_=v=>v?'켬':'끔';
+  const tg=(b,path,label,hint)=>b.appendChild(UI.fld(label,UI.toggle(!!txGet(path),v=>txSetF(path,v)),{hint:hint}));
+  const basicN=['removeDetails','removeEmptyLines','removeCellEmptyLines','removeHTML','removeDecor','removeEmojiParagraphs','removeTables'].filter(k=>O[k]).length;
+  txSec(p,'basic','basic','기본 정리',basicN?basicN+'개 켬':'모두 끔',function(b){
+    tg(b,'opt.removeDetails','접힘 토큰 지우기','<details> 접힘(상태창 등)을 지웁니다. 보호어가 든 줄은 남깁니다');
+    tg(b,'opt.removeEmptyLines','빈 줄 모두 없애기','문단 사이를 한 줄 바꿈으로');
+    tg(b,'opt.removeCellEmptyLines','응답 안 빈 줄만 없애기','같은 응답 안 문단은 붙이고, 응답 사이는 띄웁니다');
+    tg(b,'opt.removeHTML','HTML 태그 지우기');
+    tg(b,'opt.removeDecor','구분선 · 기호 줄 지우기','─── · ★★★ 같은 꾸밈 줄');
+    tg(b,'opt.removeEmojiParagraphs','이모지 든 문단 지우기');
+    tg(b,'opt.removeTables','표 · 코드 블록 지우기','상태창 표 · ``` 블록');
+  });
+  const QN={none:'넣지 않음',straight:'" "',doubleCurly:'“ ”',singleCurly:'‘ ’'};
+  txSec(p,'quote','quote','따옴표 · 들여쓰기','대사 따옴표 '+(QN[O.quoteStyle]||'')+' · 들여쓰기 '+on_(O.indentOutput),function(b){
+    b.appendChild(UI.fld('대사 따옴표',UI.seg([['none','없음'],['straight','" "'],['doubleCurly','“ ”'],['singleCurly','‘ ’']],O.quoteStyle,v=>txSetF('opt.quoteStyle',v))));
+    b.appendChild(UI.fld('이모지 줄',UI.seg([['none','붙임'],['only','이모지만 빼고'],['any','섞여도 빼고']],O.quoteSkipEmoji,v=>txSetF('opt.quoteSkipEmoji',v)),{hint:'이모지가 있는 줄에 따옴표를 붙일지'}));
+    tg(b,'opt.quoteSkipTags','HTML 태그 줄 빼고','<br> 같은 태그뿐인 줄은 빼고, 태그로 감싼 대사는 따옴표를 글자 쪽에');
+    tg(b,'opt.quoteSkipSymbols','기호 섞인 줄 빼고','※ 안내 · 【상태창】 처럼 기호를 단 줄');
+    tg(b,'opt.indentOutput','들여쓰기','문단 첫머리에 전각 빈칸');
+  });
+  const rv=[O.reviewDup&&'중복',O.reviewOoc&&'OOC',O.deleteContainsEnabled&&'특정 글자'].filter(Boolean);
+  txSec(p,'rules','review','검토 규칙',rv.length?rv.join(' · ')+' 검토':'끔',function(b){
+    tg(b,'opt.reviewDup','중복 답변 검토','같은 지문을 다시 보내 생긴 응답 · 같은 응답 반복을 묶어 하나만 고릅니다');
+    tg(b,'opt.reviewOoc','OOC 응답 검토','OOC 가 든 유저 지문과 그 응답을 남길지 지울지');
+    if(O.reviewOoc) b.appendChild(UI.fld('OOC 범위',UI.seg([['next','바로 다음 응답'],['cascade','이어지는 응답까지']],O.oocCascadeMode,v=>txSetF('opt.oocCascadeMode',v))));
+    tg(b,'opt.deleteContainsEnabled','특정 글자 든 문단');
+    if(O.deleteContainsEnabled){
+      b.appendChild(UI.fld('글자',UI.text(O.deleteContainsToken,v=>txSetF('opt.deleteContainsToken',v),{ph:'예: OOC, 시스템, 기록지'}),{stack:true,hint:'쉼표로 여러 개. 영어는 대소문자를 가리지 않습니다'}));
+      b.appendChild(UI.fld('처리',UI.seg([['review','확인 후 고르기'],['auto','바로 지우기']],O.deleteContainsMode,v=>txSetF('opt.deleteContainsMode',v))));
+    }
+  });
+  txSec(p,'protect','shield','보호어',O.protectEnabled&&O.protectToken?O.protectToken:'끔',function(b){
+    tg(b,'opt.protectEnabled','보호어 쓰기','이 글자가 든 문단은 어떤 정리에도 지우지 않습니다');
+    if(O.protectEnabled) b.appendChild(UI.fld('보호어',UI.text(O.protectToken,v=>txSetF('opt.protectToken',v),{ph:'예: KEEP, 중요'}),{stack:true}));
+  });
+  const P=Settings.txPresets||[];
+  txSec(p,'preset','preset','프리셋',P.length?P.map(x=>x.name).join(' · '):'저장한 설정 없음',function(b){
+    b.appendChild(el('p','grp-d','정리 · 따옴표 · 검토 · 이름 표기 설정을 이름 붙여 저장해 두고 불러옵니다. (원본 · 찾은 이름은 담지 않습니다)'));
+    const list=el('div','blist');
+    P.forEach(function(x,i){
+      const it=el('div','bitem'); it.appendChild(el('div','tx',esc(x.name)));
+      const a=el('div','act');
+      a.appendChild(UI.btn('불러오기',()=>{ txApplyPreset(x); toast('‘'+x.name+'’ 을 불러왔습니다'); },'ghost sm'));
+      const d=el('button','btn ico sm','✕'); d.title='지우기'; on(d,'click',()=>{ P.splice(i,1); Set_.set('txPresets',P); txPane('clean'); }); a.appendChild(d);
+      it.appendChild(a); list.appendChild(it);
+    });
+    b.appendChild(list);
+    b.appendChild(UI.btn('＋ 지금 설정 저장',async()=>{
+      const nm=await Modal.prompt('프리셋 이름',(P.length+1)+'번 설정','이름'); if(!nm) return;
+      const sp=clone(TX.st.sp); delete sp.names; delete sp.ovr;
+      const L=(Settings.txPresets||[]).filter(x=>x.name!==nm); L.push({name:nm,opt:clone(TX.st.opt),sp:sp});
+      Set_.set('txPresets',L); txPane('clean'); toast('저장했습니다');
+    },'ghost sm'));
+  });
+  sc.scrollTop=keep;
+}
+function txApplyPreset(x){
+  TX.st.opt=merge(clone(TX0.opt),x.opt||{});
+  const keep={names:TX.st.sp.names,ovr:TX.st.sp.ovr};
+  TX.st.sp=Object.assign(merge(clone(TX0.sp),x.sp||{}),keep);
+  TX.save(); txRun(); txPane(TX.tab);
+}
+
+/* ── 이름 ── */
+function txPaneName(){
+  const p=$('#txName'); const sc=$('#txScroll'), keep=sc.scrollTop; p.innerHTML='';
+  const sp=TX.st.sp;
+  const head=el('div','grp');
+  head.appendChild(UI.fld('이름으로 구분',UI.toggle(sp.on,v=>{ txSetF('sp.on',v); }),{hint:'대사마다 누가 말했는지 이름표를 붙입니다. 결과에서 문단을 누르면 화자를 바꿀 수 있습니다'}));
+  if(sp.on) head.appendChild(UI.fld('대화 형식',UI.seg([['one','1:1 채팅'],['story','스토리챗']],sp.mode,v=>txSetF('sp.mode',v)),{hint:sp.mode==='story'?'한 응답에 여러 캐릭터가 말합니다 — 나레이션과 화자를 따로 나눕니다':'캐릭터 하나와 주고받는 채팅'}));
+  p.appendChild(head);
+  if(!sp.on){ sc.scrollTop=keep; return; }
+  const story=sp.mode==='story';
+  const who=function(title,path,ph,hint){
+    const g=el('div','tx-role');
+    const c=el('button','tx-dot'); c.style.background=txGet(path+'.color'); c.title='색';
+    on(c,'click',()=>Picker.open({value:txGet(path+'.color'),anchor:c,onInput:v=>{ c.style.background=v; TX.st.sp[path.split('.')[1]].color=v; TX.save(); txRunSoon(); }}));
+    const i=UI.text(txGet(path+'.name'),v=>txSetF(path+'.name',v.trim()),{ph:ph});
+    g.appendChild(el('span','lb',esc(title))); g.appendChild(c); g.appendChild(i);
+    const f=el('div','fld stack'); f.appendChild(g); if(hint) f.appendChild(el('div','hint',hint));
+    return f;
+  };
+  const gu=UI.grp('유저 · 인풋');
+  gu.body.appendChild(who('유저','sp.user','내 이름 (비우면 ‘유저’)','유저가 보낸 글은 인풋으로 보고, 그 안의 대사는 이 이름이 말한 것으로 둡니다'));
+  gu.body.appendChild(UI.fld('인풋으로 묶기',UI.toggle(sp.inputBox,v=>txSetF('sp.inputBox',v)),{hint:'유저 응답을 한 덩어리로 — 결과 · HTML · EPUB 에서는 상자로, TXT 에서는 빈 줄 없이'}));
+  p.appendChild(gu);
+  const gc=UI.grp(story?'캐릭터 응답':'캐릭터');
+  gc.body.appendChild(who(story?'기본 화자':'캐릭터','sp.char',story?'비우면 이름 없이':'비우면 ‘캐릭터’',story?'이름: 대사 · [이름] · ■ 이름 줄 · 이름 "대사" 를 읽어 대사마다 화자를 붙입니다':''));
+  if(story){
+    gc.body.appendChild(UI.fld('앞 지문으로 짐작',UI.toggle(sp.guess,v=>txSetF('sp.guess',v)),{hint:'이름 없는 대사는 바로 앞 지문에 나온 이름(하나일 때)으로'}));
+    const nr=el('div','tx-sub');
+    nr.appendChild(UI.fld('지문에도 이름표',UI.toggle(sp.narr.label,v=>txSetF('sp.narr.label',v)),{hint:'나레이션을 화자처럼 따로 표시합니다'}));
+    if(sp.narr.label) nr.appendChild(who('지문','sp.narr','나레이션',''));
+    gc.body.appendChild(nr);
+  }
+  p.appendChild(gc);
+
+  const gn=UI.grp('찾은 이름 <small>색을 누르면 바꿉니다</small>');
+  const L=el('div','tx-names'); L.id='txNames'; gn.body.appendChild(L);
+  const add=el('div','row'); add.style.marginTop='8px';
+  const ai=el('input','tx'); ai.placeholder='못 찾은 이름 더하기 (이름, 별칭…)';
+  const ab=UI.btn('더하기',()=>{ const v=ai.value.trim(); if(!v) return; txAddName(v,true); ai.value=''; txRun(); txNameList(); },'primary sm');
+  on(ai,'keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); ab.click(); } });
+  add.appendChild(ai); add.appendChild(ab); gn.body.appendChild(add);
+  gn.body.appendChild(el('div','hint','더한 이름은 ‘이름: 대사’ 뿐 아니라 ‘이름 "대사"’, 이름만 있는 줄로도 찾습니다. 쉼표 뒤는 별칭(줄임말 · 애칭)'));
+  p.appendChild(gn);
+  txNameList();
+
+  const gl=UI.grp('표기');
+  gl.body.appendChild(UI.fld('이름 자리',UI.seg([['above','위에 따로'],['inline','대사 앞에']],sp.style,v=>txSetF('sp.style',v))));
+  gl.body.appendChild(UI.fld('이름 앞 기호',UI.select(TX_MARKERS.map(m=>({v:m[0],l:m[1]})),sp.marker,v=>txSetF('sp.marker',v))));
+  if(sp.marker==='custom') gl.body.appendChild(UI.fld('기호',UI.text(sp.custom,v=>txSetF('sp.custom',v),{ph:'예: ▷'})));
+  gl.body.appendChild(UI.fld('색',UI.seg([['none','없음'],['name','이름만'],['line','이름 + 대사']],sp.paint,v=>txSetF('sp.paint',v)),{hint:'HTML · EPUB · 결과 보기에 씁니다 (TXT 는 글자만)'}));
+  gl.body.appendChild(UI.fld('쓰는 곳',UI.select([{v:'output',l:'결과 · 저장 모두'},{v:'review',l:'결과 보기에서만'},{v:'noepub',l:'EPUB 에서는 빼기'}],sp.scope,v=>txSetF('sp.scope',v))));
+  const n=Object.keys(sp.ovr||{}).length;
+  if(n){
+    const r=el('div','row'); r.style.marginTop='8px';
+    r.appendChild(el('span','hint','직접 고른 화자 '+n+'곳'));
+    r.appendChild(UI.btn('모두 자동으로',()=>{ TX.st.sp.ovr={}; TX.save(); txRun(); txPane('name'); },'ghost sm'));
+    gl.body.appendChild(r);
+  }
+  p.appendChild(gl);
+  sc.scrollTop=keep;
+}
+function txNameList(){
+  const L=$('#txNames'); if(!L) return;
+  L.innerHTML='';
+  const sp=TX.st.sp, found=TX._found||{}, names=sp.names||[];
+  const cnt={}; (TX.res?TX.res.items:[]).forEach(i=>{ if(i.spk&&i.spk!=='@narr') cnt[i.spk]=(cnt[i.spk]||0)+1; });
+  if(!names.length){ L.appendChild(el('div','hint','아직 찾은 이름이 없습니다. ‘이름: 대사’ 꼴이 있으면 여기에 모입니다.')); return; }
+  names.forEach(function(n,i){
+    const r=el('div','tx-nm'+(n.off?' off':''));
+    const isU=n.name===txUserName()&&!!sp.user.name, col=isU?sp.user.color:n.color;
+    const c=el('button','tx-dot'); c.style.background=col; c.title=isU?'유저 색 (유저 · 인풋에서 바꿉니다)':'색';
+    on(c,'click',()=>Picker.open({value:col,anchor:c,onInput:v=>{ if(isU) sp.user.color=v; else n.color=v; c.style.background=v; TX.save(); txRunSoon(); }}));
+    const t=el('div','nm','<b>'+esc(n.name)+'</b>'+(n.aliases&&n.aliases.length?'<small>'+esc(n.aliases.join(', '))+'</small>':''));
+    const meta=el('span','ct',(cnt[n.name]||0)+'곳'+(isU?' · 유저':n.auto?'':' · 직접'));
+    const tg=el('button','btn ico sm',n.off?'↺':'✕'); tg.title=n.off?'다시 쓰기':'이름 아님 (끄기)';
+    on(tg,'click',()=>{ if(n.off) n.off=false; else if(!n.auto) names.splice(i,1); else n.off=true; TX.save(); txRun(); txNameList(); });
+    on(t,'click',async()=>{
+      const v=await Modal.prompt('이름 · 별칭',[n.name].concat(n.aliases||[]).join(', '),'이름, 별칭…'); if(v==null) return;
+      const parts=v.split(/\s*[,，、]\s*/).map(s=>s.trim()).filter(Boolean); if(!parts.length) return;
+      const old=n.name; n.name=parts[0]; n.aliases=parts.slice(1); n.auto=false;
+      Object.keys(sp.ovr).forEach(k=>{ if(sp.ovr[k]===old) sp.ovr[k]=n.name; });
+      TX.save(); txRun(); txNameList();
+    });
+    [c,t,meta,tg].forEach(x=>r.appendChild(x));
+    L.appendChild(r);
+  });
+}
+
+/* ── 검토 ── */
+function txPaneReview(){
+  const p=$('#txReview'); if(!p) return;
+  const sc=$('#txScroll'), keep=sc.scrollTop; p.innerHTML='';
+  const R=TX.res, D=TX.st.dec;
+  if(!R||!R.items.length){ p.appendChild(el('div','grp',''+'<p class="grp-d">글을 넣으면 지울 후보와 중복 답변을 여기서 고릅니다.</p>')); return; }
+  const prev=(t,n)=>esc(TXL.previewText?TXL.previewText(t,n||140):String(t||'').slice(0,n||140));
+  const setD=(k,key,v)=>{ D[k][key]=v; TX.save(); txRun(); };
+  /* 중복 */
+  const gd=UI.grp('중복 답변 <small>'+(TX.st.opt.reviewDup?R.dup.length+'묶음':'끔')+'</small>');
+  if(!TX.st.opt.reviewDup) gd.body.appendChild(el('p','grp-d','정리 → 검토 규칙에서 켜면 같은 지문 · 같은 응답 반복을 찾습니다.'));
+  else if(!R.dup.length) gd.body.appendChild(el('p','grp-d','반복된 지문이나 답변을 찾지 못했습니다.'));
+  R.dup.forEach(function(g,gi){
+    const c=el('div','rv-card');
+    const dec=D.dup[g.key]||'all';
+    c.appendChild(el('div','rv-h','<b>'+(g.type==='prompt'?'같은 지문을 '+g.occurrences.length+'번 보냄':'같은 답변 '+g.occurrences.length+'번')+'</b>'+(dec==='all'?'<span class="tag">모두 남김</span>':'<span class="tag on">하나만</span>')));
+    c.appendChild(el('div','rv-q',prev(g.promptText,120)));
+    const opts=el('div','rv-opts');
+    const mk=(label,v,body)=>{ const b=el('button','rv-o'+(dec===v?' on':''),'<i></i><span><b>'+label+'</b>'+(body?'<small>'+body+'</small>':'')+'</span>'); on(b,'click',()=>setD('dup',g.key,v)); opts.appendChild(b); };
+    mk('모두 남기기','all','');
+    g.occurrences.forEach((o,i)=>{ const a=o.answerBlock||o.promptBlock; if(a) mk((i+1)+'번째 남기기',a.id,prev(a.text,160)); });
+    c.appendChild(opts);
+    gd.body.appendChild(c);
+  });
+  if(R.dup.length>1){ const r=el('div','row wrap'); r.appendChild(UI.btn('모두 처음 것만',()=>{ R.dup.forEach(g=>{ const o=g.occurrences[0], a=o&&(o.answerBlock||o.promptBlock); if(a) D.dup[g.key]=a.id; }); TX.save(); txRun(); },'ghost sm')); r.appendChild(UI.btn('모두 마지막 것만',()=>{ R.dup.forEach(g=>{ const o=g.occurrences[g.occurrences.length-1], a=o&&(o.answerBlock||o.promptBlock); if(a) D.dup[g.key]=a.id; }); TX.save(); txRun(); },'ghost sm')); r.appendChild(UI.btn('되돌리기',()=>{ D.dup={}; TX.save(); txRun(); },'ghost sm')); gd.body.appendChild(r); }
+  p.appendChild(gd);
+  /* OOC */
+  const OOC=[['keep','남김'],['strip','OOC만'],['prompt','지문째'],['delete','응답까지']];
+  const go=UI.grp('OOC <small>'+(TX.st.opt.reviewOoc?R.ooc.length+'곳':'끔')+'</small>');
+  if(!TX.st.opt.reviewOoc) go.body.appendChild(el('p','grp-d','정리 → 검토 규칙에서 켜면 OOC 가 든 유저 지문을 찾습니다.'));
+  else if(!R.ooc.length) go.body.appendChild(el('p','grp-d','OOC 가 든 유저 지문을 찾지 못했습니다.'));
+  else{
+    go.body.appendChild(el('p','grp-d','<b>OOC만</b> 괄호 속 OOC 만 떼기(기본) · <b>지문째</b> 그 유저 지문을 통째로 · <b>응답까지</b> 뒤따른 응답도 함께 지웁니다.'));
+    const all=el('div','rv-all'); all.appendChild(el('span','lb','모두 한꺼번에')); all.appendChild(UI.seg(OOC,'',v=>{ R.ooc.forEach(it=>{ D.ooc[it.key]=v; }); TX.save(); txRun(); }));
+    go.body.appendChild(all);
+  }
+  R.ooc.forEach(function(it){
+    const c=el('div','rv-card'), dec=D.ooc[it.key]||'strip';
+    c.appendChild(el('div','rv-q',prev(it.promptBlock.text,200).replace(/(ooc)/ig,'<mark>$1</mark>')));
+    if(it.answerBlocks.length) c.appendChild(el('div','rv-a','응답 '+it.answerBlocks.length+'개 · '+prev(it.answerBlocks[0].text,90)));
+    c.appendChild(UI.seg(OOC,dec,v=>setD('ooc',it.key,v)));
+    go.body.appendChild(c);
+  });
+  p.appendChild(go);
+  /* 특정 글자 */
+  const gk=UI.grp('특정 글자 <small>'+(TX.st.opt.deleteContainsEnabled?R.kw.reduce((a,g)=>a+g.rows.length,0)+'문단':'끔')+'</small>');
+  if(!TX.st.opt.deleteContainsEnabled) gk.body.appendChild(el('p','grp-d','정리 → 검토 규칙에서 ‘특정 글자 든 문단’을 켜고 글자를 넣으세요.'));
+  else if(TX.st.opt.deleteContainsMode==='auto') gk.body.appendChild(el('p','grp-d','‘바로 지우기’로 되어 있어 든 문단을 모두 지웁니다.'));
+  else if(!R.kw.length) gk.body.appendChild(el('p','grp-d','그 글자가 든 문단이 없습니다.'));
+  R.kw.forEach(function(g){
+    const h=el('div','rv-kh','<b>'+esc(g.token)+'</b><span>'+g.rows.length+'문단</span>');
+    const ra=el('div','row'); ra.appendChild(UI.btn('모두 지우기',()=>{ g.rows.forEach(r=>{ D.kw[r.groupKey]='delete'; }); TX.save(); txRun(); },'ghost sm')); ra.appendChild(UI.btn('모두 남기기',()=>{ g.rows.forEach(r=>{ delete D.kw[r.groupKey]; }); TX.save(); txRun(); },'ghost sm'));
+    h.appendChild(ra); gk.body.appendChild(h);
+    g.rows.forEach(function(r){
+      const del=D.kw[r.groupKey]==='delete';
+      const c=el('div','rv-card rv-row'+(del?' del':''));
+      const t=String(r.chunk.text||''), i=t.toLowerCase().indexOf(String(g.token).toLowerCase());
+      const snip=i<0?prev(t,140):esc(t.slice(Math.max(0,i-50),i))+'<mark>'+esc(t.slice(i,i+g.token.length))+'</mark>'+esc(t.slice(i+g.token.length,i+g.token.length+80));
+      c.appendChild(el('div','rv-q',snip));
+      c.appendChild(UI.seg([['keep','남김'],['delete','지움']],del?'delete':'keep',v=>{ if(v==='delete') D.kw[r.groupKey]='delete'; else delete D.kw[r.groupKey]; TX.save(); txRun(); }));
+      gk.body.appendChild(c);
+    });
+  });
+  p.appendChild(gk);
+  /* 남은 템플릿 */
+  const risk=TXL.getTemplateRiskTerms(R.text||'');
+  const gr=UI.grp('남은 틀 글자 <small>'+(risk.length?risk.length+'가지':'없음')+'</small>');
+  gr.body.appendChild(el('p','grp-d',risk.length?'결과에 {{user}} 같은 치환 안 된 틀 글자가 남아 있습니다.':'결과에 {{…}} 틀 글자가 없습니다.'));
+  risk.forEach(r=>gr.body.appendChild(el('div','rv-kh','<b>'+esc(r.term)+'</b><span>'+r.count+'번</span>')));
+  p.appendChild(gr);
+  sc.scrollTop=keep;
+}
+
+/* ── EPUB ── */
+function txPaneEpub(){
+  const p=$('#txEpub'); const sc=$('#txScroll'), keep=sc.scrollTop; p.innerHTML='';
+  const E=TX.st.epub, set=(k,v)=>{ E[k]=v; TX.save(); };
+  const gm=UI.grp('책 정보');
+  [['title','제목',txTitle()],['subtitle','부제',''],['author','작가',''],['series','시리즈',''],['volume','권',''],['tags','태그','쉼표로'],['lang','언어','ko']].forEach(function(f){
+    gm.body.appendChild(UI.fld(f[1],UI.text(E[f[0]],v=>set(f[0],v.trim()),{ph:f[2]}),{stack:f[0]==='title'}));
+  });
+  gm.body.appendChild(UI.fld('소개',UI.text(E.desc,v=>set('desc',v),{area:true,rows:3}),{stack:true}));
+  p.appendChild(gm);
+  const gc=UI.grp('표지');
+  const cv=el('div','tx-cover');
+  if(E.cover){ const im=el('img'); im.src=E.cover; im.alt='표지'; cv.appendChild(im); }
+  const cr=el('div','row wrap');
+  cr.appendChild(UI.btn(E.cover?'표지 바꾸기':'표지 넣기',async()=>{
+    const f=await pickFile('image/*'); if(!f) return;
+    const d=await readFile(f);
+    const im=await loadImage(d), c=toCanvas(im,1600);
+    set('cover',c.toDataURL('image/jpeg',.9)); txPane('epub');
+  },'ghost sm'));
+  if(E.cover) cr.appendChild(UI.btn('빼기',()=>{ set('cover',''); txPane('epub'); },'ghost sm'));
+  cv.appendChild(cr); gc.body.appendChild(cv);
+  p.appendChild(gc);
+  const gs=UI.grp('장 나누기 · 모양');
+  gs.body.appendChild(UI.fld('나누기',UI.select([{v:'none',l:'나누지 않음'},{v:'chars',l:'글자 수마다'},{v:'paras',l:'문단 수마다'},{v:'separator',l:'구분 줄에서'}],E.split,v=>{ set('split',v); txPane('epub'); })));
+  if(E.split==='chars') gs.body.appendChild(UI.fld('글자 수',UI.num({value:E.chars,min:1000,max:500000,step:1000,onChange:v=>set('chars',v)})));
+  if(E.split==='paras') gs.body.appendChild(UI.fld('문단 수',UI.num({value:E.paras,min:10,max:5000,step:10,onChange:v=>set('paras',v)})));
+  if(E.split==='separator') gs.body.appendChild(UI.fld('구분 줄',UI.text(E.sep,v=>set('sep',v),{ph:'예: ***'}),{hint:'이 글자만 있는 문단에서 새 장을 엽니다'}));
+  if(E.split!=='none') gs.body.appendChild(UI.fld('장 제목',UI.text(E.prefix,v=>set('prefix',v),{ph:'비우면 1장, 2장 …'}),{hint:'예: ‘에피소드’ → 에피소드 1, 에피소드 2'}));
+  gs.body.appendChild(UI.fld('모양',UI.seg([['novel','웹소설'],['paper','종이책'],['script','대본'],['backup','채팅 기록']],E.style,v=>set('style',v),true)));
+  gs.body.appendChild(el('div','hint','이름표는 이름 탭의 ‘쓰는 곳’을 따릅니다 (EPUB 에서만 뺄 수도 있습니다).'));
+  const r=el('div','row'); r.style.marginTop='10px';
+  r.appendChild(UI.btn(ico('save')+'EPUB 저장',()=>txDownload('epub'),'primary'));
+  gs.body.appendChild(r);
+  p.appendChild(gs);
+  sc.scrollTop=keep;
+}
+
+/* ── 발췌 이미지 ↔ 텍스트 발췌 ── */
+const Mode={
+  cur:'img',
+  set:function(m,quiet){
+    m=m==='tx'?'tx':'img';
+    this.cur=m;
+    document.body.classList.toggle('mode-tx',m==='tx');
+    $$('#modeSw button').forEach(b=>{ const on_=b.getAttribute('data-mode')===m; b.classList.toggle('on',on_); b.setAttribute('aria-selected',on_); });
+    if(!quiet){ try{ localStorage.setItem('mm.mode',m); }catch(e){} }
+    if(!ENV.ext&&!ENV.clip&&!ENV.manage){ try{ history.replaceState(null,'',location.pathname+location.search+(m==='tx'?'#text':'')); }catch(e){} }
+    document.title=m==='tx'?'먼백업 · 텍스트 발췌':'먼백업 · 발췌 이미지 메이커';
+    if(m==='tx') TX.init();
+    else{ try{ scheduleRender(); }catch(e){} }
+  },
+  wire:function(){
+    $$('#modeSw button').forEach(b=>on(b,'click',()=>Mode.set(b.getAttribute('data-mode'))));
+    on($('#btnTxCopy'),'click',txCopy);
+    const NAMES={txt:'TXT',html:'HTML',md:'Markdown',epub:'EPUB'};
+    const label=()=>{ const f=(Settings.txFmt||'txt'); $('#btnTxSave').innerHTML=NAMES[f]+'<span class="tb-lbl">&nbsp;저장</span>'; };
+    label();
+    on($('#btnTxSave'),'click',()=>txDownload(Settings.txFmt||'txt'));
+    on($('#btnTxSaveOpt'),'click',function(e){
+      e.stopPropagation();
+      const m=$('#txMenu'); if(!m.hidden){ m.hidden=true; return; }
+      m.innerHTML='<div class="mh">저장 형식</div>';
+      [['txt','TXT','글자만 · 이름표 포함'],['html','HTML','색 · 인풋 상자 그대로'],['md','Markdown','다시 불러와 고칠 수 있게'],['epub','EPUB','전자책 (EPUB 탭 설정)']].forEach(function(k){
+        const b=el('button',(Settings.txFmt||'txt')===k[0]?'on':'','<b>'+k[1]+'</b><small style="color:var(--label);margin-left:4px">'+k[2]+'</small>');
+        on(b,'click',()=>{ m.hidden=true; Set_.set('txFmt',k[0]); label(); txDownload(k[0]); });
+        m.appendChild(b);
+      });
+      m.hidden=false;
+      const off=ev=>{ if(!m.contains(ev.target)){ m.hidden=true; document.removeEventListener('pointerdown',off,true); } };
+      setTimeout(()=>document.addEventListener('pointerdown',off,true),0);
+    });
+    let m='img';
+    try{ m=localStorage.getItem('mm.mode')||'img'; }catch(e){}
+    if(/#text\b/.test(location.hash)) m='tx';
+    if(ENV.popup||ENV.clip||ENV.manage||ENV.offscreen) m='img';
+    Mode.set(m,true);
+  }
+};
+const isTxMode=()=>document.body.classList.contains('mode-tx');

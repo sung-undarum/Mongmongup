@@ -136,10 +136,54 @@ const Preview={
       }
       on(b,'click',()=>choosePhoto(n.getAttribute('data-slot')?'slot:bg':n.getAttribute('data-panel')));
     });
+    if(!busyEdit&&S.ui.addPhoto&&(this.th.layout==='chat'||this.th.layout==='memo')) this.inlAdds(o);
     if(S.ui.panel) this.panelEdit();
     if(S.ui.sel) this.handles();
     if(S.ui.editTheme&&!S.ui.sel&&!S.ui.panel) this.boxDrag();
     this.overflow();
+  },
+  /* 카톡 · 메모: 글 · 대사 사이마다 ＋ (그 자리에 사진), 넣은 사진에는 ✕ · 폭 */
+  inlAdds:function(o){
+    const pg=this.page, sc=Preview.scale, last=S.page>=S.pages-1;
+    const rows=[];
+    $$('.mm-msgs>[data-k],.mm-msgs>[data-inl],.mm-mbody>[data-k],.mm-mbody>[data-inl]',pg).forEach(function(n){
+      const r=Preview.rectOf(n), k=n.getAttribute('data-k'), id=n.getAttribute('data-inl');
+      const p=rows[rows.length-1];
+      if(k&&p&&p.k===k){ p.b=Math.max(p.b,r.y+r.h); return; }   /* 한 메모의 여러 줄은 한 덩어리 */
+      rows.push({k:k,id:id,t:r.y,b:r.y+r.h,x:r.x,w:r.w});
+    });
+    if(!rows.length) return;
+    const inl=S.doc.inl||[], byId=id=>inl.find(x=>x.id===id);
+    const cx=rows.reduce((a,r)=>a+r.x+r.w/2,0)/rows.length;
+    const slot=function(y,spec,title){
+      const b=el('button','inl-add','+'); b.title=title;
+      b.style.left=(cx*sc-12)+'px'; b.style.top=(y*sc-12)+'px';
+      on(b,'click',()=>addInline(spec));
+      o.appendChild(b);
+    };
+    if(S.page===0) slot(rows[0].t-8,{at:'@top'},'맨 위에 사진');
+    for(let i=0;i<rows.length-1;i++){
+      const a=rows[i], c=rows[i+1], y=(a.b+c.t)/2;
+      let spec;
+      if(c.k) spec={at:c.k,pos:'before',first:false};
+      else if(a.k) spec={at:a.k,pos:'after',first:true};
+      else{ const x=byId(c.id); spec=x?{at:x.at,pos:x.pos||'before',beforeId:x.id}:null; }
+      if(spec) slot(y,spec,'여기에 사진');
+    }
+    if(last) slot(rows[rows.length-1].b+8,{at:'@end'},'맨 아래에 사진');
+    /* 넣은 사진: 빼기 · 폭 */
+    $$('[data-inl]',pg).forEach(function(n){
+      const id=n.getAttribute('data-inl'), x=byId(id); if(!x) return;
+      const im=$('.mm-inl-f',n)||n, r=Preview.rectOf(im);
+      const bar=el('div','inl-bar');
+      const wb=el('button',null,(x.w||100)+'%'); wb.title='폭 바꾸기';
+      on(wb,'click',()=>{ const W=[100,75,50,35], i=W.indexOf(x.w||100); change(d=>{ const y=(d.inl||[]).find(v=>v.id===id); if(y) y.w=W[(i+1)%W.length]; }); });
+      const xb=el('button',null,'✕'); xb.title='사진 빼기';
+      on(xb,'click',()=>{ change(d=>{ d.inl=(d.inl||[]).filter(v=>v.id!==id); }); toast('사진을 뺐습니다'); });
+      bar.appendChild(wb); bar.appendChild(xb);
+      bar.style.left=((r.x+r.w)*sc-6)+'px'; bar.style.top=(r.y*sc+6)+'px';
+      o.appendChild(bar);
+    });
   },
   overflow:function(){
     if(!this.th||!(this.th.page.h>0)) return;
@@ -490,7 +534,7 @@ const Preview={
     tb('cut','나누기',()=>{ S.ui.split=true; S.ui.mark=null; S.ui.sel=null; S.ui.panel=null; document.body.classList.remove('marking'); scheduleRender(); },false,'이미지 나누기');
     if((S.doc.breaks||[]).length) tb('merge','합치기',()=>{ change(d=>{ d.breaks=[]; }); S.page=0; toast('한 장으로 합쳤습니다'); },false,'나눈 장 모두 합치기');
     tb('stk','스티커',()=>addSticker());
-    tb('img','사진 추가',()=>{ S.ui.addPhoto=!S.ui.addPhoto; S.ui.pageEdit=false; if(S.ui.addPhoto) toast('위 · 아래 · 왼쪽 · 오른쪽 ＋ 를 누르면 그쪽에 사진 창이 들어갑니다'); Preview.overlays(); Preview.under(); },S.ui.addPhoto,'가장자리에 사진 창 더하기');
+    tb('img','사진 추가',()=>{ S.ui.addPhoto=!S.ui.addPhoto; S.ui.pageEdit=false; const ly=TH().layout; if(S.ui.addPhoto) toast(ly==='chat'||ly==='memo'?'글 · 대사 사이 ＋ 는 그 자리에 사진, 가장자리 ＋ 는 사진 창이 들어갑니다':'위 · 아래 · 왼쪽 · 오른쪽 ＋ 를 누르면 그쪽에 사진 창이 들어갑니다'); Preview.overlays(); Preview.under(); },S.ui.addPhoto,'가장자리에 사진 창 더하기');
     sep();
     [['del','삭제'],['mask','가리기'],['hl','형광펜']].forEach(m=>tb(m[0],m[1],()=>setMarkTool(S.ui.mark===m[0]?null:m[0]),S.ui.mark===m[0]));
     sep();
@@ -602,6 +646,21 @@ async function choosePhoto(id){
   if(!asset) return;
   if(/^slot:/.test(id)) setMainPhoto(asset); else panelRef(id).set({asset:asset,ox:50,oy:50,zoom:1,dx:0,dy:0});
   toast('사진을 넣었습니다 — 사진을 꾹(두 번) 누르면 위치 · 폭을 고칩니다');
+}
+/* 카톡 · 메모: 글 · 대사 사이에 사진 */
+async function addInline(spec){
+  const asset=await PhotoPick.open({kind:'photos',crop:'new',title:'이 자리에 사진 넣기'});
+  if(!asset) return;
+  const L=TH().layout;
+  const it={id:'i'+uid(5),asset:asset,at:spec.at,pos:spec.pos||'before',w:L==='chat'?75:100};
+  change(function(d){
+    d.inl=d.inl||[];
+    let i=-1;
+    if(spec.beforeId) i=d.inl.findIndex(v=>v.id===spec.beforeId);
+    else if(spec.first) i=d.inl.findIndex(v=>v.at===it.at&&(v.pos||'before')===it.pos);
+    if(i>=0) d.inl.splice(i,0,it); else d.inl.push(it);
+  });
+  toast('사진을 넣었습니다 — ‘사진 추가’ 중에는 사진 옆 % 로 폭을, ✕ 로 빼기');
 }
 async function addPanel(side){
   const asset=await PhotoPick.open({kind:'photos',crop:'new',title:{top:'위',bottom:'아래',left:'왼쪽',right:'오른쪽'}[side]+'에 사진 창 더하기'});
@@ -904,7 +963,7 @@ function wireStage(){
     Preview.overlays(); Preview.under(); if(wasPage) bgBar();
   },true);
   on(document,'keydown',function(e){
-    if(!S.ui.sel||/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+    if(isTxMode()||!S.ui.sel||/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
     const st=S.doc.stickers.find(x=>x.id===S.ui.sel); if(!st) return;
     if(e.key==='Delete'||e.key==='Backspace'){ e.preventDefault(); change(d=>{ d.stickers=d.stickers.filter(x=>x.id!==st.id); }); S.ui.sel=null; refreshInspector(); return; }
     const k={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];

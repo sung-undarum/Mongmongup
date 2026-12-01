@@ -52,7 +52,7 @@ const Fonts={
     if(this.ready) return this.ready;
     const self=this;
     this.SYS.forEach(f=>{ self.byKey[f.key]=f; });
-    /* 가벼운 확장앱 꾸러미에는 글꼴이 없다 — 그럴 땐 몽몽업 사이트에서 받아 온다 */
+    /* 가벼운 확장앱 꾸러미에는 글꼴이 없다 — 그럴 땐 먼백업 사이트에서 받아 온다 */
     const get=b=>fetch(b+'fonts/fonts.json').then(r=>{ if(!r.ok) throw new Error(r.status); return r.json(); }).then(m=>{ self.base=b; return m; });
     this.ready=get(BASE).catch(e=>ENV.ext?get(FONT_REMOTE):Promise.reject(e)).then(function(m){
       self.list=m.fonts||[];
@@ -178,10 +178,13 @@ const Fonts={
   },
   options:function(){
     const self=this, out=[];
-    this.list.forEach(f=>out.push({v:f.key,l:f.label,g:f.cat}));
+    this.list.forEach(f=>out.push({v:f.key,l:f.label,g:f.cat||'기타'}));
     Object.keys(this.user).forEach(id=>out.push({v:'u:'+id,l:self.user[id].label,g:'올린 글꼴'}));
     this.SYS.forEach(f=>out.push({v:f.key,l:f.label,g:'기기'}));
-    return out;
+    /* 분류마다 한 묶음으로 (목록 순서대로 늘어놓으면 같은 분류가 여러 번 나온다) */
+    const ORDER=['고딕','명조','제목','손글씨','픽셀','기타','올린 글꼴','기기'];
+    const rank=g=>{ const i=ORDER.indexOf(g); return i<0?ORDER.length-3:i; };
+    return out.map((o,i)=>({o:o,i:i})).sort((a,b)=>rank(a.o.g)-rank(b.o.g)||a.i-b.i).map(x=>x.o);
   }
 };
 /* read the family name from a TTF/OTF 'name' table */

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""몽몽업 아이콘 — 둥근 네모 위 구름(몽몽) 말풍선. python3 tools/make_icons.py"""
+"""먼백업 아이콘 — 둥근 네모 위 구름(몽몽) 말풍선. python3 tools/make_icons.py"""
 import os
 from PIL import Image, ImageDraw, ImageFilter
 
