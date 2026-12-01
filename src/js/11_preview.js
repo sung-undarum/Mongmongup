@@ -986,11 +986,11 @@ function openProfile(name,raw){
     av.style.borderRadius=({circle:'50%',round:'28%',square:'8px'})[d.shape||th.sp.shape]||'50%';
   };
   const btns=el('div','prof-btns');
-  const ch=UI.btn(ico('img')+'사진 바꾸기',async()=>{ let src=''; const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,title:(d.name||'캐릭터')+' 프로필 사진',onSource:x=>{ src=x; }}); if(id){ avAdd(d,id,src); paint(); } });
+  const ch=UI.btn(ico('img')+'사진 바꾸기',async()=>{ let src='',k=null; const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,title:(d.name||'캐릭터')+' 프로필 사진',guide:avGuide(d.shape||th.sp.shape),onSource:(x,kk)=>{ src=x; k=kk; }}); if(id){ avAdd(d,id,src,k); paint(); } });
   /* 이미 올린 프사 다시 고치기(자르기 · 확대 · 자리): 자르기 전 사진이 남아 있으면 그것으로, 없으면 지금 프사로 */
   const fx=UI.btn('사진 고치기',async()=>{ const u=Assets.url(d.avatarSrc)||Assets.url(d.avatar); if(!u) return;
-    const r=await Crop.open(u,{aspect:1,maxSide:512,title:(d.name||'캐릭터')+' 프로필 사진 고치기'}); if(!r) return;
-    const nid=await Assets.add(r.data,{w:r.w,h:r.h}); avSwap(d,d.avatar,nid); paint(); },'ghost');
+    const r=await Crop.open(u,avCropOpts(d,d.shape||th.sp.shape,(d.name||'캐릭터')+' 프로필 사진 고치기')); if(!r) return;
+    const nid=await Assets.add(r.data,{w:r.w,h:r.h}); avSwap(d,d.avatar,nid,Assets.url(d.avatarSrc)?r.crop:null); paint(); },'ghost');
   const rm=UI.btn('사진 빼기',()=>{ avDel(d,d.avatar); paint(); },'ghost');
   btns.appendChild(ch); btns.appendChild(fx); btns.appendChild(rm);
   top.appendChild(av); top.appendChild(btns); body.appendChild(top);
