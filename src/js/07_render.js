@@ -131,13 +131,19 @@ function regionTh(f){
   return 128;
 }
 
+/* 대사 따옴표 ‘자동’: 이름이나 프사가 보이는 테마는 빼고, 둘 다 안 보이면 넣는다 */
+function quoteAutoAdds(th){ return th.layout==='memo'||!(th.sp.name||th.sp.avatar); }
+function quoteStyle(th){
+  if(th.dlg.quote!=='auto') return [th.dlg.quote,th.dlg.addq];
+  return quoteAutoAdds(th)?['addkeep',true]:['none',false];
+}
 /* ---------- 줄 HTML ---------- */
 function lineHtml(b,th){
   if(!b.segs) return inlineHtml(b.text||'',th.md);
   const cls={d:'mm-d',n:'mm-n',t:'mm-t'};
   return b.segs.map(function(g){
     let s=g.s;
-    if(g.k==='d') s=requote(s,'d',th.dlg.quote,th.dlg.addq);
+    if(g.k==='d'){ const qs=quoteStyle(th); s=requote(s,'d',qs[0],qs[1]); }
     else if(g.k==='t') s=requote(s,'t',th.tht.quote||'keep',false);
     const h=inlineHtml(s,th.md);
     return cls[g.k]?'<span class="'+cls[g.k]+'">'+h+'</span>':h;

@@ -565,6 +565,8 @@ function requote(s,k,style,add){
     if(body.length>=2&&body[0]===pairs[i][0]&&body[body.length-1]===pairs[i][1]){ body=body.slice(1,-1); had=true; break; }
   }
   if(style==='none') return m[1]+body+m[3];
+  /* 있는 따옴표는 그대로, 없으면 " " 를 붙인다 */
+  if(style==='addkeep') return had||!worthQuoting(body)?s:m[1]+'"'+body+'"'+m[3];
   if(!had&&!add) return s;
   if(!had&&add&&!worthQuoting(body)) return s;
   const q=(k==='t'?TSTYLE:QSTYLE)[style]; if(!q) return s;

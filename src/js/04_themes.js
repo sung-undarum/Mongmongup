@@ -19,7 +19,7 @@ const T0={
   text:{font:'pretendard',size:30,lh:1.8,ls:-.01,weight:400,halo:false,blend:'',align:'left',color:'#2a2a2e',pgap:.6,blank:.9,cols:1,colGap:80,indent:0},
   md:{mode:'style',b:true,i:true,s:true,u:true,wv:true,hl:true},
   split:{mode:'auto',lines:'line',thought:true,guess:true},
-  dlg:{color:'#1d1d1f',bold:false,italic:false,op:1,quote:'keep',addq:false,bub:false,tint:false,bubBg:'#f2f2f5',bubC:'',bubR:18,bubBw:0,bubBc:'#dddddd',bubPx:.75,bubPy:.45},
+  dlg:{color:'#1d1d1f',bold:false,italic:false,op:1,quote:'auto',addq:false,bub:false,tint:false,bubBg:'#f2f2f5',bubC:'',bubR:18,bubBw:0,bubBc:'#dddddd',bubPx:.75,bubPy:.45},
   nar:{color:'#58585e',bold:false,italic:false,op:1,indent:0},
   tht:{color:'',bold:false,italic:true,op:.92},
   sp:{avatar:true,name:true,shape:'circle',size:76,gap:22,nameFont:'',nameSize:24,nameW:700,nameColor:'char',nameGap:6,group:true,namePos:'top',sep:'|',userRight:false,avInit:false},

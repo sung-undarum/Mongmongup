@@ -1,9 +1,9 @@
-/* 몽몽업 · 발췌 이미지 메이커 — 빌드 20261201.0539 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 몽몽업 · 발췌 이미지 메이커 — 빌드 20261201.0542 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='20261201.0539';
+const VERSION='20261201.0542';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -1109,6 +1109,8 @@ function requote(s,k,style,add){
     if(body.length>=2&&body[0]===pairs[i][0]&&body[body.length-1]===pairs[i][1]){ body=body.slice(1,-1); had=true; break; }
   }
   if(style==='none') return m[1]+body+m[3];
+  /* 있는 따옴표는 그대로, 없으면 " " 를 붙인다 */
+  if(style==='addkeep') return had||!worthQuoting(body)?s:m[1]+'"'+body+'"'+m[3];
   if(!had&&!add) return s;
   if(!had&&add&&!worthQuoting(body)) return s;
   const q=(k==='t'?TSTYLE:QSTYLE)[style]; if(!q) return s;
@@ -1193,7 +1195,7 @@ const T0={
   text:{font:'pretendard',size:30,lh:1.8,ls:-.01,weight:400,halo:false,blend:'',align:'left',color:'#2a2a2e',pgap:.6,blank:.9,cols:1,colGap:80,indent:0},
   md:{mode:'style',b:true,i:true,s:true,u:true,wv:true,hl:true},
   split:{mode:'auto',lines:'line',thought:true,guess:true},
-  dlg:{color:'#1d1d1f',bold:false,italic:false,op:1,quote:'keep',addq:false,bub:false,tint:false,bubBg:'#f2f2f5',bubC:'',bubR:18,bubBw:0,bubBc:'#dddddd',bubPx:.75,bubPy:.45},
+  dlg:{color:'#1d1d1f',bold:false,italic:false,op:1,quote:'auto',addq:false,bub:false,tint:false,bubBg:'#f2f2f5',bubC:'',bubR:18,bubBw:0,bubBc:'#dddddd',bubPx:.75,bubPy:.45},
   nar:{color:'#58585e',bold:false,italic:false,op:1,indent:0},
   tht:{color:'',bold:false,italic:true,op:.92},
   sp:{avatar:true,name:true,shape:'circle',size:76,gap:22,nameFont:'',nameSize:24,nameW:700,nameColor:'char',nameGap:6,group:true,namePos:'top',sep:'|',userRight:false,avInit:false},
@@ -2171,13 +2173,19 @@ function regionTh(f){
   return 128;
 }
 
+/* 대사 따옴표 ‘자동’: 이름이나 프사가 보이는 테마는 빼고, 둘 다 안 보이면 넣는다 */
+function quoteAutoAdds(th){ return th.layout==='memo'||!(th.sp.name||th.sp.avatar); }
+function quoteStyle(th){
+  if(th.dlg.quote!=='auto') return [th.dlg.quote,th.dlg.addq];
+  return quoteAutoAdds(th)?['addkeep',true]:['none',false];
+}
 /* ---------- 줄 HTML ---------- */
 function lineHtml(b,th){
   if(!b.segs) return inlineHtml(b.text||'',th.md);
   const cls={d:'mm-d',n:'mm-n',t:'mm-t'};
   return b.segs.map(function(g){
     let s=g.s;
-    if(g.k==='d') s=requote(s,'d',th.dlg.quote,th.dlg.addq);
+    if(g.k==='d'){ const qs=quoteStyle(th); s=requote(s,'d',qs[0],qs[1]); }
     else if(g.k==='t') s=requote(s,'t',th.tht.quote||'keep',false);
     const h=inlineHtml(s,th.md);
     return cls[g.k]?'<span class="'+cls[g.k]+'">'+h+'</span>':h;
@@ -4723,7 +4731,7 @@ async function applyTheme(id){
 /* ---------- 꾸미기 (테마 안에서 바꾸는 값 — 테마마다 기억) ---------- */
 /* '@qmode' = 대사 따옴표: 그대로 / 넣기 / 빼기 (넣기면 모양을 고른다) */
 function ovGet(p){
-  if(p==='@qmode'){ const q=TH().dlg.quote; return q==='keep'?'keep':q==='none'?'none':'add'; }
+  if(p==='@qmode'){ const q=TH().dlg.quote; return q==='auto'?'auto':q==='keep'?'keep':q==='none'?'none':'add'; }
   return getPath(TH(),p);
 }
 function ovSet(p,v,live){
@@ -4736,7 +4744,8 @@ function ovSet(p,v,live){
   setOv(p,v,live); if(!live){ favBar(); stySums(); }
 }
 const QUOTE_FIELDS=[
-  {p:'@qmode',l:'대사 따옴표',t:'seg',opts:[['keep','그대로'],['add','넣기'],['none','빼기']]},
+  {p:'@qmode',l:'대사 따옴표',t:'seg',opts:[['auto','자동'],['keep','그대로'],['add','넣기'],['none','빼기']],stack:true,
+    hint:'자동: 이름이나 프사가 보이면 빼고, 둘 다 안 보이면 넣습니다'},
   {p:'dlg.quote',l:'따옴표 모양',t:'seg',opts:[['curly','“ ”'],['straight','" "'],['corner','「 」'],['dcorner','『 』']],if:g=>g('@qmode')==='add'}
 ];
 function refreshOvNote(){
@@ -4830,7 +4839,7 @@ function paneStyle(){
     ]);
   });
   if(L!=='memo') sec('speech','quote','대사 · 이름',function(t){
-    const q=t.dlg.quote==='keep'?'그대로':t.dlg.quote==='none'?'빼기':'넣기';
+    const q=t.dlg.quote==='auto'?'자동('+(quoteAutoAdds(t)?'넣기':'빼기')+')':t.dlg.quote==='keep'?'그대로':t.dlg.quote==='none'?'빼기':'넣기';
     return '따옴표 '+q+' · 이름 '+(t.sp.name?(t.sp.namePos==='inline'&&L!=='chat'&&L!=='log'?'앞에':'위에'):'없음')+(L!=='log'?' · 프사 '+(t.sp.avatar?'있음':'없음'):'');
   },function(b){
     UI.form(QUOTE_FIELDS.concat([

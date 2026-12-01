@@ -307,7 +307,7 @@ async function applyTheme(id){
 /* ---------- 꾸미기 (테마 안에서 바꾸는 값 — 테마마다 기억) ---------- */
 /* '@qmode' = 대사 따옴표: 그대로 / 넣기 / 빼기 (넣기면 모양을 고른다) */
 function ovGet(p){
-  if(p==='@qmode'){ const q=TH().dlg.quote; return q==='keep'?'keep':q==='none'?'none':'add'; }
+  if(p==='@qmode'){ const q=TH().dlg.quote; return q==='auto'?'auto':q==='keep'?'keep':q==='none'?'none':'add'; }
   return getPath(TH(),p);
 }
 function ovSet(p,v,live){
@@ -320,7 +320,8 @@ function ovSet(p,v,live){
   setOv(p,v,live); if(!live){ favBar(); stySums(); }
 }
 const QUOTE_FIELDS=[
-  {p:'@qmode',l:'대사 따옴표',t:'seg',opts:[['keep','그대로'],['add','넣기'],['none','빼기']]},
+  {p:'@qmode',l:'대사 따옴표',t:'seg',opts:[['auto','자동'],['keep','그대로'],['add','넣기'],['none','빼기']],stack:true,
+    hint:'자동: 이름이나 프사가 보이면 빼고, 둘 다 안 보이면 넣습니다'},
   {p:'dlg.quote',l:'따옴표 모양',t:'seg',opts:[['curly','“ ”'],['straight','" "'],['corner','「 」'],['dcorner','『 』']],if:g=>g('@qmode')==='add'}
 ];
 function refreshOvNote(){
@@ -414,7 +415,7 @@ function paneStyle(){
     ]);
   });
   if(L!=='memo') sec('speech','quote','대사 · 이름',function(t){
-    const q=t.dlg.quote==='keep'?'그대로':t.dlg.quote==='none'?'빼기':'넣기';
+    const q=t.dlg.quote==='auto'?'자동('+(quoteAutoAdds(t)?'넣기':'빼기')+')':t.dlg.quote==='keep'?'그대로':t.dlg.quote==='none'?'빼기':'넣기';
     return '따옴표 '+q+' · 이름 '+(t.sp.name?(t.sp.namePos==='inline'&&L!=='chat'&&L!=='log'?'앞에':'위에'):'없음')+(L!=='log'?' · 프사 '+(t.sp.avatar?'있음':'없음'):'');
   },function(b){
     UI.form(QUOTE_FIELDS.concat([
