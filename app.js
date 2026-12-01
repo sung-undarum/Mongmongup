@@ -10998,7 +10998,8 @@ function sameClip(doc,c){ return !!(doc&&doc.raw&&c&&String(c.text||'').trim()&&
 function docFromClip(c){
   const d=newDoc(c.text||'');
   d.title=safeName(c.title||'');
-  if(c.theme&&Themes.exists(c.theme)) d.theme=c.theme;
+  /* 테마를 정해 보낸 발췌는 그 테마 그대로 — 새 글이라도 기본 테마로 바꾸지 않는다 */
+  if(c.theme&&Themes.exists(c.theme)){ d.theme=c.theme; d.themeSet=true; }
   return d;
 }
 async function loadLibrary(){
