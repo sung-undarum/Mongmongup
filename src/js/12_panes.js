@@ -466,6 +466,7 @@ const DIST_PRESETS=[
 ];
 /* 꾸미기: 주제별 칸 — 한 번에 하나만 펼치고, 접힌 칸에는 지금 값을 한 줄로 보여 준다.
    자주 안 쓰는 값은 칸 안의 ‘세부 조정’ 아래에 */
+const ART_X=[[0,'왼쪽','xl'],[50,'가운데','xc'],[100,'오른쪽','xr']], ART_Y=[[0,'위','yt'],[50,'가운데','ym'],[100,'아래','yb']];
 const STY_ICONS={
   txt:'<path d="M3 19 8 5l5 14M4.8 14h6.4"/><path d="M15.4 11.6a3.1 3.1 0 0 1 5.6 1.8V19"/><path d="M21 15.4c-3.4-.3-5.6.5-5.6 2.1 0 1.9 3.6 2 5.6-.4"/>',
   quote:'<path d="M4.5 5.5h15v10.5H10l-5.5 4z"/><path d="M9 9.5v2M12 9.5v2M15 9.5v2"/>',
@@ -707,9 +708,9 @@ function paneStyle(){
     on(ta,'change',()=>paneStyle());
     b.appendChild(ta);
     if(th.art.on){
-      const ar=el('div','pos-chips');
-      [['가운데',50,50],['위',50,22],['아래',50,78],['왼쪽',24,50],['오른쪽',76,50]].forEach(q=>{ const c=el('button','chip'+(Math.round(th.art.x)===q[1]&&Math.round(th.art.y)===q[2]?' on':''),q[0]); on(c,'click',()=>{ ovSet('art.x',q[1]); ovSet('art.y',q[2]); paneStyle(); }); ar.appendChild(c); });
-      b.appendChild(UI.fld('자리',ar,{stack:true}));
+      /* 자리: 가로 좌 · 중 · 우 / 세로 상 · 중 · 하 (세부 조정에서 % 로 더) */
+      b.appendChild(UI.fld('가로',UI.seg(ART_X,Math.round(th.art.x),v=>{ ovSet('art.x',+v); paneStyle(); })));
+      b.appendChild(UI.fld('세로',UI.seg(ART_Y,Math.round(th.art.y),v=>{ ovSet('art.y',+v); paneStyle(); })));
       UI.form([
         {p:'art.size',l:'크기',t:'slider',min:6,max:80,step:1,u:'px'},
         {p:'art.op',l:'진하기',t:'slider',min:.03,max:1,step:.01}

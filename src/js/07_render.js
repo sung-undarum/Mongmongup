@@ -672,8 +672,11 @@ function buildPage(blocks,ctx,pi,total){
   if(artText.trim()){
     const L=el('div','mm-ly'); L.style.zIndex=1;
     const a=el('pre','mm-art'); a.textContent=artText.replace(/^\n+|\s+$/g,'');
-    a.style.cssText='left:'+th.art.x+'%;top:'+th.art.y+'%;font-size:'+th.art.size+'px;line-height:'+th.art.lh+';color:'+(th.art.color||th.text.color)+
-      ';opacity:'+th.art.op+';font-weight:'+(th.art.bold?700:400)+';transform:translate(-50%,-50%)'+(+th.art.rot?' rotate('+th.art.rot+'deg)':'');
+    /* 자리: 0 = 왼쪽 · 위 끝(여백 안쪽에 맞춤), 50 = 가운데, 100 = 오른쪽 · 아래 끝 */
+    const pd=P.pad||{t:0,r:0,b:0,l:0}, ax=clamp(+th.art.x||0,0,100), ay=clamp(+th.art.y||0,0,100);
+    a.style.cssText='left:calc('+(+pd.l||0)+'px + (100% - '+((+pd.l||0)+(+pd.r||0))+'px) * '+(ax/100)+');top:calc('+(+pd.t||0)+'px + (100% - '+((+pd.t||0)+(+pd.b||0))+'px) * '+(ay/100)+
+      ');font-size:'+th.art.size+'px;line-height:'+th.art.lh+';color:'+(th.art.color||th.text.color)+
+      ';opacity:'+th.art.op+';font-weight:'+(th.art.bold?700:400)+';transform:translate(-'+ax+'%,-'+ay+'%)'+(+th.art.rot?' rotate('+th.art.rot+'deg)':'');
     L.appendChild(a); page.appendChild(L);
   }
   panels.forEach(function(p){

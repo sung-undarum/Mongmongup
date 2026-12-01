@@ -102,6 +102,13 @@ const ICONS={
   ac:'<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>',
   ar:'<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>',
   aj:'<path d="M4 6h16M4 10h16M4 14h16M4 18h16"/>',
+  /* 놓는 자리: 가로 좌 · 중 · 우 / 세로 상 · 중 · 하 */
+  xl:'<path d="M4 4v16"/><rect x="7.5" y="8" width="9" height="8" rx="1.5"/>',
+  xc:'<path d="M12 3.5v4.5M12 16v4.5"/><rect x="7.5" y="8" width="9" height="8" rx="1.5"/>',
+  xr:'<path d="M20 4v16"/><rect x="7.5" y="8" width="9" height="8" rx="1.5"/>',
+  yt:'<path d="M4 4h16"/><rect x="8" y="7.5" width="8" height="9" rx="1.5"/>',
+  ym:'<path d="M3.5 12H8M16 12h4.5"/><rect x="8" y="7.5" width="8" height="9" rx="1.5"/>',
+  yb:'<path d="M4 20h16"/><rect x="8" y="7.5" width="8" height="9" rx="1.5"/>',
   ratio:'<rect x="4" y="6" width="16" height="12" rx="1.5"/><path d="M15 18v-4h5"/>',
   reset:'<path d="M4.5 9.5h9a5.5 5.5 0 1 1 0 11H8.5"/><path d="m8.5 5.5-4 4 4 4"/>',
   tsize:'<path d="M3 18 8 5.5h1L14 18M5 13.5h7"/><path d="M15.5 18l3-7.5h.8l3 7.5M16.6 15.5h4.6"/>',

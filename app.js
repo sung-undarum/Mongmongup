@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.1055 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.1057 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='20261201.1055';
+const VERSION='20261201.1057';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -104,6 +104,13 @@ const ICONS={
   ac:'<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>',
   ar:'<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>',
   aj:'<path d="M4 6h16M4 10h16M4 14h16M4 18h16"/>',
+  /* 놓는 자리: 가로 좌 · 중 · 우 / 세로 상 · 중 · 하 */
+  xl:'<path d="M4 4v16"/><rect x="7.5" y="8" width="9" height="8" rx="1.5"/>',
+  xc:'<path d="M12 3.5v4.5M12 16v4.5"/><rect x="7.5" y="8" width="9" height="8" rx="1.5"/>',
+  xr:'<path d="M20 4v16"/><rect x="7.5" y="8" width="9" height="8" rx="1.5"/>',
+  yt:'<path d="M4 4h16"/><rect x="8" y="7.5" width="8" height="9" rx="1.5"/>',
+  ym:'<path d="M3.5 12H8M16 12h4.5"/><rect x="8" y="7.5" width="8" height="9" rx="1.5"/>',
+  yb:'<path d="M4 20h16"/><rect x="8" y="7.5" width="8" height="9" rx="1.5"/>',
   ratio:'<rect x="4" y="6" width="16" height="12" rx="1.5"/><path d="M15 18v-4h5"/>',
   reset:'<path d="M4.5 9.5h9a5.5 5.5 0 1 1 0 11H8.5"/><path d="m8.5 5.5-4 4 4 4"/>',
   tsize:'<path d="M3 18 8 5.5h1L14 18M5 13.5h7"/><path d="M15.5 18l3-7.5h.8l3 7.5M16.6 15.5h4.6"/>',
@@ -2934,8 +2941,11 @@ function buildPage(blocks,ctx,pi,total){
   if(artText.trim()){
     const L=el('div','mm-ly'); L.style.zIndex=1;
     const a=el('pre','mm-art'); a.textContent=artText.replace(/^\n+|\s+$/g,'');
-    a.style.cssText='left:'+th.art.x+'%;top:'+th.art.y+'%;font-size:'+th.art.size+'px;line-height:'+th.art.lh+';color:'+(th.art.color||th.text.color)+
-      ';opacity:'+th.art.op+';font-weight:'+(th.art.bold?700:400)+';transform:translate(-50%,-50%)'+(+th.art.rot?' rotate('+th.art.rot+'deg)':'');
+    /* 자리: 0 = 왼쪽 · 위 끝(여백 안쪽에 맞춤), 50 = 가운데, 100 = 오른쪽 · 아래 끝 */
+    const pd=P.pad||{t:0,r:0,b:0,l:0}, ax=clamp(+th.art.x||0,0,100), ay=clamp(+th.art.y||0,0,100);
+    a.style.cssText='left:calc('+(+pd.l||0)+'px + (100% - '+((+pd.l||0)+(+pd.r||0))+'px) * '+(ax/100)+');top:calc('+(+pd.t||0)+'px + (100% - '+((+pd.t||0)+(+pd.b||0))+'px) * '+(ay/100)+
+      ');font-size:'+th.art.size+'px;line-height:'+th.art.lh+';color:'+(th.art.color||th.text.color)+
+      ';opacity:'+th.art.op+';font-weight:'+(th.art.bold?700:400)+';transform:translate(-'+ax+'%,-'+ay+'%)'+(+th.art.rot?' rotate('+th.art.rot+'deg)':'');
     L.appendChild(a); page.appendChild(L);
   }
   panels.forEach(function(p){
@@ -5672,6 +5682,7 @@ const DIST_PRESETS=[
 ];
 /* 꾸미기: 주제별 칸 — 한 번에 하나만 펼치고, 접힌 칸에는 지금 값을 한 줄로 보여 준다.
    자주 안 쓰는 값은 칸 안의 ‘세부 조정’ 아래에 */
+const ART_X=[[0,'왼쪽','xl'],[50,'가운데','xc'],[100,'오른쪽','xr']], ART_Y=[[0,'위','yt'],[50,'가운데','ym'],[100,'아래','yb']];
 const STY_ICONS={
   txt:'<path d="M3 19 8 5l5 14M4.8 14h6.4"/><path d="M15.4 11.6a3.1 3.1 0 0 1 5.6 1.8V19"/><path d="M21 15.4c-3.4-.3-5.6.5-5.6 2.1 0 1.9 3.6 2 5.6-.4"/>',
   quote:'<path d="M4.5 5.5h15v10.5H10l-5.5 4z"/><path d="M9 9.5v2M12 9.5v2M15 9.5v2"/>',
@@ -5913,9 +5924,9 @@ function paneStyle(){
     on(ta,'change',()=>paneStyle());
     b.appendChild(ta);
     if(th.art.on){
-      const ar=el('div','pos-chips');
-      [['가운데',50,50],['위',50,22],['아래',50,78],['왼쪽',24,50],['오른쪽',76,50]].forEach(q=>{ const c=el('button','chip'+(Math.round(th.art.x)===q[1]&&Math.round(th.art.y)===q[2]?' on':''),q[0]); on(c,'click',()=>{ ovSet('art.x',q[1]); ovSet('art.y',q[2]); paneStyle(); }); ar.appendChild(c); });
-      b.appendChild(UI.fld('자리',ar,{stack:true}));
+      /* 자리: 가로 좌 · 중 · 우 / 세로 상 · 중 · 하 (세부 조정에서 % 로 더) */
+      b.appendChild(UI.fld('가로',UI.seg(ART_X,Math.round(th.art.x),v=>{ ovSet('art.x',+v); paneStyle(); })));
+      b.appendChild(UI.fld('세로',UI.seg(ART_Y,Math.round(th.art.y),v=>{ ovSet('art.y',+v); paneStyle(); })));
       UI.form([
         {p:'art.size',l:'크기',t:'slider',min:6,max:80,step:1,u:'px'},
         {p:'art.op',l:'진하기',t:'slider',min:.03,max:1,step:.01}
@@ -6321,6 +6332,8 @@ function themeEditor(box){
     {p:'art.lh',l:'줄 간격',t:'slider',min:.8,max:2,step:.02,if:g=>g('art.on')},
     {p:'art.color',l:'색',t:'color',empty:true,extra:extra,if:g=>g('art.on')},
     {p:'art.op',l:'진하기',t:'slider',min:.03,max:1,step:.01,if:g=>g('art.on')},
+    {p:'art.x',l:'가로',t:'seg',opts:ART_X,if:g=>g('art.on')},
+    {p:'art.y',l:'세로',t:'seg',opts:ART_Y,if:g=>g('art.on')},
     {p:'art.x',l:'가로 자리',t:'slider',min:0,max:100,step:1,u:'%',if:g=>g('art.on')},
     {p:'art.y',l:'세로 자리',t:'slider',min:0,max:100,step:1,u:'%',if:g=>g('art.on')},
     {p:'art.rot',l:'각도',t:'slider',min:-45,max:45,step:1,u:'°',if:g=>g('art.on')},

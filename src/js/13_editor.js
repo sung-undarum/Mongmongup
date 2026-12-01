@@ -280,6 +280,8 @@ function themeEditor(box){
     {p:'art.lh',l:'줄 간격',t:'slider',min:.8,max:2,step:.02,if:g=>g('art.on')},
     {p:'art.color',l:'색',t:'color',empty:true,extra:extra,if:g=>g('art.on')},
     {p:'art.op',l:'진하기',t:'slider',min:.03,max:1,step:.01,if:g=>g('art.on')},
+    {p:'art.x',l:'가로',t:'seg',opts:ART_X,if:g=>g('art.on')},
+    {p:'art.y',l:'세로',t:'seg',opts:ART_Y,if:g=>g('art.on')},
     {p:'art.x',l:'가로 자리',t:'slider',min:0,max:100,step:1,u:'%',if:g=>g('art.on')},
     {p:'art.y',l:'세로 자리',t:'slider',min:0,max:100,step:1,u:'%',if:g=>g('art.on')},
     {p:'art.rot',l:'각도',t:'slider',min:-45,max:45,step:1,u:'°',if:g=>g('art.on')},
