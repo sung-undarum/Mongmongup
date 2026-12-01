@@ -281,7 +281,7 @@ const LAYOUT={
         const info=whoInfo(b.who,ctx), c=sp.nameColor==='char'?info.color:sp.nameColor;
         const s=el('div','mm-spk'); s.style.setProperty('--who-c',c); s.style.setProperty('--who-fade',withAlpha(c,0));
         if(sp.avatar&&sp.logAvatar){ const av=avatarEl(info,ctx); if(av) s.appendChild(av); } else s.appendChild(el('i'));
-        const nm=el('b'); nm.textContent=info.name; s.appendChild(nm); s.appendChild(el('s'));
+        const nm=el('b'); nm.textContent=info.name; nm.setAttribute('data-who',info.name); s.appendChild(nm); s.appendChild(el('s'));
         n.appendChild(s);
       }
       n.appendChild(textEl(b,th));
@@ -320,7 +320,7 @@ const LAYOUT={
       n=blkEl(b,'mm-cr'+(me?' me':'')+(cont?' cont':''));
       if(!me&&th.sp.avatar&&info){ const av=avatarEl(info,ctx); if(av){ if(cont) av.classList.add('hide'); n.appendChild(av); } }
       const cc=el('div','mm-cc');
-      if(!me&&!cont&&info&&th.sp.name){ const nm=el('div','mm-cn'); nm.textContent=info.name; cc.appendChild(nm); }
+      if(!me&&!cont&&info&&th.sp.name){ const nm=el('div','mm-cn'); nm.textContent=info.name; nm.setAttribute('data-who',info.name); cc.appendChild(nm); }
       const cl=el('div','mm-cl');
       const bub=el('div','mm-cb'+(cont?'':' tail')); bub.appendChild(textEl(b,th,'span')); cl.appendChild(bub);
       if(C.time&&last&&b.time){ const tm=el('span','mm-ct'); tm.textContent=b.time; cl.appendChild(tm); }

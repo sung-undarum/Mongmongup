@@ -585,7 +585,16 @@ function openProfile(name,raw){
   body.appendChild(UI.fld('이름 색',UI.color(d.color,v=>{ d.color=v; paint(); },{allowEmpty:true}),{hint:'비우면 차분한 회색'}));
   body.appendChild(UI.fld('프사 모양',UI.seg([['','테마대로'],['circle','동그라미'],['round','둥근 네모'],['square','네모']],d.shape,v=>{ d.shape=v; paint(); }),{stack:true}));
   body.appendChild(UI.fld('역할',UI.seg([['char','캐릭터'],['user','나']],d.role,v=>{ d.role=v; })));
-  if(th.sp.avatar) body.appendChild(UI.fld('이 글에서 프사',UI.toggle(!hide,v=>{ hide=!v; })));
+  /* 표시: 꾸미기 탭의 ‘이름’ · ‘프로필 사진’과 같은 값 (이 테마의 모든 캐릭터) */
+  let showName=!!th.sp.name, showAv=!!th.sp.avatar;
+  body.appendChild(el('div','cp-lbl','표시 — 꾸미기와 같은 설정 (모든 캐릭터)')).style.margin='12px 0 2px';
+  body.appendChild(UI.fld('이름 보이기',UI.toggle(showName,v=>{ showName=v; })));
+  let oneRow=null;
+  body.appendChild(UI.fld('프로필 사진 보이기',UI.toggle(showAv,v=>{ showAv=v; if(oneRow) oneRow.hidden=!v; })));
+  if(th.layout!=='log'&&th.layout!=='memo'){
+    oneRow=UI.fld('이 캐릭터 프사 (이 글에서)',UI.toggle(!hide,v=>{ hide=!v; }),{hint:'끄면 이 글에서 이 캐릭터만 프사를 뺍니다. 미리보기에서 이름이나 프사를 눌러도 됩니다.'});
+    oneRow.hidden=!showAv; body.appendChild(oneRow);
+  }
   body.appendChild(el('div','hint','저장하면 이 이름이 나올 때마다 같은 프로필이 들어갑니다. 설정 → 캐릭터 · 프로필에서도 고칠 수 있어요.'));
   paint();
   Modal.open({title:name+' 프로필',body:body,cls:'small',buttons:[
@@ -599,6 +608,9 @@ function openProfile(name,raw){
       if(c) Chars.save(rec); else Chars.add(rec);
       const was=(S.doc.noAv||[]).indexOf(name)>=0;
       change(dd=>{ dd.noAv=(dd.noAv||[]).filter(x=>x!==name&&x!==d.name); if(hide) dd.noAv.push(d.name); });
+      if(showName!==!!th.sp.name) Themes.setOv(S.doc.theme,'sp.name',showName);
+      if(showAv!==!!th.sp.avatar) Themes.setOv(S.doc.theme,'sp.avatar',showAv);
+      if(showName!==!!th.sp.name||showAv!==!!th.sp.avatar){ Hist.commit(); refreshPanes(['style']); favBar(); }
       if(was===hide) scheduleRender();
       PCache.k=''; refreshPanes(['settings','content']);
       toast(d.name+' 프로필을 저장했습니다');
