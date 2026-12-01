@@ -143,16 +143,23 @@ function bgSource(doc,th){
 /* 사진 배경: 오버레이 색을 ‘자동’으로 두면 사진의 평균색 · 밝기를 보고
    어두운 사진엔 깊은 색 + 밝은 글자, 밝은 사진엔 옅은 색 + 어두운 글자 */
 function autoTone(doc,th){
-  if(th.bg.type!=='photo'||th.box.auto==='region'||!th.ovl.on||th.ovl.color!=='auto') return th;
+  const F=th.box.fill||{}, ovAuto=th.ovl.on&&th.ovl.color==='auto', fAuto=F.on&&F.color==='auto';
+  if(th.bg.type!=='photo'||th.box.auto==='region'||!(ovAuto||fAuto)) return th;
   const B=bgSource(doc,th), W=th.page.w||1080, H=th.page.h>0?th.page.h:Math.round(W*1.25);
   const t=B.src?Photo.tone(B.src,W,H,B.o):null;
   const avg=t?t.avg:mix(th.sample.a,th.sample.b,.5), L=t?t.L:lum(avg);
   const dark=L<.52;
   const ov=dark?mix(avg,'#000000',.74):mix(avg,'#ffffff',.8);
-  const out=merge(th,{ovl:{color:ov}});
-  out.text.color=dark?'#eef2f4':'#1b1f22';
-  out.dlg.color=dark?'#ffffff':'#0f1214';
-  out.nar.color=dark?mix(ov,'#ffffff',.86):mix(ov,'#000000',.74);
+  const out=merge(th,ovAuto?{ovl:{color:ov}}:{});
+  if(fAuto) out.box.fill.color=dark?mix(avg,'#000000',.8):mix(avg,'#ffffff',.86);
+  /* 글자는 바로 밑에 깔린 것(진한 글상자 바탕, 아니면 오버레이)에 맞춘다 */
+  const under=F.on&&+F.op>=.5?out.box.fill.color:ovAuto?ov:null;
+  if(under&&under!=='auto'){
+    const dk=lum(under)<.42;
+    out.text.color=dk?'#eef2f4':'#1b1f22';
+    out.dlg.color=dk?'#ffffff':'#0f1214';
+    out.nar.color=dk?mix(under,'#ffffff',.86):mix(under,'#000000',.74);
+  }
   return out;
 }
 function regionTh(f){
@@ -526,16 +533,18 @@ function buildPage(blocks,ctx,pi,total){
       region=Photo.region(B.src,P.w,P.h,Object.assign({th:regionTh(B.f)},B.o));
       const two=/thresh|duo/.test(B.f.filter);
       const dk=two?B.f.duoA:'#1f1f1f', lt=two?B.f.duoB:'#f2f2f2';
-      const boxBack=th.ovl.on&&th.ovl.mode==='box';
+      const fillOn=!!(th.box.fill&&th.box.fill.on);
+      const boxBack=(th.ovl.on&&th.ovl.mode==='box')||fillOn;
       const inv=th.text.blend==='invert'&&!boxBack;
-      const boxAuto=boxBack&&th.ovl.color==='auto';
+      const boxAuto=fillOn?th.box.fill.color==='auto':(boxBack&&th.ovl.color==='auto');
       if(th.ovl.color==='auto') th.ovl=Object.assign({},th.ovl,{color:dk});
       /* 반전: 글자를 사진과 ‘차이’로 섞는다 — 어두운 면에선 밝게, 밝은 면에 걸친 곳은 어둡게 */
-      regionInk=inv?addHex(dk,lt):boxBack?(lum(th.ovl.color)>.42?'#141414':'#f4f4f4'):'#f4f4f4';
+      const backC=fillOn?(th.box.fill.color==='auto'?dk:th.box.fill.color):th.ovl.color;
+      regionInk=inv?addHex(dk,lt):boxBack?(lum(backC)>.42?'#141414':'#f4f4f4'):'#f4f4f4';
       regionHalo=th.text.halo&&!boxBack&&!inv?dk:'';
       if(inv) page.style.isolation='isolate';
       page._rgn=region;
-      page._rgnP={w:P.w,h:P.h,pad:P.pad,fixedW:+th.box.w||0,dark:dk,light:lt,ink:!boxBack&&!inv,halo:!!regionHalo,invert:inv,boxAuto:boxAuto,op:th.ovl.op,
+      page._rgnP={w:P.w,h:P.h,pad:P.pad,fixedW:+th.box.w||0,dark:dk,light:lt,ink:!boxBack&&!inv,halo:!!regionHalo,invert:inv,boxAuto:boxAuto,op:fillOn?th.box.fill.op:th.ovl.op,
         manual:rgnOf(doc,th.id)[pi]||null};
     }
   }
@@ -600,6 +609,13 @@ function buildPage(blocks,ctx,pi,total){
     const pad=bx.pad||{t:0,r:0,b:0,l:0}, ins=ovBox?+th.ovl.inset||0:0;
     box.style.padding=(pad.t+ins)+'px '+(pad.r+ins)+'px '+(pad.b+ins)+'px '+(pad.l+ins)+'px';
     if(ovBox){ const f=el('div','mm-fill'); ovlFill(f,th.ovl); f.style.borderRadius=(th.ovl.radius||0)+'px'; box.appendChild(f); }
+    else if(bx.fill&&bx.fill.on){
+      /* 글상자 바탕: 사진 전체 오버레이와 따로 고른다 */
+      const F=bx.fill, fc=F.color==='auto'?((bi===0&&page._rgnP&&page._rgnP.dark)||'#ffffff'):F.color;
+      const f=el('div','mm-fill'); f.style.background=withAlpha(fc,F.op==null?.88:F.op); f.style.borderRadius=(+F.radius||0)+'px';
+      if(+F.bw) f.style.boxShadow='inset 0 0 0 '+F.bw+'px '+(F.bc||'#000');
+      box.appendChild(f);
+    }
     const w=+bx.w||0;
     if(fixed&&bi===0&&th.box.auto==='region'){
       /* 자리는 그린 뒤 placeRegion() 이 잡는다 — 그전에는 가운데 */
@@ -738,6 +754,7 @@ function setVars(page,th){
     v['--m-stat']=pgDark?'#FFFFFF':'#0B0D10'; v['--m-home']=pgDark?'rgba(255,255,255,.24)':'rgba(0,0,0,.24)'; v['--m-cb']=withAlpha(M.sub,.6);
   }
   v['--page-bg']=pageBgColor(th);
+  if(th.layout==='ooc'){ const bb=String(th.dlg.bubBg||'#f2f3f5').slice(0,7), pg=pageBgColor(th), dkp=lum(pg)<.4; v['--note-bg']=mix(bb,pg,.55); v['--note-bd']=mix(bb,dkp?'#ffffff':'#000000',.13); }
   const T=th.term||{}; v['--term-bar']=T.barBg||'#c4c4cc'; v['--term-barc']=T.barC||'#0b0ba8'; v['--term-frame']=T.frameC||'#e6e6f2';
   Object.keys(v).forEach(k=>page.style.setProperty(k,String(v[k])));
 }

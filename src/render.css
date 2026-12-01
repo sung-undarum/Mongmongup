@@ -105,7 +105,7 @@
 .L-ooc .mm-line.right .mm-nm{text-align:right}
 .L-ooc .mm-ob{border:2px solid var(--who-line,var(--bub-bc));background:var(--who-wash,var(--bub-bg));
   padding:.75em .95em;line-height:var(--lh);max-width:88%;display:inline-block;border-radius:var(--bub-r)}
-.L-ooc .mm-note{border-left:.22em solid var(--hr-c,rgba(0,0,0,.18));background:rgba(0,0,0,.025);
+.L-ooc .mm-note{border-left:.22em solid var(--note-bd,rgba(0,0,0,.18));background:var(--note-bg,rgba(0,0,0,.025));
   padding:.6em .95em;color:var(--nar-c)}
 .L-ooc .mm-bub{max-width:100%}
 
@@ -178,7 +178,7 @@
 .mm-mtop .ic{display:flex;align-items:center;gap:.933em;flex:0 0 auto}
 .mm-mtop .ic svg{width:1.333em;height:1.333em;display:block}
 .mm-mline{height:calc(1em / 15);background:var(--m-line)}
-.mm-memo{padding:1.067em 1.333em 2em}
+.mm-memo{padding:1.25em 2.1em 2.3em}
 .mm-mbody .mm-mp+.mm-mp{margin-top:var(--pgap)}
 .mm-mbody .mm-mp.after-gap{margin-top:calc(var(--pgap) * 2)}
 .mm-memo+.mm-memo{border-top:calc(1em / 15) solid var(--m-line);padding-top:1.6em}

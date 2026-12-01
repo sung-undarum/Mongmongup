@@ -171,6 +171,7 @@ function favBar(){
   const b=$('#favBar'); if(!b) return;
   b.innerHTML='';
   const ids=Settings.favs.filter(id=>Themes.exists(id));
+  document.documentElement.style.setProperty('--fav',ids.length?'':'0px');
   if(!ids.length){ b.hidden=true; return; }
   b.hidden=false;
   b.appendChild(el('span','lbl','즐겨찾기'));
@@ -192,9 +193,10 @@ function bgBar(){
   b.innerHTML='';
   if(!S.doc||!S.doc.raw.trim()){ b.hidden=true; return; }
   b.hidden=false;
+  setTimeout(()=>{ if(typeof dockPlace==='function') dockPlace(); },0);
   const th=TH(), kind=bgKind(th);
   const gray=kind==='ovl'&&(th.box.auto==='region'||/thresh|mono/.test(th.bg.photo.filter));
-  const dot=el('button','bgdot'+(S.ui.bgOpen?' on':''));
+  const dot=el('button','bgdot'+(S.ui.bgOpen&&S.ui.bgOpen!=='box'?' on':''));
   let sw;
   if(kind==='chat') sw='linear-gradient(135deg,'+th.chat.bg+' 50%,'+th.chat.meBg+' 50%)';
   else if(kind==='memo') sw='linear-gradient(135deg,'+th.memo.bg+' 50%,'+th.memo.acc+' 50%)';
@@ -202,8 +204,18 @@ function bgBar(){
   else sw=th.bg.type==='grad'?gradCss(Object.assign({},th.bg.grad,{kind:'linear',angle:135})):th.bg.type==='pattern'?th.bg.pat.bg:th.bg.color;
   dot.innerHTML='<i></i><span>'+{bg:'배경',chat:'채팅 색',memo:'메모 색',ovl:'오버레이'}[kind]+'</span>';
   $('i',dot).style.background=sw;
-  on(dot,'click',()=>{ S.ui.bgOpen=!S.ui.bgOpen; bgBar(); });
+  on(dot,'click',()=>{ S.ui.bgOpen=S.ui.bgOpen&&S.ui.bgOpen!=='box'?false:'main'; bgBar(); });
   b.appendChild(dot);
+  /* 글상자 바탕 (사진 전체 오버레이와 따로) */
+  const baseFill=(Themes.base(S.doc.theme).box||{}).fill;
+  const hasFill=kind==='ovl'&&((th.box.fill&&th.box.fill.on)||(baseFill&&baseFill.on));
+  if(hasFill){
+    const F=th.box.fill||{}, fd=el('button','bgdot'+(S.ui.bgOpen==='box'?' on':''));
+    fd.innerHTML='<i></i><span>글상자</span>';
+    $('i',fd).style.background=!F.on?'transparent':F.color==='auto'?'linear-gradient(135deg,#e6e6e6 50%,#2a2a2a 50%)':F.color;
+    on(fd,'click',()=>{ S.ui.bgOpen=S.ui.bgOpen==='box'?false:'box'; bgBar(); });
+    b.appendChild(fd);
+  }
   /* 비율: 누르면 장 크기 손잡이 · 비율 단추가 뜬다 (다시 누르거나 다른 곳을 누르면 닫힘) */
   const rp=el('button','bgdot pic ratio'+(S.ui.pageEdit?' on':''),'<i>'+ico('ratio')+'</i><span>'+esc(ratioLabel(th))+'</span>');
   rp.title='발췌 이미지 비율 바꾸기';
@@ -239,6 +251,19 @@ function bgBar(){
   function tgl(label,v,fn,title){ const t=el('button','bgdot tg'+(v?' on':''),'<span class="sw"></span><span>'+label+'</span>'); t.title=title||label; t.setAttribute('role','switch'); t.setAttribute('aria-checked',!!v); on(t,'click',fn); return t; }
   if(!S.ui.bgOpen) return;
   const pill=el('div','bgpill');
+  if(S.ui.bgOpen==='box'&&hasFill){
+    const F=th.box.fill||{}, lc0=s=>String(s||'').toLowerCase();
+    const ch=function(bg,title,fn,onx,cls){ const c=el('button','bgc'+(onx?' on':'')+(cls?' '+cls:'')); c.title=title; c.setAttribute('aria-label',title); if(bg) c.style.background=bg; on(c,'click',fn); pill.appendChild(c); return c; };
+    ch('','글상자 바탕 끄기',()=>applyBoxFill(null),!F.on,'off');
+    ch('linear-gradient(135deg,#e6e6e6 50%,#2a2a2a 50%)','사진 따라 자동',()=>applyBoxFill('auto'),F.on&&F.color==='auto','auto');
+    (gray?OVL_GRAYS:OVL_PRESETS).forEach(p=>ch(p[0],p[1],()=>applyBoxFill(p[0]),F.on&&lc0(F.color)===p[0]));
+    if(!gray){ const c=ch('','직접 고르기',()=>Picker.open({value:F.color&&F.color!=='auto'?F.color:'#ffffff',anchor:c,onInput:applyBoxFill}),false,'free'); }
+    if(F.on){
+      pill.appendChild(el('span','lbl','진하기'));
+      pill.appendChild(UI.slider({min:0,max:1,step:.01,value:F.op==null?.88:F.op,noSteps:true,onInput:v=>setOv('box.fill.op',v,true),onChange:v=>setOv('box.fill.op',v)}));
+    }
+    b.appendChild(pill); return;
+  }
   function chip(bg,title,fn,onx,cls){ const c=el('button','bgc'+(onx?' on':'')+(cls?' '+cls:'')); c.title=title; c.setAttribute('aria-label',title); if(bg) c.style.background=bg; on(c,'click',fn); pill.appendChild(c); return c; }
   function free(cur,fn){ const c=chip('','직접 고르기',()=>Picker.open({value:cur||'#888888',anchor:c,onInput:fn}),false,'free'); }
   const lc=s=>String(s||'').toLowerCase();
@@ -291,11 +316,25 @@ function applyOvl(c){
   if(!c){ Themes.setOv(id,'ovl.on',false); themeCommit(); return; }
   Themes.setOv(id,'ovl.on',true); Themes.setOv(id,'ovl.color',c); Themes.setOv(id,'ovl.fill','solid');
   if(!(th.ovl.op>.05)) Themes.setOv(id,'ovl.op',.35);
-  if(c!=='auto'&&th.box.auto!=='region'){
+  /* 글상자 바탕이 진하게 깔려 있으면 글자는 그 바탕을 따른다 (오버레이로 바꾸지 않음) */
+  const onBox=th.box.fill&&th.box.fill.on&&(th.box.fill.op==null||th.box.fill.op>=.5);
+  if(c!=='auto'&&th.box.auto!=='region'&&!onBox){
     const dark=lum(c)<.4, set=(p,v)=>Themes.setOv(id,p,v);
     set('text.color',dark?'#e9f0f2':'#1b252a');
     set('dlg.color',dark?'#ffffff':'#0f171b');
     set('nar.color',dark?mix(c,'#ffffff',.85):mix(c,'#000000',.72));
+  }
+  themeCommit();
+}
+/* 글상자 바탕 색: 끄기 · 자동(사진 따라) · 색 — 글자색도 그 위에서 읽히게 */
+function applyBoxFill(c){
+  const id=S.doc.theme, th=TH(), set=(p,v)=>Themes.setOv(id,p,v);
+  if(!c){ set('box.fill.on',false); themeCommit(); return; }
+  set('box.fill.on',true); set('box.fill.color',c);
+  if(!(th.box.fill&&th.box.fill.op>.05)) set('box.fill.op',.85);
+  if(c!=='auto'&&th.box.auto!=='region'){
+    const dark=lum(c)<.4;
+    set('text.color',dark?'#e9f0f2':'#1b252a'); set('dlg.color',dark?'#ffffff':'#0f171b'); set('nar.color',dark?mix(c,'#ffffff',.85):mix(c,'#000000',.72));
   }
   themeCommit();
 }
@@ -537,7 +576,7 @@ function paneStyle(){
     ],ovGet,ovSet,b);
     b.appendChild(el('div','hint','{캐릭터} · {제작자} 를 쓰면 글에서 읽은 이름과 제작자 이름이 들어갑니다. 비운 칸은 빈 채로 둡니다.'));
   });
-  if(L==='log') sec('log','rule','대화 내역',t=>'이름 가로줄 '+((t.log&&t.log.rule)==='line'?'대사마다':'응답마다'),function(b){
+  if(L==='log') sec('log','rule','가로줄',t=>'이름 가로줄 '+((t.log&&t.log.rule)==='line'?'대사마다':'응답마다'),function(b){
     UI.form([{p:'log.rule',l:'이름 가로줄',t:'seg',opts:[['turn','응답마다'],['line','대사마다']]}],ovGet,ovSet,b);
     b.appendChild(el('div','hint','응답마다: 말하는 사람이 바뀔 때만 · 대사마다: 대사가 나올 때마다'));
   });

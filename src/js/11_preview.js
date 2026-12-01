@@ -84,6 +84,12 @@ const Preview={
     const pl=el('button','zb','+'); pl.title='크게'; on(pl,'click',()=>set(pct+10));
     const v=el('span','zv',pct+'%');
     const fit=el('button','zf'+(S.ui.zoom?'':' on'),'맞춤'); fit.title='화면에 맞추기'; on(fit,'click',()=>{ S.ui.zoom=null; Preview.fit(); Preview.overlays(); });
+    if(innerWidth<=860){
+      /* 폰: − 배율 + — 배율 글자를 누르면 맞춤 */
+      const vb=el('button','zv'+(S.ui.zoom?'':' fit'),pct+'%'); vb.title='누르면 화면에 맞춤'; on(vb,'click',()=>{ S.ui.zoom=null; Preview.fit(); Preview.overlays(); });
+      [pl,vb,mn].forEach(n=>z.appendChild(n)); z.classList.add('mini'); return;
+    }
+    z.classList.remove('mini');
     [mn,tr,pl,v,fit].forEach(n=>z.appendChild(n));
   },
   /* 페이지 좌표 사각형 (요소) */
@@ -100,6 +106,7 @@ const Preview={
     if(S.ui.guide||S.ui.editTheme&&S.ui.guide!==false&&S.ui.guideAuto) this.guides();
     if(S.ui.split){ this.cuts(); return; }
     if(S.ui.mark) return;
+    document.body.classList.toggle('m-edit',!!(S.ui.pageEdit||S.ui.panel||S.ui.rgn));
     if(S.ui.pageEdit){ this.pageEdit(); return; }
     if(S.ui.rgn){ this.rgnEdit(); return; }
     const busyEdit=S.ui.panel||S.ui.sel;
@@ -219,28 +226,30 @@ const Preview={
     });
     const bar=el('div','pnl-bar pg-bar');
     /* 세로 · 가로: 고정 비율이면 뒤집고(4:5 ↔ 5:4), 비율 단추도 그 방향 것으로 */
+    /* 자동 높이 · 세로 · 가로 — 한 줄 세 갈래. 세로/가로면 지금 비율을 뒤집고 그 방향의 비율 단추 */
     const P0=TH().page, fixedH=P0.h>0, land=fixedH&&P0.w!==P0.h?P0.w>P0.h:S.ui.ori==='land';
+    const mode=!fixedH?'auto':land?'land':'port';
     const ori=el('div','pg-ori');
-    [['port','세로'],['land','가로']].forEach(function(o){
-      const b=el('button',(o[0]==='land')===land?'on':'',o[1]);
+    [['auto','자동 높이'],['port','세로'],['land','가로']].forEach(function(o){
+      const b=el('button',o[0]===mode?'on':'',o[1]);
       on(b,'click',()=>{
-        if((o[0]==='land')===land) return;
-        S.ui.ori=o[0];
+        if(o[0]===mode) return;
         const p=TH().page;
+        if(o[0]==='auto'){ S.ui.ori='port'; setOv('page.h',0); return; }
+        S.ui.ori=o[0];
         if(p.h>0&&p.w!==p.h) setOv('page.h',Math.round(p.w*p.w/p.h));
-        else if(p.h>0||o[0]==='land') setOv('page.h',Math.round(p.w*(o[0]==='land'?3/4:5/4)));
-        else Preview.overlays();
+        else setOv('page.h',Math.round(p.w*(o[0]==='land'?3/4:5/4)));
       });
       ori.appendChild(b);
     });
     bar.appendChild(ori);
-    const auto=el('button',fixedH?'':'on','자동 높이'); on(auto,'click',()=>{ S.ui.ori='port'; setOv('page.h',0); });
-    bar.appendChild(auto);
-    const cur=fixedH?ratioName(P0.w,P0.h):'';
-    (land?RATIOS_LAND:RATIOS_PORT).forEach(function(r){
-      const b=el('button',cur===r[0]?'on':'',r[0]); on(b,'click',()=>{ const w=TH().page.w; setOv('page.h',Math.round(w*r[2]/r[1])); });
-      bar.appendChild(b);
-    });
+    if(fixedH){
+      const cur=ratioName(P0.w,P0.h);
+      (land?RATIOS_LAND:RATIOS_PORT).forEach(function(r){
+        const b=el('button',cur===r[0]?'on':'',r[0]); on(b,'click',()=>{ const w=TH().page.w; setOv('page.h',Math.round(w*r[2]/r[1])); });
+        bar.appendChild(b);
+      });
+    }
     const done=el('button','pri','완료'); on(done,'click',()=>{ S.ui.pageEdit=false; scheduleRender(); bgBar(); }); bar.appendChild(done);
     o.appendChild(bar);
     const ph=page.offsetHeight*s;
@@ -459,11 +468,11 @@ const Preview={
     if(this.page&&u.offsetHeight!==h0){ this.fit(); this.overlays(); }
   },
   _under:function(u){
-    const zb=this._zb||(this._zb=$('#zoomBar')), stg=$('#stage');
-    if(zb&&stg&&zb.parentNode!==stg) stg.appendChild(zb);   /* 폰에서 아래 칸에 넣었던 배율 막대를 비우기 전에 꺼내 둔다 */
+    const zb=this._zb||(this._zb=$('#zoomBar')), rc=$('#rcol');
+    if(zb&&rc&&zb.parentNode!==rc) rc.appendChild(zb);   /* 배율은 오른쪽 세로 칸, 도구함 바로 아래 */
     u.innerHTML='';
     const dock=$('#toolDock'); if(dock) dock.innerHTML='';
-    const old=$('.pop-al'); if(old) old.remove();
+    if(S.ui.split){ const old=$('.pop-al'); if(old) old.remove(); }
     if(!S.doc.raw.trim()) return;
     const mobile=innerWidth<=860, th=this.th||TH();
     if(S.ui.split){
@@ -474,8 +483,8 @@ const Preview={
       r0.appendChild(el('span','hint','문단 사이 ✂ 를 누르면 그 아래가 다음 장이 됩니다'));
       u.appendChild(r0); return;
     }
-    /* 도구: 넓은 화면은 오른쪽 세로 도구함, 폰은 미리보기 아래 한 줄 */
-    const tl=el('div',mobile?'tools-row':'dock-in');
+    /* 도구: 오른쪽 세로 도구함 (폰도 옆으로 — 미리보기 아래 자리를 아낀다) */
+    const tl=el('div','dock-in'+(mobile?' mini':''));
     function tb(icon,label,fn,onx,title){ const x=el('button','tb'+(onx?' on':''),ico(icon)+'<span>'+label+'</span>'); x.title=title||label; x.setAttribute('aria-label',title||label); on(x,'click',fn); tl.appendChild(x); return x; }
     function sep(){ tl.appendChild(el('i','sep')); }
     tb('cut','나누기',()=>{ S.ui.split=true; S.ui.mark=null; S.ui.sel=null; S.ui.panel=null; document.body.classList.remove('marking'); scheduleRender(); },false,'이미지 나누기');
@@ -486,8 +495,9 @@ const Preview={
     [['del','삭제'],['mask','가리기'],['hl','형광펜']].forEach(m=>tb(m[0],m[1],()=>setMarkTool(S.ui.mark===m[0]?null:m[0]),S.ui.mark===m[0]));
     sep();
     const AL={left:['al','왼쪽 정렬'],center:['ac','가운데 정렬'],right:['ar','오른쪽 정렬'],justify:['aj','양쪽 맞춤']}, cur=AL[th.text.align]||AL.left;
-    const ab=tb(cur[0],'정렬',()=>alignPop(ab,mobile),false,'글 정렬 — '+cur[1]);
-    if(mobile) u.appendChild(tl); else if(dock) dock.appendChild(tl);
+    const zb2=tb('tsize','글자',()=>sizePop(zb2,false),false,'글자 크기 — '+th.text.size+'px'); zb2.setAttribute('data-pop','size');
+    const ab=tb(cur[0],'정렬',()=>alignPop(ab,false),false,'글 정렬 — '+cur[1]); ab.setAttribute('data-pop','align');
+    if(dock){ dock.appendChild(tl); dockPlace(); }
     /* 미리보기 아래: 장 넘기기 · (칠하는 중이면) 색과 도움말 · 화자 */
     const r1=el('div','ub-row');
     if(S.pages>1||S.page>0){
@@ -506,17 +516,19 @@ const Preview={
       });
       const add=el('button','add','＋'); add.title='색 바꾸기 (색을 꾹 / 두 번 눌러도 됩니다)';
       on(add,'click',()=>Picker.open({value:Settings.hlColors[S.ui.hlColor],anchor:add,onInput:v=>{ Settings.hlColors[S.ui.hlColor]=v; Set_.save(); $$('button',pal)[S.ui.hlColor].style.background=v; }}));
-      pal.appendChild(add); r1.appendChild(pal);
+      pal.appendChild(add); (mobile?null:r1)&&r1.appendChild(pal);
+      if(mobile) this._pal=pal;
     }
     if(S.ui.mark){
       r1.appendChild(el('span','hint',S.ui.mark==='del'?'글을 끌어 고르면 지워집니다 · 표시를 누르면 되살립니다':S.ui.mark==='mask'?'끌어 고른 글을 가립니다 · 누르면 풀립니다':'끌어 고른 글에 칠합니다 · 누르면 지웁니다'));
       if((S.doc.marks||[]).length) r1.appendChild(tool('표시 모두 지우기',()=>{ change(d=>{ d.marks=[]; }); }));
     }
     if(r1.childNodes.length) u.appendChild(r1);
+    let r3=null;
     if(th.sp.avatar||th.sp.name){
       const sps=docSpeakers(S.doc,th);
       if(sps.length){
-        const r3=el('div','spk-strip');
+        r3=el('div','spk-strip');
         sps.slice(0,14).forEach(function(i){
           const x=el('button','spk'+(i.missing&&Themes.usesAvatar(th)?' miss':''));
           x.innerHTML=(i.av?'<img alt="" src="'+i.av+'">':'<span class="av" style="background:'+i.color+'">'+esc(initials(i.name))+'</span>')+esc(i.name)+'<span class="cam">프로필</span>';
@@ -524,10 +536,15 @@ const Preview={
           on(x,'click',()=>openProfile(i.name,i.raw));
           r3.appendChild(x);
         });
-        u.appendChild(r3);
+        if(!mobile) u.appendChild(r3);
       }
     }
-    if(mobile&&zb) u.appendChild(zb);
+    if(mobile){
+      const mr=el('div','ub-mrow');
+      if(S.ui.mark==='hl'&&this._pal) mr.appendChild(this._pal); else if(r3) mr.appendChild(r3);
+      if(mr.childNodes.length) u.appendChild(mr);
+    }
+    this._pal=null;
     function tool(h,fn,onx){ const x=el('button','tool'+(onx?' on':''),h); on(x,'click',fn); return x; }
   }
 };
@@ -554,6 +571,14 @@ function panelRef(id){
 function clampBar(bar){
   const o=Preview.ovl; if(!o) return;
   const W=parseFloat(o.style.width)||o.offsetWidth, H=parseFloat(o.style.height)||o.offsetHeight;
+  if(innerWidth<=860){
+    /* 폰: 미리보기 칸 아래쪽에 붙여 둔다 (작은 미리보기를 가리지 않고, 스크롤에 잘리지 않게) */
+    const st=$('#stage').getBoundingClientRect(), dk=$('#toolDock'), dw=dk&&dk.offsetWidth?dk.offsetWidth+12:12;
+    bar.style.position='fixed'; bar.style.maxWidth=(innerWidth-dw-12)+'px';
+    bar.style.left=Math.max(8,(innerWidth-dw-bar.offsetWidth)/2)+'px';
+    bar.style.top=Math.max(st.top+8,st.bottom-bar.offsetHeight-26)+'px';
+    return;
+  }
   bar.style.maxWidth=Math.max(150,W-8)+'px';
   const l=clamp(parseFloat(bar.style.left)||0,4,Math.max(4,W-bar.offsetWidth-4));
   const t=clamp(parseFloat(bar.style.top)||0,4,Math.max(4,H-bar.offsetHeight-4));
@@ -897,6 +922,12 @@ function snapRatio(w,h,k){
   }
   return [w,h];
 }
+function dockPlace(){
+  const d=$('#rcol'), bb=$('#bgBar'), st=$('#stage'); if(!d||!st) return;
+  if(innerWidth>860){ d.style.top=''; return; }
+  /* 폰: 위 배경 줄 아래부터 아래 끝까지 — 도구함이 길면 그 안에서 밀린다 */
+  d.style.top=(bb&&!bb.hidden?bb.offsetTop+bb.offsetHeight+6:12)+'px';
+}
 /* 그 자리 아래 깔린 사진 (배경 사진은 글 칸 밑에 있다) */
 function slotHit(x,y){
   if(!Preview.page) return null;
@@ -914,20 +945,43 @@ function pageHit(x,y){
   return null;
 }
 /* 글 정렬 고르기 (도구함의 정렬 단추에서) */
+/* 도구함 작은 창: 같은 단추를 다시 누르면 닫히고, 다른 단추면 바꿔 연다 */
+function toolPop(anchor,up,kind,build){
+  const old=$('.pop-al'); if(old){ const same=old.getAttribute('data-k')===kind; old.remove(); if(same) return; }
+  const p=el('div','pop-al pop-'+kind); p.setAttribute('data-k',kind);
+  build(p);
+  document.body.appendChild(p);
+  const r=anchor.getBoundingClientRect();
+  if(up){ p.style.left=clamp(r.left+r.width/2-p.offsetWidth/2,8,innerWidth-p.offsetWidth-8)+'px'; p.style.top=Math.max(8,r.top-p.offsetHeight-8)+'px'; }
+  else { p.style.left=Math.max(8,r.left-p.offsetWidth-8)+'px'; p.style.top=clamp(r.top+r.height/2-p.offsetHeight/2,8,innerHeight-p.offsetHeight-8)+'px'; }
+  /* 단추는 다시 그려질 수 있으니 종류로 알아본다 (그 단추를 누르면 단추 쪽에서 닫는다) */
+  const close=function(e){
+    if(!p.isConnected){ document.removeEventListener('pointerdown',close,true); return; }
+    if(p.contains(e.target)||e.target.closest('[data-pop="'+kind+'"]')) return;
+    p.remove(); document.removeEventListener('pointerdown',close,true);
+  };
+  setTimeout(()=>document.addEventListener('pointerdown',close,true),0);
+  return p;
+}
+/* 글자 크기: 슬라이더 + 입력칸 (꾸미기 → 글자 와 같은 값) */
+function sizePop(anchor,up){
+  toolPop(anchor,up,'size',function(p){
+    p.appendChild(el('span','pop-l','글자 크기'));
+    p.appendChild(UI.slider({min:10,max:80,step:1,value:TH().text.size,unit:'px',
+      onInput:v=>setOv('text.size',v,true),
+      onChange:v=>{ setOv('text.size',v); if(S.ui.tab==='style') paneStyle(); else stySums(); const b=$('#toolDock .tb[title^="글자 크기"], .tools-row .tb[title^="글자 크기"]'); if(b) b.title='글자 크기 — '+v+'px'; }}));
+  });
+}
 function alignPop(anchor,up){
-  const old=$('.pop-al'); if(old){ old.remove(); return; }
-  const p=el('div','pop-al'), cur=TH().text.align;
+  return toolPop(anchor,up,'align',function(p){ alignButtons(p); });
+}
+function alignButtons(p){
+  const cur=TH().text.align;
   [['left','al','왼쪽 정렬'],['center','ac','가운데 정렬'],['right','ar','오른쪽 정렬'],['justify','aj','양쪽 맞춤']].forEach(function(a){
     const x=el('button',cur===a[0]?'on':'',ico(a[1])); x.title=a[2]; x.setAttribute('aria-label',a[2]);
     on(x,'click',()=>{ p.remove(); setOv('text.align',a[0]); refreshPanes(['style']); Preview.under(); });
     p.appendChild(x);
   });
-  document.body.appendChild(p);
-  const r=anchor.getBoundingClientRect();
-  if(up){ p.style.left=clamp(r.left+r.width/2-p.offsetWidth/2,8,innerWidth-p.offsetWidth-8)+'px'; p.style.top=Math.max(8,r.top-p.offsetHeight-8)+'px'; }
-  else { p.style.left=(r.left-p.offsetWidth-8)+'px'; p.style.top=(r.top+r.height/2-p.offsetHeight/2)+'px'; }
-  const close=function(e){ if(p.contains(e.target)||anchor.contains(e.target)) return; p.remove(); document.removeEventListener('pointerdown',close,true); };
-  setTimeout(()=>document.addEventListener('pointerdown',close,true),0);
 }
 function openRgnEdit(){
   if(S.ui.split||S.ui.mark||!Preview.page) return;

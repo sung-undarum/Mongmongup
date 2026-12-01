@@ -237,7 +237,7 @@ function themeEditor(box){
     {p:'sp.size',l:'크기',t:'slider',min:30,max:200,step:1,u:'px'},{p:'sp.gap',l:'사진과 글 사이',t:'slider',min:0,max:80,step:1,u:'px'},
     {p:'sp.nameFont',l:'이름 글꼴',t:'font',inherit:'본문과 같게'},{p:'sp.nameSize',l:'이름 크기',t:'slider',min:10,max:70,step:1,u:'px'},
     {p:'sp.nameW',l:'이름 굵기',t:'seg',opts:[[400,'보통'],[600,'중간'],[700,'굵게'],[800,'아주']]},{p:'sp.nameGap',l:'이름 아래 간격',t:'slider',min:0,max:40,step:1,u:'px'},
-    {p:'sp.logAvatar',l:'대화 내역에 얼굴',t:'toggle',if:()=>th.layout==='log'}
+    {p:'sp.logAvatar',l:'가로줄에 얼굴',t:'toggle',if:()=>th.layout==='log'}
   ],gs);
 
   /* 제목 · 서명 · 액자 */

@@ -79,7 +79,7 @@ const BUILTIN=[
   {id:'memo',name:'메모장',desc:'아이폰 메모 상세',layout:'memo',
     page:{w:1080,h:0,pad:{t:0,r:0,b:0,l:0}},
     bg:{type:'solid',color:'#F6F6F8'},
-    text:{font:'pretendard',size:41,lh:1.66,ls:-.014,color:'#3A3A3C',pgap:.62},
+    text:{font:'pretendard',size:37,lh:1.66,ls:-.014,color:'#3A3A3C',pgap:.62},
     dlg:{color:'#3A3A3C'},nar:{color:'#3A3A3C'},
     sp:{avatar:false,name:false}},
   {id:'photo',name:'사진 배경',desc:'사진 위에 글',layout:'prose',
@@ -92,13 +92,23 @@ const BUILTIN=[
     text:{font:'kopubbatang',size:27,lh:1.85,color:'#e9f0f2',align:'justify',pgap:.55},
     dlg:{color:'#ffffff'},nar:{color:'#e5ecee'},
     sp:{avatar:false,name:false,namePos:'inline'}},
+  {id:'photo2',name:'사진 배경 2',desc:'사진 위 글상자',layout:'prose',
+    page:{w:1080,h:1350,pad:{t:120,r:110,b:120,l:110}},
+    bg:{type:'photo',color:'#16303a',photo:{filter:'none'}},
+    sample:{a:'#3f6f7d',b:'#0f2a33'},
+    sampleImg:'assets/samples/photo.jpg',
+    ovl:{on:true,mode:'full',color:'auto',op:.28},
+    box:{w:780,ah:'center',av:'middle',pad:{t:64,r:66,b:64,l:66},fill:{on:true,color:'auto',op:.84,radius:4,bw:0,bc:'#000000'}},
+    text:{font:'kopubbatang',size:27,lh:1.85,color:'#e9f0f2',align:'justify',pgap:.55},
+    dlg:{color:'#ffffff'},nar:{color:'#e5ecee'},
+    sp:{avatar:false,name:false,namePos:'inline'}},
   {id:'engrave',name:'흑백 판화 1',desc:'어두운 면에 밝은 글 · 은은한 번짐',layout:'prose',
     page:{w:1280,h:1280,pad:{t:72,r:72,b:72,l:72}},
     bg:{type:'photo',color:'#262626',photo:{filter:'thresh',duoA:'#2a2a2a',duoB:'#b8b8b8',th:48}},
     sample:{a:'#d6d6d6',b:'#262626'},
     sampleImg:'assets/samples/engrave.jpg',
-    box:{w:0,auto:'region'},
-    ovl:{on:true,mode:'box',color:'auto',op:.9,inset:46,radius:0},
+    box:{w:0,auto:'region',pad:{t:46,r:46,b:46,l:46},fill:{on:true,color:'auto',op:.9,radius:0,bw:0,bc:'#000000'}},
+    ovl:{on:false,mode:'full',color:'#111111',op:.25},
     text:{font:'chosunsg',size:23,lh:1.82,color:'#1a1a1a',align:'justify',pgap:.45,halo:false},
     dlg:{color:''},nar:{color:''},
     sp:{avatar:false,name:false,namePos:'inline'}},
@@ -156,7 +166,7 @@ const BUILTIN=[
     dlg:{color:'#1d1d22',bub:true,bubBg:'#f2f3f5',bubR:28,bubBw:0,bubBc:'#e6e6ea',bubPx:.9,bubPy:.62},
     nar:{color:'#606067'},tht:{color:'#8b7fa6'},
     sp:{avatar:true,name:true,shape:'circle',size:78,gap:22,nameSize:23,nameGap:10,userRight:true}},
-  {id:'log',name:'대화 내역',desc:'화자 줄 · 종이',layout:'log',
+  {id:'log',name:'가로줄',desc:'화자 줄 · 종이',layout:'log',
     page:{w:1080,h:0,pad:{t:96,r:92,b:104,l:92}},
     bg:{type:'solid',color:'#ffffff'},
     text:{font:'pretendard',size:28,lh:1.95,color:'#2b2b30',pgap:.55},
@@ -244,8 +254,11 @@ rain:String.raw`
 };
 const ART_NAMES=[['book','펼친 책'],['moon','달'],['waves','물결'],['stars','별자리'],['cat','고양이'],['rain','비']];
 
+/* 테마 고르기 순서 */
+const THEME_ORDER=['novel','photo','photo2','ooc','log','kakao','memo','engrave','engrave2','pc','halfmoon','spread','frame','dusk'];
+BUILTIN.sort((a,b)=>{ const i=THEME_ORDER.indexOf(a.id), j=THEME_ORDER.indexOf(b.id); return (i<0?99:i)-(j<0?99:j); });
 const BUILTIN_BY={}; BUILTIN.forEach(t=>{ BUILTIN_BY[t.id]=t; });
-const LAYOUTS=[['prose','본문'],['novel','웹소설'],['chat','말풍선'],['memo','메모'],['ooc','스레드'],['log','대화 내역']];
+const LAYOUTS=[['prose','본문'],['novel','웹소설'],['chat','말풍선'],['memo','메모'],['ooc','스레드'],['log','가로줄']];
 
 const Themes={
   user:{},     /* id -> theme (사용자 테마) */
