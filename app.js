@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.1909 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.1919 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='20261201.1909';
+const VERSION='20261201.1919';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -10998,7 +10998,8 @@ function sameClip(doc,c){ return !!(doc&&doc.raw&&c&&String(c.text||'').trim()&&
 function docFromClip(c){
   const d=newDoc(c.text||'');
   d.title=safeName(c.title||'');
-  if(c.theme&&Themes.exists(c.theme)) d.theme=c.theme;
+  /* 테마를 정해 보낸 발췌는 그 테마 그대로 — 새 글이라도 기본 테마로 바꾸지 않는다 */
+  if(c.theme&&Themes.exists(c.theme)){ d.theme=c.theme; d.themeSet=true; }
   return d;
 }
 async function loadLibrary(){

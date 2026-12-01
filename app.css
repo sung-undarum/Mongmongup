@@ -1,4 +1,4 @@
-/* 먼백업 — 빌드 20261201.1909 */
+/* 먼백업 — 빌드 20261201.1919 */
 /* ══════════════════════════════════════════════════════════
    먼백업 — 앱 화면: 연회색 바탕 · 반투명 레일 · 12px 라운드.
    용지(발췌 이미지)는 render.css 가 따로 그린다.
@@ -769,6 +769,8 @@ textarea.art-in{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace
   body.rail-l-off .rail-l{display:flex}
   .rail-head{padding:10px 12px 8px;background:var(--panel-solid)}
   .rail-scroll{overflow:visible;padding-bottom:calc(60px + var(--safe-b))}
+  /* 아래 시트(스티커 · 테마 편집)는 화면에 붙어 있으니 시트 안에서 스크롤 — 뒤 화면이 밀리지 않게 */
+  .rail-r .rail-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding-bottom:calc(24px + var(--safe-b))}
   .rail-r{position:fixed;left:0;right:0;bottom:0;width:100%;height:var(--sheet-h,36vh);z-index:70;border-left:0;border-radius:16px 16px 0 0;
     box-shadow:0 -10px 40px rgba(0,0,0,.2);background:var(--panel-solid)}
   .rail-r .sheet-grip{display:block;height:22px;touch-action:none;cursor:row-resize;position:relative;flex:0 0 auto}
