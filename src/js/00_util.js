@@ -135,7 +135,10 @@ function loadImage(src){
 }
 function pickFile(accept,multi){
   return new Promise(function(res){
-    const i=el('input'); i.type='file'; i.accept=accept||''; if(multi) i.multiple=true;
+    /* 안드로이드 앱 속 웹뷰는 여러 장 고르기 결과를 넘기지 못하는 일이 있어(아무것도 안 올라감) 한 장씩 고른다.
+       감싼 앱이 여러 장을 넘겨 주면 window.mmMultiPick=true 로 다시 켤 수 있다 */
+    const wv=/; wv\)/.test(navigator.userAgent)&&!window.mmMultiPick;
+    const i=el('input'); i.type='file'; i.accept=accept||''; if(multi&&!wv) i.multiple=true;
     i.style.cssText='position:fixed;left:-999px;top:0;opacity:0';
     document.body.appendChild(i);
     on(i,'change',function(){ const f=Array.prototype.slice.call(i.files||[]); i.remove(); res(multi?f:f[0]||null); });

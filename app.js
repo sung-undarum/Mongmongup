@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.1236 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.1251 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='20261201.1236';
+const VERSION='20261201.1251';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -137,7 +137,10 @@ function loadImage(src){
 }
 function pickFile(accept,multi){
   return new Promise(function(res){
-    const i=el('input'); i.type='file'; i.accept=accept||''; if(multi) i.multiple=true;
+    /* 안드로이드 앱 속 웹뷰는 여러 장 고르기 결과를 넘기지 못하는 일이 있어(아무것도 안 올라감) 한 장씩 고른다.
+       감싼 앱이 여러 장을 넘겨 주면 window.mmMultiPick=true 로 다시 켤 수 있다 */
+    const wv=/; wv\)/.test(navigator.userAgent)&&!window.mmMultiPick;
+    const i=el('input'); i.type='file'; i.accept=accept||''; if(multi&&!wv) i.multiple=true;
     i.style.cssText='position:fixed;left:-999px;top:0;opacity:0';
     document.body.appendChild(i);
     on(i,'change',function(){ const f=Array.prototype.slice.call(i.files||[]); i.remove(); res(multi?f:f[0]||null); });
