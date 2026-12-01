@@ -7,7 +7,7 @@
 <meta name="description" content="AI 채팅 발췌를 붙여넣으면 바로 PNG 발췌 이미지로 만들어 주는 편집기.">
 <meta name="theme-color" content="#ececed">
 <link rel="icon" href="icons/icon-48.png" type="image/png">
-<link rel="stylesheet" href="app.css?v=20261201.0358">
+<link rel="stylesheet" href="app.css?v=20261201.0418">
 </head>
 <body>
 <header class="topbar">
@@ -46,14 +46,17 @@
       <div data-pane="style" id="paneStyle" hidden></div>
       <div data-pane="settings" id="paneSettings" hidden></div>
     </div>
+    <div class="rsz rsz-x" id="rszX" title="끌어서 패널 폭 · 두 번 누르면 처음대로"><i></i></div>
   </aside>
 
   <div class="stage" id="stage">
     <div class="favbar" id="favBar"></div>
+    <div class="bgbar" id="bgBar" hidden></div>
     <div class="viewport" id="viewport">
       <div class="pagehost" id="pageHost"></div>
     </div>
     <div class="underbar" id="underbar"></div>
+    <div class="rsz rsz-y" id="rszY" title="끌어서 미리보기 높이 · 두 번 누르면 처음대로"><i></i></div>
   </div>
 
   <aside class="rail rail-r" id="railR" hidden>
@@ -63,6 +66,6 @@
 </main>
 
 <div id="modals"></div>
-<script src="app.js?v=20261201.0358"></script>
+<script src="app.js?v=20261201.0418"></script>
 </body>
 </html>

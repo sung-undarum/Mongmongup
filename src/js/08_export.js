@@ -15,6 +15,10 @@ async function prepareAssets(doc,th){
   (doc.panels||[]).forEach(p=>{ if(p.asset) jobs.push(Photo.make(p.asset,Object.assign({},T0.bg.photo,{filter:p.filter||'none'}))); });
   (doc.stickers||[]).forEach(s=>jobs.push(Stk.ready(s)));
   await Promise.all(jobs.map(j=>Promise.resolve(j).catch(()=>null)));
+  if(th.box.auto==='region'&&th.bg.type==='photo'&&th.page.h>0){
+    const B=bgSource(doc,th);
+    await Photo.regionReady(B.src,th.page.w,th.page.h,Object.assign({th:regionTh(B.f)},B.o)).catch(()=>null);
+  }
 }
 async function inlineExternalImages(page){
   const imgs=$$('img',page).filter(i=>/^https?:/i.test(i.getAttribute('src')||''));

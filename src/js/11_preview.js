@@ -6,6 +6,7 @@ const Preview={
   render:function(){
     const host=$('#pageHost'); if(!host) return;
     const doc=S.doc;
+    const bb=$('#bgBar'); if(bb&&bb.hidden===!!doc.raw.trim()) bgBar();
     const dragging=this.drag&&this.page&&this.wrap&&this.wrap.parentNode===host;
     if(!dragging){ host.innerHTML=''; this.page=null; }
     if(!doc.raw.trim()){ host.innerHTML=''; this.page=null; this.drag=null; this.empty(host); this.under(); return; }
@@ -50,8 +51,7 @@ const Preview={
     const aw=vp.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);
     const ah=vp.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom);
     let s=Math.min(1,aw/pw);
-    if(!mobile&&ph*s>ah&&ph/pw<1.9) s=Math.min(s,ah/ph);
-    if(mobile&&ph*s>innerHeight*.62&&ph/pw<1.6) s=Math.min(s,innerHeight*.62/ph);
+    if(ph*s>ah&&ph/pw<2.2) s=Math.min(s,ah/ph);
     s=Math.max(.05,s);
     if(this.drag&&this.drag.keepScale&&this.scale) s=this.scale;
     this.scale=s;
@@ -193,8 +193,9 @@ const Preview={
     const done=el('button','pri','완료'); on(done,'click',()=>{ S.ui.pageEdit=false; scheduleRender(); }); bar.appendChild(done);
     o.appendChild(bar);
     const ph=page.offsetHeight*s;
-    bar.style.left=Math.max(4,(page.offsetWidth*s-bar.offsetWidth)/2)+'px';
-    bar.style.top=Math.max(8,ph-bar.offsetHeight-14)+'px';
+    bar.style.left=((page.offsetWidth*s-bar.offsetWidth)/2)+'px';
+    bar.style.top=(ph-bar.offsetHeight-14)+'px';
+    clampBar(bar);
   },
   /* 사진 창 고치기: 꾹 / 두 번 눌러서 */
   panelEdit:function(){
@@ -259,10 +260,9 @@ const Preview={
     if(!isBg&&!/^slot:/.test(id)) bar.appendChild(btn('창 지우기',()=>{ change(d=>{ d.panels=d.panels.filter(p=>p.id!==id); }); S.ui.panel=null; scheduleRender(); }));
     const done=btn('완료',()=>{ S.ui.panel=null; scheduleRender(); }); done.className='pri'; bar.appendChild(done);
     o.appendChild(bar);
-    const bw=bar.offsetWidth, ohh=this.page.offsetHeight*s;
-    let bx=clamp((r.x+r.w/2)*s-bw/2,-20,this.page.offsetWidth*s-bw+20), by=(r.y+r.h)*s+8;
-    if(by+40>ohh+60) by=Math.max(-46,r.y*s-44);
-    bar.style.left=bx+'px'; bar.style.top=by+'px';
+    const bw=bar.offsetWidth;
+    bar.style.left=((r.x+r.w/2)*s-bw/2)+'px'; bar.style.top=((r.y+r.h)*s+8)+'px';
+    clampBar(bar);
     function btn(t,fn){ const b=el('button',null,esc(t)); on(b,'click',fn); return b; }
   },
   /* 스티커 손잡이 상자 */
@@ -428,6 +428,15 @@ function panelRef(id){
     get:()=>Object.assign({},(S.doc.panels||[]).find(p=>p.id===id)||{}),
     set:(o,live)=>change(d=>{ const p=d.panels.find(x=>x.id===id); if(p) Object.assign(p,o); },{hist:!live})
   };
+}
+/* 손잡이 막대는 미리보기 안에서만 — 폭이 모자라면 줄을 바꾼다 */
+function clampBar(bar){
+  const o=Preview.ovl; if(!o) return;
+  const W=parseFloat(o.style.width)||o.offsetWidth, H=parseFloat(o.style.height)||o.offsetHeight;
+  bar.style.maxWidth=Math.max(150,W-8)+'px';
+  const l=clamp(parseFloat(bar.style.left)||0,4,Math.max(4,W-bar.offsetWidth-4));
+  const t=clamp(parseFloat(bar.style.top)||0,4,Math.max(4,H-bar.offsetHeight-4));
+  bar.style.left=l+'px'; bar.style.top=t+'px';
 }
 function panelSideSize(id){
   if(/^slot:/.test(id)){ const slot=id.slice(5), p=(TH().panels||[]).find(x=>x.slot===slot); return p?+p.size||30:30; }

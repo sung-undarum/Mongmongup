@@ -4,7 +4,7 @@
 const DEFAULT_SITES=['https://crack.wrtn.ai/*','https://rofan.ai/*','https://*.rofan.ai/*','https://zeta-ai.io/*','https://babechat.ai/*',
   'https://character.ai/*','https://chatgpt.com/*','https://claude.ai/*','https://gemini.google.com/*','https://janitorai.com/*'];
 const SETTINGS0={
-  defaultTheme:'novel', favs:['novel','kakao','photo','log'], scale:2,
+  defaultTheme:'novel', favs:['novel','kakao','photo','log'], scale:2, author:'',
   parse:{fmt:'auto',mode:'auto',lines:'line',thought:true,guess:true,details:'keep',ooc:true},
   hlColors:['#FFE25A','#A8F0C6','#FFC2D6','#BFE0FF','#E2CCFF'],
   askPhoto:true,
@@ -34,7 +34,7 @@ const Chars={
   find:function(name){ const k=matchName(name,this.known()); return k?this.map[k.id]:null; },
   hasUser:function(){ return this.list().some(c=>c.role==='user'); },
   save:function(c){ c.t=Date.now(); this.map[c.id]=c; PCache.k=''; return Store.set('char:'+c.id,c); },
-  add:function(o){ const c=Object.assign({id:'c'+uid(6),name:'',aliases:[],avatar:'',color:'',role:'char',ct:Date.now()},o||{}); if(!c.color) c.color=tintFor(c.name||c.id); this.save(c); return c; },
+  add:function(o){ const c=Object.assign({id:'c'+uid(6),name:'',aliases:[],avatar:'',color:'',role:'char',ct:Date.now()},o||{}); this.save(c); return c; },
   remove:function(id){ delete this.map[id]; PCache.k=''; return Store.set('char:'+id,{del:true,t:Date.now()}); }
 };
 

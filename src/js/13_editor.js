@@ -105,6 +105,7 @@ function themeEditor(box){
       {p:k+'.color',l:'글자 색',t:'color',empty:true,extra:extra}
     ],ga);
   });
+  form([{p:'box.auto',l:'사진의 넓은 면에 자동',t:'seg',opts:[['','끄기'],['region','켜기']],if:()=>th.bg.type==='photo'&&th.page.h>0,hint:'사진에서 가장 넓은 밝은 면 / 어두운 면을 찾아 글상자를 두고, 글자색을 반대로 맞춥니다.'}],ga);
   form([{p:'box2.on',l:'두 번째 글상자',t:'toggle',hint:'켜면 글이 두 상자로 나뉩니다. 나눌 곳은 ‘이미지 나누기’의 ⇅ 로 고릅니다.'}],ga);
 
   /* 캔버스 */
@@ -255,6 +256,10 @@ function themeEditor(box){
     {p:'sign.size',l:'크기',t:'slider',min:8,max:80,step:1,u:'px',if:g=>g('sign.show')},{p:'sign.color',l:'색',t:'color',empty:true,if:g=>g('sign.show')},{p:'sign.op',l:'진하기',t:'slider',min:.1,max:1,step:.05,if:g=>g('sign.show')},
     {p:'sign.pos',l:'자리',t:'select',opts:[['br','오른쪽 아래'],['bc','가운데 아래'],['bl','왼쪽 아래'],['tr','오른쪽 위'],['tc','가운데 위'],['tl','왼쪽 위']],if:g=>g('sign.show')},
     {p:'sign.mx',l:'가장자리에서 가로',t:'num',if:g=>g('sign.show')},{p:'sign.my',l:'가장자리에서 세로',t:'num',if:g=>g('sign.show')},
+    {t:'h',l:'PC통신 창'},
+    {p:'term.frame',l:'창 테두리',t:'toggle'},{p:'term.on',l:'윗줄 · 명령줄',t:'toggle'},
+    {p:'term.title',l:'창 제목',t:'text',if:g=>g('term.frame')||g('term.on')},
+    {p:'term.barBg',l:'윗줄 바탕',t:'color',if:g=>g('term.on')},{p:'term.barC',l:'윗줄 글자',t:'color',if:g=>g('term.on')},{p:'term.frameC',l:'테두리 색',t:'color',if:g=>g('term.frame')},
     {t:'h',l:'액자 선'},
     {p:'frame.on',l:'보이기',t:'toggle'},{p:'frame.inset',l:'가장자리에서',t:'slider',min:0,max:400,step:1,u:'px',if:g=>g('frame.on')},
     {p:'frame.w',l:'두께',t:'slider',min:1,max:30,step:.5,u:'px',if:g=>g('frame.on')},{p:'frame.color',l:'색',t:'color',alpha:true,if:g=>g('frame.on')},{p:'frame.radius',l:'둥글기',t:'slider',min:0,max:120,step:1,u:'px',if:g=>g('frame.on')}

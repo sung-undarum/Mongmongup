@@ -81,7 +81,7 @@ function paneContentList(){
     it.appendChild(kd);
     const tx=el('div','tx');
     if(who||blk.type==='p'){
-      const w=el('button','who',esc(who||'')+(blk.guess&&o.who==null?'?':'')); w.style.color=who?(Chars.find(who)||{}).color||tintFor(who):'var(--label)';
+      const w=el('button','who',esc(who||'')+(blk.guess&&o.who==null?'?':'')); w.style.color=who?((Chars.find(who)||{}).color||'var(--ink-2)'):'var(--label)';
       if(!who) w.textContent='';
       tx.appendChild(w);
     }
@@ -167,6 +167,7 @@ async function userThemeMenu(t){
   if(v==='rm'&&await Modal.confirm('테마 지우기',t.name+' 테마를 지웁니다.','지우기')){ await Themes.remove(t.id); if(S.doc.theme===t.id){ S.doc.theme='novel'; saveDoc(); } refreshAll(); }
 }
 function favBar(){
+  bgBar();
   const b=$('#favBar'); if(!b) return;
   b.innerHTML='';
   const ids=Settings.favs.filter(id=>Themes.exists(id));
@@ -180,6 +181,83 @@ function favBar(){
     on(f,'click',()=>applyTheme(id));
     b.appendChild(f);
   });
+}
+/* ---------- 즐겨찾기 아래 동그란 색 칩: 배경 / 채팅 색 / 메모 색 / 오버레이 ---------- */
+const BG_PRESETS=[['#ffffff','백색'],['#f8f4ea','미색'],['#2b2c30','어두운 회색']];
+const OVL_PRESETS=[['#ffffff','흰색'],['#111111','검정'],['#8a8a8e','회색'],['#f8f4ea','미색']];
+const OVL_GRAYS=[['#ffffff','흰색'],['#d6d6d6','밝은 회색'],['#8a8a8a','회색'],['#3a3a3a','어두운 회색'],['#111111','검정']];
+function bgKind(th){ return th.layout==='chat'?'chat':th.layout==='memo'?'memo':th.bg.type==='photo'?'ovl':'bg'; }
+function bgBar(){
+  const b=$('#bgBar'); if(!b) return;
+  b.innerHTML='';
+  if(!S.doc||!S.doc.raw.trim()){ b.hidden=true; return; }
+  b.hidden=false;
+  const th=TH(), kind=bgKind(th);
+  const gray=kind==='ovl'&&(th.box.auto==='region'||/thresh|mono/.test(th.bg.photo.filter));
+  const dot=el('button','bgdot'+(S.ui.bgOpen?' on':''));
+  let sw;
+  if(kind==='chat') sw='linear-gradient(135deg,'+th.chat.bg+' 50%,'+th.chat.meBg+' 50%)';
+  else if(kind==='memo') sw='linear-gradient(135deg,'+th.memo.bg+' 50%,'+th.memo.acc+' 50%)';
+  else if(kind==='ovl') sw=th.ovl.on?(th.ovl.color==='auto'?'linear-gradient(135deg,#e6e6e6 50%,#2a2a2a 50%)':th.ovl.color):'transparent';
+  else sw=th.bg.type==='grad'?gradCss(Object.assign({},th.bg.grad,{kind:'linear',angle:135})):th.bg.type==='pattern'?th.bg.pat.bg:th.bg.color;
+  dot.innerHTML='<i></i><span>'+{bg:'배경',chat:'채팅 색',memo:'메모 색',ovl:'오버레이'}[kind]+'</span>';
+  $('i',dot).style.background=sw;
+  on(dot,'click',()=>{ S.ui.bgOpen=!S.ui.bgOpen; bgBar(); });
+  b.appendChild(dot);
+  if(!S.ui.bgOpen) return;
+  const pill=el('div','bgpill');
+  function chip(bg,title,fn,onx,cls){ const c=el('button','bgc'+(onx?' on':'')+(cls?' '+cls:'')); c.title=title; c.setAttribute('aria-label',title); if(bg) c.style.background=bg; on(c,'click',fn); pill.appendChild(c); return c; }
+  function free(cur,fn){ const c=chip('','직접 고르기',()=>Picker.open({value:cur||'#888888',anchor:c,onInput:fn}),false,'free'); }
+  const lc=s=>String(s||'').toLowerCase();
+  if(kind==='bg'){
+    BG_PRESETS.forEach(p=>chip(p[0],p[1],()=>applyBg(p[0]),th.bg.type==='solid'&&lc(th.bg.color)===p[0]));
+    free(th.bg.color,applyBg);
+  }else if(kind==='chat'){
+    Object.keys(CHAT_SKINS).forEach(function(k){ const s=CHAT_SKINS[k]; chip('linear-gradient(135deg,'+s.bg+' 50%,'+s.meBg+' 50%)',s.n,()=>applyChatSkin(k),lc(th.chat.meBg)===lc(s.meBg)&&lc(th.chat.bg)===lc(s.bg)); });
+    free(th.chat.meBg,applyChatColor);
+  }else if(kind==='memo'){
+    Object.keys(MEMO_SKINS).forEach(function(k){ const s=MEMO_SKINS[k]; chip('linear-gradient(135deg,'+s.bg+' 50%,'+s.acc+' 50%)',s.n,()=>applyMemoSkin(k),lc(th.memo.acc)===lc(s.acc)&&lc(th.memo.bg)===lc(s.bg)); });
+    free(th.memo.acc,applyMemoColor);
+  }else{
+    chip('','오버레이 끄기',()=>applyOvl(null),!th.ovl.on,'off');
+    if(th.box.auto==='region') chip('linear-gradient(135deg,#e6e6e6 50%,#2a2a2a 50%)','사진 따라 자동',()=>applyOvl('auto'),th.ovl.on&&th.ovl.color==='auto');
+    (gray?OVL_GRAYS:OVL_PRESETS).forEach(p=>chip(p[0],p[1],()=>applyOvl(p[0]),th.ovl.on&&lc(th.ovl.color)===p[0]));
+    if(!gray) free(th.ovl.color,applyOvl);
+    if(th.ovl.on){
+      pill.appendChild(el('span','lbl','진하기'));
+      pill.appendChild(UI.slider({min:0,max:1,step:.01,value:th.ovl.op,noSteps:true,onInput:v=>setOv('ovl.op',v,true),onChange:v=>setOv('ovl.op',v)}));
+    }
+  }
+  b.appendChild(pill);
+}
+function themeCommit(){ Hist.commit(); scheduleRender(); favBar(); refreshOvNote(); if(S.ui.tab==='style') paneStyle(); if(S.ui.editTheme) refreshInspector(); }
+function applyBg(c){
+  const id=S.doc.theme, th=TH(), dark=lum(c)<.4, set=(p,v)=>Themes.setOv(id,p,v);
+  set('bg.type','solid'); set('bg.color',c);
+  set('text.color',dark?'#ececef':'#2b2b30');
+  set('dlg.color',dark?'#ffffff':'#1d1d22');
+  set('nar.color',dark?mix(c,'#ffffff',.6):mix(c,'#000000',.5));
+  if(th.dlg.bub){ set('dlg.bubBg',dark?mix(c,'#ffffff',.09):(lum(c)>.95?'#f2f3f5':'#ffffff')); set('dlg.bubBc',dark?mix(c,'#ffffff',.14):mix(c,'#000000',.08)); }
+  if(th.sp.nameColor!=='char'&&contrast(th.sp.nameColor,c)<3) set('sp.nameColor','char');
+  if(th.term&&(th.term.on||th.term.frame)){ set('term.frameC',dark?'#e6e6f2':'#3a3a48'); }
+  themeCommit();
+}
+function applyChatSkin(k){ const s=CHAT_SKINS[k], id=S.doc.theme; Object.keys(s).forEach(kk=>{ if(kk!=='n') Themes.setOv(id,'chat.'+kk,s[kk]); }); Themes.setOv(id,'bg.type','solid'); Themes.setOv(id,'bg.color',s.bg); themeCommit(); }
+function applyChatColor(v){
+  const id=S.doc.theme, set=(p,x)=>Themes.setOv(id,'chat.'+p,x);
+  set('meBg',v); set('meC',inkOn(v)); set('bg',mix(v,'#ffffff',.8)); set('barBg',mix(v,'#ffffff',.88)); set('barC',mix(v,'#000000',.7));
+  set('youBg','#ffffff'); set('youC','#1b1b1f'); set('nameC',mix(v,'#000000',.6)); set('timeC',mix(v,'#000000',.35)); set('dateBg',mix(v,'#ffffff',.45)); set('dateC','#ffffff');
+  Themes.setOv(id,'bg.type','solid'); Themes.setOv(id,'bg.color',mix(v,'#ffffff',.8));
+  themeCommit();
+}
+function applyMemoSkin(k){ const s=MEMO_SKINS[k], id=S.doc.theme; Object.keys(s).forEach(kk=>{ if(kk!=='n') Themes.setOv(id,'memo.'+kk,s[kk]); }); Themes.setOv(id,'bg.color',s.bg); Themes.setOv(id,'text.color',s.body); Themes.setOv(id,'dlg.color',s.body); Themes.setOv(id,'nar.color',s.body); themeCommit(); }
+function applyMemoColor(v){ const id=S.doc.theme; Themes.setOv(id,'memo.acc',v); Themes.setOv(id,'memo.tagBg',mix(v,'#ffffff',.84)); Themes.setOv(id,'memo.tagC',mix(v,'#000000',.45)); themeCommit(); }
+function applyOvl(c){
+  const id=S.doc.theme, th=TH();
+  if(!c){ Themes.setOv(id,'ovl.on',false); themeCommit(); return; }
+  Themes.setOv(id,'ovl.on',true); Themes.setOv(id,'ovl.color',c); Themes.setOv(id,'ovl.fill','solid');
+  if(!(th.ovl.op>.05)) Themes.setOv(id,'ovl.op',.35);
+  themeCommit();
 }
 async function applyTheme(id){
   if(S.doc.theme===id) return;
@@ -286,7 +364,7 @@ function paneStyle(){
     const row=el('div','chips');
     Object.keys(CHAT_SKINS).forEach(function(k){
       const s=CHAT_SKINS[k], c=el('button','chip','<i></i>'+esc(s.n)); $('i',c).style.background='linear-gradient(135deg,'+s.bg+' 50%,'+s.meBg+' 50%)';
-      on(c,'click',()=>{ Object.keys(s).forEach(kk=>{ if(kk!=='n') Themes.setOv(S.doc.theme,'chat.'+kk,s[kk]); }); Themes.setOv(S.doc.theme,'bg.color',s.bg); Themes.setOv(S.doc.theme,'bg.type','solid'); Hist.commit(); scheduleRender(); favBar(); });
+      on(c,'click',()=>applyChatSkin(k));
       row.appendChild(c);
     });
     g.body.appendChild(row);
@@ -305,7 +383,7 @@ function paneStyle(){
     const row=el('div','chips');
     Object.keys(MEMO_SKINS).forEach(function(k){
       const s=MEMO_SKINS[k], c=el('button','chip','<i></i>'+esc(s.n)); $('i',c).style.background='linear-gradient(135deg,'+s.bg+' 50%,'+s.acc+' 50%)';
-      on(c,'click',()=>{ Object.keys(s).forEach(kk=>{ if(kk!=='n') Themes.setOv(S.doc.theme,'memo.'+kk,s[kk]); }); Themes.setOv(S.doc.theme,'bg.color',s.bg); Themes.setOv(S.doc.theme,'text.color',s.body); Hist.commit(); scheduleRender(); favBar(); });
+      on(c,'click',()=>applyMemoSkin(k));
       row.appendChild(c);
     });
     g.body.appendChild(row);
@@ -367,7 +445,22 @@ function paneStyle(){
   g6.body.appendChild(el('div','hint','직접 그린 그림은 테마 편집 → 뒤 그림에 붙여넣습니다.'));
   p.appendChild(g6);
 
+  if(th.term&&(th.term.on||th.term.frame||Themes.base(S.doc.theme).term)){
+    const gt=UI.grp('PC통신 화면');
+    UI.form([
+      {p:'term.frame',l:'창 테두리',t:'toggle'},
+      {p:'term.on',l:'윗줄 · 명령줄',t:'toggle'},
+      {p:'term.title',l:'창 제목',t:'text',ph:'비우면 글 제목'},
+      {p:'term.head',l:'윗줄 왼쪽',t:'text',if:g=>g('term.on')},
+      {p:'term.right',l:'윗줄 오른쪽',t:'text',if:g=>g('term.on')},
+      {p:'term.status',l:'명령줄',t:'text',if:g=>g('term.on')},
+      {p:'term.prompt',l:'입력줄',t:'text',if:g=>g('term.on')}
+    ],ovGet,ovSet,gt.body);
+    p.appendChild(gt);
+  }
   const g5=UI.grp('제목 · 서명',{fold:true,key:'title',open:th.title.show||th.sign.show});
+  g5.body.appendChild(UI.fld('제작자 (내 이름)',UI.text(Settings.author||'',v=>{ Set_.set('author',v.trim()); scheduleRender(); },{ph:'예: 몽몽'}),
+    {hint:'서명의 {캐릭터}는 글에서 읽은 이름, {제작자}는 이 이름으로 채워집니다. 비어 있는 쪽은 빠지고, 둘 다 비면 서명이 안 들어갑니다.'}));
   UI.form([
     {p:'title.show',l:'제목',t:'toggle'},{p:'title.text',l:'제목 글',t:'text',if:g=>g('title.show')},
     {p:'sign.show',l:'서명',t:'toggle'},{p:'sign.text',l:'서명 글',t:'text',ph:'@ 닉네임',if:g=>g('sign.show')},
@@ -399,7 +492,7 @@ function paneSettings(){
     const r=el('div','row');
     r.appendChild(UI.seg([['char','캐릭터'],['user','나']],c.role||'char',v=>{ c.role=v; Chars.save(c); scheduleRender(); }));
     r.appendChild(el('span','sp'));
-    r.appendChild(UI.color(c.color||tintFor(c.name),v=>{ c.color=v; Chars.save(c); scheduleRender(); }));
+    r.appendChild(UI.color(c.color&&TINTS.indexOf(c.color)<0?c.color:'',v=>{ c.color=v; Chars.save(c); scheduleRender(); },{allowEmpty:true}));
     mid.appendChild(r);
     it.appendChild(mid);
     const x=el('button','btn ico','✕'); x.title='지우기';

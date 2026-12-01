@@ -193,7 +193,29 @@ function wire(){
     if(text.trim()){ e.preventDefault(); loadText(text); toast('붙여넣었습니다'); }
   });
   wireStage();
+  wireGrips();
   if(ENV.popup) wirePopup();
+}
+/* 패널 ↔ 미리보기 손잡이: 넓은 화면은 패널 폭, 폰은 미리보기 높이. 두 번 누르면 처음대로 */
+function wireGrips(){
+  const root=document.documentElement;
+  try{ const w=+localStorage.getItem('mm.railW'); if(w) root.style.setProperty('--rail',w+'px'); const h=+localStorage.getItem('mm.stageH'); if(h) root.style.setProperty('--stage-h',h+'px'); }catch(e){}
+  const refit=()=>{ if(Preview.page){ Preview.fit(); Preview.overlays(); } };
+  [[$('#rszX'),'x'],[$('#rszY'),'y']].forEach(function(g){
+    const n=g[0], ax=g[1]; if(!n) return;
+    let st=null;
+    on(n,'pointerdown',function(e){ e.preventDefault(); n.setPointerCapture(e.pointerId); n.classList.add('drag');
+      st={p:ax==='x'?e.clientX:e.clientY,b:ax==='x'?$('#railL').getBoundingClientRect().width:$('#stage').getBoundingClientRect().height}; st.v=st.b; });
+    on(n,'pointermove',function(e){
+      if(!st) return;
+      if(ax==='x'){ st.v=clamp(st.b+e.clientX-st.p,240,Math.max(260,Math.min(640,innerWidth-420))); root.style.setProperty('--rail',Math.round(st.v)+'px'); }
+      else { st.v=clamp(st.b+e.clientY-st.p,200,Math.max(220,innerHeight-120)); root.style.setProperty('--stage-h',Math.round(st.v)+'px'); }
+      refit();
+    });
+    const up=function(){ if(!st) return; n.classList.remove('drag'); try{ localStorage.setItem(ax==='x'?'mm.railW':'mm.stageH',Math.round(st.v)); }catch(e){} st=null; refit(); };
+    on(n,'pointerup',up); on(n,'pointercancel',up);
+    on(n,'dblclick',function(){ root.style.removeProperty(ax==='x'?'--rail':'--stage-h'); try{ localStorage.removeItem(ax==='x'?'mm.railW':'mm.stageH'); }catch(e){} refit(); });
+  });
 }
 function wirePopup(){
   const tr=$('.tb-right');

@@ -143,6 +143,60 @@ const Photo={
   }
 };
 
+/* ---------- 흑백 판화: 사진에서 가장 넓은 밝은 면 / 어두운 면 ---------- */
+Photo.regions={}; Photo.rjobs={};
+Photo.regionKey=function(src,W,H,o){ return hash(src.length+'|'+src.slice(-80))+'|'+W+'x'+H+'|'+[o.ox,o.oy,o.zoom,Math.round(o.th||128)].join(','); };
+Photo.region=function(src,W,H,o){
+  const k=this.regionKey(src,W,H,o), self=this;
+  if(k in this.regions) return this.regions[k];
+  if(!this.rjobs[k]) this.rjobs[k]=loadImage(src).then(function(im){ self.regions[k]=findRegion(im,W,H,o); delete self.rjobs[k]; if(typeof scheduleRender==='function'&&!ENV.offscreen) scheduleRender(); return self.regions[k]; })
+    .catch(function(){ self.regions[k]=null; delete self.rjobs[k]; return null; });
+  return null;
+};
+Photo.regionReady=function(src,W,H,o){
+  const k=this.regionKey(src,W,H,o);
+  if(k in this.regions) return Promise.resolve(this.regions[k]);
+  this.region(src,W,H,o);
+  return this.rjobs[k]||Promise.resolve(this.regions[k]);
+};
+function findRegion(im,W,H,o){
+  const cols=36, rows=Math.max(8,Math.round(cols*H/W));
+  const c=document.createElement('canvas'); c.width=cols; c.height=rows;
+  const x=c.getContext('2d');
+  const iw=im.naturalWidth||im.width, ih=im.naturalHeight||im.height, z=o.zoom||1;
+  const ox=(o.ox==null?50:o.ox)/100, oy=(o.oy==null?50:o.oy)/100;
+  const s0=Math.max(cols/iw,rows/ih), dw=iw*s0, dh=ih*s0;
+  const X0=(cols-dw)*ox, Y0=(rows-dh)*oy, Ox=cols*ox, Oy=rows*oy;
+  x.fillStyle='#808080'; x.fillRect(0,0,cols,rows);
+  x.drawImage(im,Ox+(X0-Ox)*z,Oy+(Y0-Oy)*z,dw*z,dh*z);
+  const d=x.getImageData(0,0,cols,rows).data, th=o.th==null?128:o.th, L=new Uint8Array(cols*rows);
+  let sum=0;
+  for(let i=0;i<cols*rows;i++){ const l=.2126*d[i*4]+.7152*d[i*4+1]+.0722*d[i*4+2]; L[i]=l>=th?1:0; sum+=L[i]; }
+  function best(v){
+    const h=new Int32Array(cols); let A=0,b=null;
+    for(let r=0;r<rows;r++){
+      for(let cc=0;cc<cols;cc++) h[cc]=L[r*cols+cc]===v?h[cc]+1:0;
+      const st=[];
+      for(let cc=0;cc<=cols;cc++){
+        const hh=cc<cols?h[cc]:0; let start=cc;
+        while(st.length&&st[st.length-1][1]>=hh){
+          const top=st.pop(), w=cc-top[0], sh=top[1];
+          if(w>=cols*.34&&sh>=2){ const a=w*sh; if(a>A){ A=a; b={x:top[0],y:r-sh+1,w:w,h:sh}; } }
+          start=top[0];
+        }
+        st.push([start,hh]);
+      }
+    }
+    return b?Object.assign(b,{a:A}):null;
+  }
+  const lt=best(1), dk=best(0);
+  let pick=null,tone='light';
+  if(lt&&(!dk||lt.a>=dk.a)){ pick=lt; tone='light'; } else if(dk){ pick=dk; tone='dark'; }
+  if(!pick||pick.a<cols*rows*.07) return {fallback:true,tone:sum>=cols*rows/2?'light':'dark'};
+  const cw=W/cols, ch=H/rows;
+  return {x:pick.x*cw,y:pick.y*ch,w:pick.w*cw,h:pick.h*ch,tone:tone};
+}
+
 /* ---------- 스티커: 외곽선 → (그것까지 한 덩어리로) 외부광선 · 그림자 ---------- */
 /* 1차원 거리 변환 (Felzenszwalb) */
 function edt1d(f,n,d,v,z){
