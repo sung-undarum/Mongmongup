@@ -886,7 +886,13 @@ function setVars(page,th){
   /* 지문끼리 · 사진과 글 사이 여백: 행간을 늘리면 같은 비율로 늘고(테마 기본 행간 기준), 줄 사이(행간)보다 좁아지지 않는다 */
   const B0=(Themes.base(th.id)||{}).text||{}, lh0=+B0.lh||+T0.text.lh||+t.lh||1.8, lhN=+t.lh||lh0, f=lhN/lh0, lead=Math.max(0,lhN-1);
   const sc=g=>(+Math.max((+g||0)*f,lead).toFixed(4))+'em', pg=+t.pgap||0, pb=pg+(+t.blank||0);
-  v['--pg']=sc(pg); v['--pg-blank']=sc(pb); v['--igap']=sc(t.igap!=null?t.igap:pb);
+  v['--pg']=sc(pg); v['--pg-blank']=sc(pb);
+  /* 사진 ↔ 글: 눈에 보이는 사이가 지문끼리 사이보다 넉넉하게 (1.3배).
+     지문끼리는 위 · 아래 줄의 반 행간이 둘 다 더해져 보이고, 사진 쪽은 글 한쪽 반 행간만 더해지므로 그만큼 빼고 계산 */
+  const IG=1.3, igOf=(para,ld)=>+Math.max(ld,IG*(para+ld)-ld/2).toFixed(4);
+  v['--igap']=t.igap!=null?sc(t.igap):igOf(Math.max((th.layout==='ooc'||th.layout==='log'?pg:pb)*f,lead),lead)+'em';   /* 잡담 · 로그 꼴은 문단 사이가 pgap 만 */
+  /* 메모 꼴: 문단 사이는 pgap · 빈 줄 뒤 pgap×2 (행간 그대로) */
+  v['--igap-m']=igOf(2*pg,lead)+'em';
   [['dlg',th.dlg],['nar',th.nar],['tht',th.tht]].forEach(function(p){
     v['--'+p[0]+'-c']=p[1].color||(p[0]==='tht'?(th.nar.color||t.color):t.color);
     v['--'+p[0]+'-w']=+p[1].w&&fontVarRange(t.font)?+p[1].w:p[1].bold?700:'inherit';   /* 가변 글꼴이면 굵기 슬라이더(w), 아니면 굵게 켜기 */ v['--'+p[0]+'-i']=p[1].italic?'italic':'normal'; v['--'+p[0]+'-o']=p[1].op==null?1:p[1].op;

@@ -174,7 +174,7 @@ img.mm-av{background:none}
 .mm-inl.you{justify-content:flex-start}
 .mm-inl.you.av{padding-left:2.85em}
 .mm-inl.me .mm-inl-f,.mm-inl.you .mm-inl-f{max-width:72%}
-.mm-mbody .mm-inl{margin:.8em 0}
+.mm-mbody .mm-inl{margin:var(--igap-m,.8em) 0}
 /* 글 사이 사진: 위아래 같은 여백(--igap) — 다음 문단의 문단 여백과 겹쳐 커지지 않게 */
 .mm-flow>.mm-inl{margin:var(--igap,1em) 0}
 .mm-flow>.mm-inl:first-child{margin-top:0}
