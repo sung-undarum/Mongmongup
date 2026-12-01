@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.1339 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.1348 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='20261201.1339';
+const VERSION='20261201.1348';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -10308,6 +10308,34 @@ function injectRenderCss(){
   if($('#mm-render')) return;
   const s=el('style'); s.id='mm-render'; s.textContent=RENDER_CSS; document.head.appendChild(s);
 }
+/* 폰: 아래 칸(내용 · 테마 · 꾸미기 · 설정)에서 글을 쓰는 동안 키보드가 떠 있으면
+   미리보기 · 즐겨찾기 줄을 위에 붙여 두지 않는다 — 윗줄만 남기고 전체가 키보드 위로 올라가고, 스크롤로 미리보기도 본다.
+   키보드는 보이는 칸(visualViewport)이 가장 컸을 때보다 줄었는지로 안다 (웹뷰가 창째 줄어드는 앱도 같게) */
+function kbWatch(){
+  const FIELD='input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=button]):not([type=file]):not([type=color]),textarea,[contenteditable="true"]';
+  const vv=window.visualViewport;
+  const inRail=n=>!!(n&&n.matches&&n.matches(FIELD)&&n.closest('.rail'));
+  let base=vv?vv.height:innerHeight, t=0;
+  const kbUp=()=>!vv||vv.height<base-120;
+  const sync=function(){
+    const field=inRail(document.activeElement);
+    if(vv&&!field) base=vv.height;   /* 글을 안 쓸 때의 높이가 기준 (화면을 돌리면 다시 잰다) */
+    const on=innerWidth<=860&&field&&kbUp();
+    if(document.body.classList.contains('kb-open')!==on){
+      document.body.classList.toggle('kb-open',on);
+      if(typeof Preview!=='undefined'&&Preview.page) requestAnimationFrame(()=>Preview.zbPlace());
+    }
+    if(on){
+      const a=document.activeElement, r=a.getBoundingClientRect();
+      const H=vv?vv.offsetTop+vv.height:innerHeight, top=($('.topbar')||{offsetHeight:48}).offsetHeight;
+      if(r.bottom>H-10||r.top<top+6) a.scrollIntoView({block:'center'});
+    }
+  };
+  const soon=d=>{ clearTimeout(t); t=setTimeout(sync,d); };
+  on(document,'focusin',()=>soon(60));
+  on(document,'focusout',()=>soon(150));
+  if(vv) on(vv,'resize',()=>soon(60));
+}
 async function boot(){
   Store.init();
   injectRenderCss();
@@ -10389,7 +10417,7 @@ function wire(){
     if(html&&/<(em|i)\b/i.test(html)&&!/\*[^*\n]+\*/.test(text)) text=htmlToMarked(html);
     if(text.trim()){ e.preventDefault(); loadText(text); toast('붙여넣었습니다'); }
   });
-  wireStage();
+  wireStage(); kbWatch();
   wireGrips();
   if(!ENV.offscreen) Mode.wire();
   if(ENV.popup) wirePopup();
