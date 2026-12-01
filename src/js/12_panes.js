@@ -779,8 +779,15 @@ function paneSettings(){
     if(c.avatar&&Assets.url(c.avatar)) av.innerHTML='<img alt="" src="'+Assets.url(c.avatar)+'">'; else av.textContent=initials(c.name||'?');
     av.title='프로필 사진 바꾸기';
     if(c.shape) av.style.borderRadius=({circle:'50%',round:'28%',square:'7px'})[c.shape];
-    on(av,'click',async()=>{ const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,title:(c.name||'캐릭터')+' 프로필 사진'}); if(!id) return; c.avatar=id; await Chars.save(c); paneSettings(); scheduleRender(); });
+    on(av,'click',async()=>{ let src=''; const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,title:(c.name||'캐릭터')+' 프로필 사진',onSource:x=>{ src=x; }}); if(!id) return; c.avatar=id; c.avatarSrc=src; await Chars.save(c); paneSettings(); scheduleRender(); });
     it.appendChild(av);
+    if(c.avatar&&Assets.url(c.avatar)){
+      /* 이미 올린 프사 다시 고치기 */
+      const fx=el('button','av-fix','✎'); fx.title='프로필 사진 고치기'; fx.setAttribute('aria-label','프로필 사진 고치기');
+      on(fx,'click',async()=>{ const u=Assets.url(c.avatarSrc)||Assets.url(c.avatar); const r=await Crop.open(u,{aspect:1,maxSide:512,title:(c.name||'캐릭터')+' 프로필 사진 고치기'}); if(!r) return;
+        c.avatar=await Assets.add(r.data,{w:r.w,h:r.h}); await Chars.save(c); paneSettings(); scheduleRender(); });
+      it.appendChild(fx);
+    }
     const mid=el('div','mid');
     const nm=UI.text(c.name,v=>{ c.name=v.trim(); Chars.save(c); scheduleRender(); paneContentList(); },{ph:'이름'});
     const al=UI.text((c.aliases||[]).join(', '),v=>{ c.aliases=v.split(/[,，]/).map(x=>x.trim()).filter(Boolean); Chars.save(c); scheduleRender(); },{ph:'다른 이름 (쉼표로)'});

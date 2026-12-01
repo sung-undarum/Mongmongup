@@ -200,7 +200,8 @@ function themeEditor(box){
   const gt=G('글자','text');
   form([
     {p:'text.font',l:'글꼴',t:'font'},{p:'text.size',l:'크기',t:'slider',min:8,max:90,step:1,u:'px'},
-    {p:'text.weight',l:'굵기',t:'seg',opts:[[300,'가늘게'],[400,'보통'],[500,'중간'],[700,'굵게']]},
+    {p:'text.weight',l:'굵기',t:'seg',opts:[[300,'가늘게'],[400,'보통'],[500,'중간'],[700,'굵게']],if:g=>!fontVarRange(g('text.font'))},
+    {p:'text.weight',l:'굵기',t:'slider',min:100,max:900,step:10,def:400,if:g=>!!fontVarRange(g('text.font')),hint:'가변 글꼴 — 굵기를 10 단위로 고릅니다'},
     {p:'text.lh',l:'행간',t:'slider',min:1,max:3,step:.05},{p:'text.ls',l:'자간',t:'slider',min:-.1,max:.3,step:.005,u:'em'},
     {p:'text.pgap',l:'문단 간격',t:'slider',min:0,max:3,step:.05,u:'em'},{p:'text.blank',l:'빈 줄 간격',t:'slider',min:0,max:3,step:.05,u:'em'},
     {p:'text.indent',l:'들여쓰기',t:'slider',min:0,max:4,step:.25,u:'em'},
@@ -215,7 +216,7 @@ function themeEditor(box){
   const gd=G('대사 · 지문 · 속마음','dlg');
   form([
     {t:'h',l:'대사'},
-    {p:'dlg.color',l:'색',t:'color',empty:true,extra:extra},{p:'dlg.bold',l:'굵게',t:'toggle'},{p:'dlg.italic',l:'기울임',t:'toggle'},{p:'dlg.op',l:'진하기',t:'slider',min:.3,max:1,step:.05},
+    {p:'dlg.color',l:'색',t:'color',empty:true,extra:extra},{p:'dlg.bold',l:'굵게',t:'toggle',if:g=>!fontVarRange(g('text.font'))},{p:'dlg.w',l:'굵기',t:'slider',min:100,max:900,step:10,def:g=>g('dlg.bold')?700:(+g('text.weight')||400),if:g=>!!fontVarRange(g('text.font'))},{p:'dlg.italic',l:'기울임',t:'toggle'},{p:'dlg.op',l:'진하기',t:'slider',min:.3,max:1,step:.05},
     QUOTE_FIELDS[0],QUOTE_FIELDS[1],
     {p:'dlg.bub',l:'말풍선',t:'toggle',if:()=>th.layout==='novel'||th.layout==='ooc'},
     {p:'dlg.tint',l:'테두리를 캐릭터 색으로',t:'toggle',if:g=>g('dlg.bub')&&th.layout==='ooc'},
@@ -223,7 +224,7 @@ function themeEditor(box){
     {p:'dlg.bubBw',l:'테두리',t:'slider',min:0,max:8,step:.5,u:'px',if:g=>g('dlg.bub')},{p:'dlg.bubBc',l:'테두리 색',t:'color',if:g=>g('dlg.bub')},
     {p:'dlg.bubPx',l:'상자 안 좌우',t:'slider',min:0,max:2,step:.05,u:'em',if:g=>g('dlg.bub')},{p:'dlg.bubPy',l:'상자 안 위아래',t:'slider',min:0,max:1.5,step:.05,u:'em',if:g=>g('dlg.bub')},
     {t:'h',l:'지문'},
-    {p:'nar.color',l:'색',t:'color',empty:true,extra:extra},{p:'nar.italic',l:'기울임',t:'toggle'},{p:'nar.bold',l:'굵게',t:'toggle'},{p:'nar.op',l:'진하기',t:'slider',min:.3,max:1,step:.05},
+    {p:'nar.color',l:'색',t:'color',empty:true,extra:extra},{p:'nar.italic',l:'기울임',t:'toggle'},{p:'nar.bold',l:'굵게',t:'toggle',if:g=>!fontVarRange(g('text.font'))},{p:'nar.w',l:'굵기',t:'slider',min:100,max:900,step:10,def:g=>g('nar.bold')?700:(+g('text.weight')||400),if:g=>!!fontVarRange(g('text.font'))},{p:'nar.op',l:'진하기',t:'slider',min:.3,max:1,step:.05},
     {p:'nar.indent',l:'왼쪽 들임',t:'slider',min:0,max:200,step:2,u:'px',if:()=>th.layout==='novel'},
     {t:'h',l:'속마음 ‘ ’'},
     {p:'tht.color',l:'색',t:'color',empty:true,extra:extra},{p:'tht.italic',l:'기울임',t:'toggle'},{p:'tht.op',l:'진하기',t:'slider',min:.3,max:1,step:.05}
@@ -238,7 +239,7 @@ function themeEditor(box){
     {p:'sp.shape',l:'모양',t:'seg',opts:[['circle','동그라미'],['round','둥근 네모'],['square','네모']]},
     {p:'sp.size',l:'크기',t:'slider',min:30,max:200,step:1,u:'px'},{p:'sp.gap',l:'사진과 글 사이',t:'slider',min:0,max:80,step:1,u:'px'},
     {p:'sp.nameFont',l:'이름 글꼴',t:'font',inherit:'본문과 같게'},{p:'sp.nameSize',l:'이름 크기',t:'slider',min:10,max:70,step:1,u:'px'},
-    {p:'sp.nameW',l:'이름 굵기',t:'seg',opts:[[400,'보통'],[600,'중간'],[700,'굵게'],[800,'아주']]},{p:'sp.nameGap',l:'이름 아래 간격',t:'slider',min:0,max:40,step:1,u:'px'},
+    {p:'sp.nameW',l:'이름 굵기',t:'seg',opts:[[400,'보통'],[600,'중간'],[700,'굵게'],[800,'아주']],if:g=>!fontVarRange(g('sp.nameFont')||g('text.font'))},{p:'sp.nameW',l:'이름 굵기',t:'slider',min:100,max:900,step:10,def:700,if:g=>!!fontVarRange(g('sp.nameFont')||g('text.font'))},{p:'sp.nameGap',l:'이름 아래 간격',t:'slider',min:0,max:40,step:1,u:'px'},
     {p:'sp.logAvatar',l:'가로줄에 얼굴',t:'toggle',if:()=>th.layout==='log'}
   ],gs);
 
@@ -247,7 +248,7 @@ function themeEditor(box){
   form([
     {t:'h',l:'제목'},
     {p:'title.show',l:'보이기',t:'toggle'},{p:'title.text',l:'글',t:'text',if:g=>g('title.show')},{p:'title.font',l:'글꼴',t:'font',inherit:'본문과 같게',if:g=>g('title.show')},
-    {p:'title.size',l:'크기',t:'slider',min:10,max:200,step:1,u:'px',if:g=>g('title.show')},{p:'title.weight',l:'굵기',t:'seg',opts:[[400,'보통'],[700,'굵게']],if:g=>g('title.show')},
+    {p:'title.size',l:'크기',t:'slider',min:10,max:200,step:1,u:'px',if:g=>g('title.show')},{p:'title.weight',l:'굵기',t:'seg',opts:[[400,'보통'],[700,'굵게']],if:g=>g('title.show')&&!fontVarRange(g('title.font')||g('text.font'))},{p:'title.weight',l:'굵기',t:'slider',min:100,max:900,step:10,def:700,if:g=>g('title.show')&&!!fontVarRange(g('title.font')||g('text.font'))},
     {p:'title.color',l:'색',t:'color',empty:true,extra:extra,if:g=>g('title.show')},
     {p:'title.pos',l:'자리',t:'select',opts:[['flow','글 위 (따라 흐름)'],['tl','왼쪽 위'],['tc','가운데 위'],['tr','오른쪽 위'],['bl','왼쪽 아래'],['bc','가운데 아래'],['br','오른쪽 아래']],if:g=>g('title.show')},
     {p:'title.align',l:'정렬',t:'seg',opts:[['left','왼쪽'],['center','가운데'],['right','오른쪽']],if:g=>g('title.show')&&g('title.pos')==='flow'},

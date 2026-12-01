@@ -875,7 +875,7 @@ function setVars(page,th){
   v['--pg']=sc(pg); v['--pg-blank']=sc(pb); v['--igap']=sc(t.igap!=null?t.igap:pb);
   [['dlg',th.dlg],['nar',th.nar],['tht',th.tht]].forEach(function(p){
     v['--'+p[0]+'-c']=p[1].color||(p[0]==='tht'?(th.nar.color||t.color):t.color);
-    v['--'+p[0]+'-w']=p[1].bold?700:'inherit'; v['--'+p[0]+'-i']=p[1].italic?'italic':'normal'; v['--'+p[0]+'-o']=p[1].op==null?1:p[1].op;
+    v['--'+p[0]+'-w']=+p[1].w&&fontVarRange(t.font)?+p[1].w:p[1].bold?700:'inherit';   /* 가변 글꼴이면 굵기 슬라이더(w), 아니면 굵게 켜기 */ v['--'+p[0]+'-i']=p[1].italic?'italic':'normal'; v['--'+p[0]+'-o']=p[1].op==null?1:p[1].op;
   });
   v['--av']=sp.size+'px'; v['--av-r']=sp.shape==='circle'?'50%':sp.shape==='round'?'28%':'6px'; v['--av-gap']=sp.gap+'px';
   v['--nm-fs']=sp.nameSize+'px'; v['--nm-w']=sp.nameW||700; v['--nm-gap']=(sp.nameGap||0)+'px'; v['--nm-c']=sp.nameColor==='char'?t.color:sp.nameColor;

@@ -250,7 +250,7 @@ const UI={
       let c;
       const done=x=>{ set(f.p,x); refresh(); };
       switch(f.t){
-        case 'slider': c=UI.slider({min:f.min,max:f.max,step:f.step,value:v==null?f.min:v,unit:f.u,onInput:x=>set(f.p,x,true),onChange:done}); break;
+        case 'slider': c=UI.slider({min:f.min,max:f.max,step:f.step,value:v==null||v===''||v===0&&f.def!=null?(f.def!=null?(typeof f.def==='function'?f.def(get):f.def):f.min):v,unit:f.u,onInput:x=>set(f.p,x,true),onChange:done}); break;
         case 'num': c=UI.num({value:v,min:f.min,max:f.max,step:f.step,onChange:done}); break;
         case 'color': c=UI.color(v,x=>set(f.p,x,true),{alpha:f.alpha,allowEmpty:f.empty,extra:f.extra}); break;
         case 'toggle': c=UI.toggle(!!v,done); break;
@@ -405,6 +405,7 @@ const PhotoPick={
         if(o.crop==='always'){
           const r=await Crop.open(Assets.url(id),{aspect:o.aspect,maxSide:o.maxSide,trim:o.trim});
           if(!r) return;
+          if(o.onSource) o.onSource(id);      /* 자르기 전 사진(목록의 것) — 프사를 나중에 다시 고칠 때 넓게 */
           finish(await Assets.add(r.data,{w:r.w,h:r.h}));
         } else finish(id);
       }
@@ -435,6 +436,7 @@ const PhotoPick={
         const f=await pickFile('image/*'); if(!f) return;
         let data=await readFile(f);
         let w=0,h=0;
+        const orig=data;
         if(o.crop!=='never'){
           const r=await Crop.open(data,{aspect:o.aspect,maxSide:o.maxSide||2400,trim:kind==='stickers'||o.trim,title:kind==='stickers'?'스티커 다듬기':'사진 자르기'});
           if(!r) return; data=r.data; w=r.w; h=r.h;
@@ -447,6 +449,8 @@ const PhotoPick={
         if(!keep) return;
         const id=await Assets.add(data,w?{w:w,h:h}:{});
         if(keep==='keep') Lib.add(kind,id);
+        /* 프사: 자르기 전 사진도 (긴 변 1600 으로 줄여) 남겨 두어 나중에 「사진 고치기」 로 다시 넓게 자를 수 있게 */
+        if(o.onSource&&o.crop!=='never'){ try{ const im=await loadImage(orig), c=toCanvas(im,1600); o.onSource(await Assets.add(canvasOut(c,hasAlpha(c),.92),{w:c.width,h:c.height})); }catch(e){} }
         finish(id);
       }
       /* 이모지: 입력하거나 고르면 트위모지로 그려서 스티커로 */

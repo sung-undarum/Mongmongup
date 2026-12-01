@@ -41,6 +41,11 @@ const FontScheme=(function(){
   return {ranges:R, sliceOf:sliceOf, css:css};
 })();
 
+/* 가변 글꼴(굵기 범위가 있는 것, 예: 프리텐다드 45~920)이면 [가장 가는, 가장 굵은] — 굵기를 슬라이더로 곱게 고른다 */
+function fontVarRange(key){
+  const f=key&&Fonts.byKey[key]; const m=f&&/^\s*(\d+)\s+(\d+)\s*$/.exec(String(f.weight||''));
+  return m&&+m[2]>+m[1]?[Math.max(100,+m[1]),Math.min(900,+m[2])]:null;
+}
 const Fonts={
   list:[], byKey:{}, user:{}, registered:{}, b64:{}, ready:null,
   SYS:[
