@@ -249,6 +249,15 @@ function subjectNames(text,known){
   });
   return out.sort((a,b)=>a.i-b.i);
 }
+/* 대사 → 이름 없는 지문 → 대사: 지문이 ‘그는/그녀가 …’ 처럼 대명사로 이어 가거나,
+   뒤 지문의 주어가 앞 대사의 사람이면 그 사람이 이어 말한다 */
+const PRON_SUBJ=/(?:^|[\s"“'‘(.!?…*])(?:그녀|그)(?:는|가|도|의)(?=\s)/;
+function guessCont(prevWho,prevNarr,nextNarr,known){
+  if(!prevWho||!prevNarr) return null;
+  if(nextNarr){ const s=subjectNames(nextNarr,known); if(s.length&&s[0].name===prevWho) return {who:prevWho,how:'between'}; }
+  if(!namesIn(prevNarr,known).length&&PRON_SUBJ.test(prevNarr)) return {who:prevWho,how:'pron'};
+  return null;
+}
 /* 대사 바로 뒤 지문이 ‘하킴이 말했다’ 꼴로 시작하면 그 이름 */
 function speechAfter(text,known){
   const first=String(text||'').split(/(?<=[.!?…。])\s/)[0]||'';
@@ -356,13 +365,19 @@ function htmlToMarked(html){
     if(tg==='HR'){ out+='---\n'; return; }
     const it=tg==='EM'||tg==='I'||/scene|narration/.test(kind);
     const bd=(tg==='B'||tg==='STRONG');
-    if(it) out+='*'; if(bd) out+='**';
-    Array.prototype.forEach.call(n.childNodes,walk);
-    if(bd) out+='**'; if(it) out+='*';
+    if(it||bd){
+      /* 안쪽 글만 감싼다: 빈 칸은 표시 없이, 줄마다 따로 (표시가 문단 경계를 넘지 않게) */
+      const save=out; out='';
+      Array.prototype.forEach.call(n.childNodes,walk);
+      const inner=out, a=it?'*':'', z=a;   /* 굵게는 표시하지 않는다 (예전과 같이) */
+      out=save+inner.split('\n').map(function(l){ const m=/^(\s*)([\s\S]*?)(\s*)$/.exec(l); return m[2]?m[1]+a+m[2]+z+m[3]:l; }).join('\n');
+    }
+    else Array.prototype.forEach.call(n.childNodes,walk);
     if(block&&!/\n$/.test(out)) out+='\n';
     if(/rofan-block/.test(n.className||'')) out+='\n';
   })(d.body);
-  return out.replace(/\*\*\s*\*\*/g,'').replace(/\*\s*\*/g,'').replace(/\n{3,}/g,'\n\n').trim();
+  /* 띄어 붙은 기울임(*a* *b*)은 하나로 — 줄은 넘지 않는다 */
+  return out.replace(/(?<!\*)\*([ \t]+)\*(?!\*)/g,'$1').replace(/\n{3,}/g,'\n\n').trim();
 }
 
 /* ---------- 채팅 · 메모 헤더 ---------- */
@@ -592,6 +607,7 @@ function parseTextDoc(src,opt,known){
           next:nx&&nx.type==='p'&&nx.kind==='n'?nx.text:''},K);
         /* 대사가 이어지면 번갈아 */
         if(!g&&prev&&prev.type==='p'&&prev.kind==='d'&&prev.who){ const a=prev.who, o=recent.slice().reverse().find(x=>x!==a); if(o) g={who:o,how:'alt'}; }
+        if(!g&&prev&&prev.type==='p'&&prev.kind==='n'){ const pd=out[i-2]; if(pd&&pd.type==='p'&&pd.kind==='d'&&pd.who) g=guessCont(pd.who,prev.text,nx&&nx.type==='p'&&nx.kind==='n'?nx.text:'',K); }
         if(g){ b.who=g.who; b.guess=true; }
       }
       if(b.who){ const x=recent.indexOf(b.who); if(x>=0) recent.splice(x,1); recent.push(b.who); }

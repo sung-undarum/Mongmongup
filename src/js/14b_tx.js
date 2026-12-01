@@ -72,12 +72,12 @@ function txPlainChunks(){
   if(TX._plainK===k) return TX._plain;
   const R=parseDoc(htmlToMarked(html),{fmt:'text',mode:'auto',split:'line',thought:true,guess:false,known:known});
   const out=[]; let n=0;
-  const push=(kind,text,who)=>out.push({id:'q'+(n++),kind:kind,text:text,owner:'',color:'',fromTable:false,fromDetails:false,blockId:'plain',who:who||''});
+  const push=(kind,text,who,lead)=>out.push({id:'q'+(n++),kind:kind,text:text,owner:'',color:'',fromTable:false,fromDetails:false,blockId:'plain',who:who||'',lead:who&&lead?lead+' ':''});
   R.blocks.forEach(function(b){
     if(b.type==='hr'){ push('normal',b.text||'───'); return; }
     if(b.type==='html'){ const t=TXL.htmlToPlainText(b.html||'').trim(); if(t) push('normal',t); return; }
     const t=(b.segs?b.segs.map(g=>g.s).join(''):(b.text||'')).trim(); if(!t) return;
-    push(b.kind==='n'?'scene':'normal',t,b.kind!=='n'&&b.who&&!b.guess?b.who:'');
+    push(b.kind==='n'?'scene':'normal',t,b.kind!=='n'&&b.who&&!b.guess?b.who:'',b.lead);
     if(b.gloss) push('gloss',b.gloss);
   });
   TX._plainK=k; TX._plain=out;
@@ -117,7 +117,7 @@ function txRender(chunks,o){
     if(kind==='normal'&&TXL.isDecorOnlyParagraph(t,keep)) kind='decor';
     if(prot&&kind!=='gloss') kind=kind==='scene'?'scene':'keep';
     if(kind==='scene'||kind==='keep') t=TXL.normalizeBlankLinesInsideCell(t);
-    out.push({id:c.id,key:txKey(c.text),blockId:c.blockId,owner:c.owner||'',kind:kind,text:t,who:c.who||'',whoSrc:c.who?'prefix':'',pre:''});
+    out.push({id:c.id,key:txKey(c.text),blockId:c.blockId,owner:c.owner||'',kind:kind,text:t,who:c.who||'',whoSrc:c.who?'prefix':'',pre:c.who&&c.lead||''});
   });
   return out;
 }
@@ -203,6 +203,11 @@ function txSpeakers(items){
         const same=String(it.text||'').replace(/["“][^"”]*["”]|[「『][^」』]*[」』]/g,' ').trim();   /* "가 볼게." 하킴이 말했다 */
         let g=guessWho({same:same.length>3?same:'',prev:pv&&pv.kind==='scene'?pv.text:'',next:nx&&nx.kind==='scene'?nx.text:''},known);
         if(!g&&pv&&pv.kind==='normal'&&pv.who){ const a=pv.who, b=recent.slice().reverse().find(x=>x!==a); if(b) g={who:b,how:'alt'}; }
+        if(!g&&pv&&pv.kind==='scene'){
+          let q=j-1; while(q>=0&&(out[q].kind==='gloss'||out[q].labelOnly)) q--;
+          const pd=q>=0&&out[q].blockId===it.blockId&&out[q].kind==='normal'?out[q]:null;
+          if(pd&&pd.who) g=guessCont(pd.who,pv.text,nx&&nx.kind==='scene'?nx.text:'',known);
+        }
         if(g&&g.who!==txUserName()){ it.who=txCanon(g.who,known); it.whoSrc='guess'; found[it.who]=(found[it.who]||0)+1; }
       }
       if(it.who){ const x=recent.indexOf(it.who); if(x>=0) recent.splice(x,1); recent.push(it.who); }
