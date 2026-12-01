@@ -108,11 +108,15 @@ const Fonts={
     }));
   },
   /* @font-face rules with data: URIs for exactly the slices this text touches */
+  /* text: 글 전체(모든 글꼴에 같은 글자) 또는 {글꼴: 그 글꼴로 그려지는 글자} — 글자가 없는 글꼴은 심지 않는다 */
   embed:async function(keys,text){
-    const self=this, out=[], need={};
-    const cps=new Set(); for(const ch of String(text||'')) cps.add(ch.codePointAt(0));
+    const self=this, out=[], need={}, per=text&&typeof text==='object';
+    const cpsOf=function(t){ const s=new Set(); for(const ch of String(t||'')) s.add(ch.codePointAt(0)); return s; };
+    const all=per?null:cpsOf(text);
     keys.filter(Boolean).forEach(function(k){
       const f=self.byKey[k]; if(!f||f.stack) return;
+      if(per&&!String(text[k]||'').trim()) return;
+      const cps=per?cpsOf(text[k]):all;
       if(k.indexOf('u:')===0){ need[k]=need[k]||{user:true}; return; }
       const have=new Set(f.slices||[]), names=new Set();
       cps.forEach(function(cp){ const n=FontScheme.sliceOf(cp); if(have.has(n)) names.add(n); });

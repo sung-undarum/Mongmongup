@@ -4,7 +4,7 @@
 const DEFAULT_SITES=['https://crack.wrtn.ai/*','https://rofan.ai/*','https://*.rofan.ai/*','https://zeta-ai.io/*','https://babechat.ai/*',
   'https://character.ai/*','https://chatgpt.com/*','https://claude.ai/*','https://gemini.google.com/*','https://janitorai.com/*'];
 const SETTINGS0={
-  defaultTheme:'plain', favs:['plain','novel','kakao','photo','log'], scale:2, author:'',
+  defaultTheme:'plain', favs:['plain','novel','kakao','photo','log'], scale:2, fmt:'auto', author:'',
   parse:{fmt:'auto',mode:'auto',lines:'line',thought:true,details:'keep',ooc:true,rules:[]},
   hlColors:['#FFE25A','#A8F0C6','#FFC2D6','#BFE0FF','#E2CCFF'],
   askPhoto:true,
@@ -67,7 +67,7 @@ function settingsMigrate(){
 function docParse(){ const p=clone(Settings.parse); delete p.rules; return p; }
 function newDoc(raw){
   return {v:1,id:'d'+uid(6),title:'',raw:raw||'',theme:Settings.defaultTheme||'plain',
-    parse:docParse(),bov:{},marks:[],breaks:[],boxBreaks:[],stickers:[],photos:{},mainPhoto:'',photoAdj:{},rgnT:{},panels:[],chatMe:'',t:Date.now()};
+    parse:docParse(),bov:{},marks:[],breaks:[],boxBreaks:[],stickers:[],photos:{},mainPhoto:'',photoT:{},photoAdj:{},rgnT:{},panels:[],chatMe:'',t:Date.now()};
 }
 const S={
   doc:null, page:0, pages:1,

@@ -12,12 +12,13 @@ async function prepareAssets(doc,th){
   const jobs=[];
   if(th.bg.type==='photo'){
     const ph=docPhoto(doc,th.id,'bg'), f=Object.assign({},th.bg.photo,ph.filter?{filter:ph.filter}:{});
-    if(ph&&ph.asset) jobs.push(Photo.make(ph.asset,f));
+    /* 효과 없는 사진은 원본 그대로 쓰므로 처리본을 만들지 않는다 (큰 사진이면 이것만 수백 ms) */
+    if(ph&&ph.asset){ if(!Photo.plain(f)) jobs.push(Photo.make(ph.asset,f)); }
     else if(th.sampleImg) jobs.push(Photo.sampleUrlReady(th.sampleImg,f));
   }
   (th.panels||[]).forEach(p=>{ const ph=docPhoto(doc,th.id,p.slot), f=Object.assign({},T0.bg.photo,{filter:ph.filter||p.filter||'none'});
-    if(ph&&ph.asset) jobs.push(Photo.make(ph.asset,f)); else if(th.sampleImg) jobs.push(Photo.sampleUrlReady(th.sampleImg,f)); });
-  (doc.panels||[]).forEach(p=>{ if(p.asset) jobs.push(Photo.make(p.asset,Object.assign({},T0.bg.photo,{filter:p.filter||'none'}))); });
+    if(ph&&ph.asset){ if(!Photo.plain(f)) jobs.push(Photo.make(ph.asset,f)); } else if(th.sampleImg) jobs.push(Photo.sampleUrlReady(th.sampleImg,f)); });
+  (doc.panels||[]).forEach(p=>{ const f=Object.assign({},T0.bg.photo,{filter:p.filter||'none'}); if(p.asset&&!Photo.plain(f)) jobs.push(Photo.make(p.asset,f)); });
   (doc.stickers||[]).forEach(s=>jobs.push(Stk.ready(s)));
   await Promise.all(jobs.map(j=>Promise.resolve(j).catch(()=>null)));
   if(th.bg.type==='photo'&&th.box.auto!=='region'&&th.ovl.on&&th.ovl.color==='auto'){
@@ -72,11 +73,50 @@ async function pageToCanvas(page,want,fontCss){
   if(IS_WEBKIT){ await sleep(120); c=await draw(); }   /* 사파리는 첫 장에서 글꼴을 빠뜨릴 때가 있다 */
   return {canvas:c,scale:s,w:W,h:H};
 }
-function canvasToBlob(c){
+function canvasToBlob(c,type,q){
+  type=type||'image/png';
   return new Promise(function(res,rej){
-    if(c.toBlob) c.toBlob(b=>b?res(b):rej(new Error('blob')),'image/png');
-    else{ try{ res(dataUrlToBlob(c.toDataURL('image/png'))); }catch(e){ rej(e); } }
+    if(c.toBlob) c.toBlob(b=>b?res(b):rej(new Error('blob')),type,q);
+    else{ try{ res(dataUrlToBlob(c.toDataURL(type,q))); }catch(e){ rej(e); } }
   });
+}
+/* 파일 형식: 자동이면 사진(배경 · 반쪽 사진 · 글 사이 사진)이 든 장은 JPG — 사진을 PNG 로 굳히면 파일이 10MB 넘게 커지고
+   만드는 데도 몇 배 걸린다. 사진 없는 장은 글이 또렷한 PNG */
+function pageType(page){
+  const f=(typeof Settings!=='undefined'&&Settings.fmt)||'auto';
+  if(f==='png') return 'image/png';
+  if(f==='jpg') return 'image/jpeg';
+  return page.querySelector('img.mm-bgimg,.mm-panel img,.mm-inl img')?'image/jpeg':'image/png';
+}
+/* 장에 실제로 쓰인 글꼴과, 그 글꼴로 그려지는 글자만 모은다 (글꼴 이어짐대로: 앞 글꼴에 없는 글자는 다음 글꼴로).
+   쓰지 않는 글꼴(예: 화면 글꼴)과 조각은 심지 않아 그림 만들기가 빨라진다. ::before/::after 글자도 센다 */
+function fontTextMap(pages,keys){
+  const fam={}, map={};
+  keys.forEach(function(k){ const f=Fonts.byKey[k]; if(f&&f.family&&!f.stack){ fam[f.family.toLowerCase()]=k; map[k]=''; } });
+  const cover=function(k,cp){ const f=Fonts.byKey[k]; if(!f||!f.slices) return true; const n=FontScheme.sliceOf(cp); return f.slices.indexOf(n)>=0; };
+  const ksOf=function(cs){ return String(cs.fontFamily||'').split(',').map(s=>fam[s.trim().replace(/^["']|["']$/g,'').toLowerCase()]).filter(Boolean); };
+  const add=function(ks,t){
+    if(!ks.length||!t) return;
+    for(const ch of t){ const cp=ch.codePointAt(0); if(cp<32) continue;   /* 띄어쓰기도 그 글꼴 것으로 (빠지면 폭이 달라진다) */ const k=ks.find(k=>cover(k,cp))||ks[0]; map[k]+=ch; }
+  };
+  const seen=new Map();
+  pages.forEach(function(pg){
+    const w=document.createTreeWalker(pg,NodeFilter.SHOW_TEXT); let n;
+    while((n=w.nextNode())){
+      const t=n.nodeValue, e=n.parentElement; if(!e||!t||!t.trim()) continue;
+      let ks=seen.get(e); if(!ks){ ks=ksOf(getComputedStyle(e)); seen.set(e,ks); }
+      add(ks,t);
+    }
+    [pg].concat($$('*',pg)).forEach(function(e){
+      ['::before','::after'].forEach(function(ps){
+        const c=getComputedStyle(e,ps).content;
+        if(!c||c==='none'||c==='normal') return;
+        const lit=(c.match(/"((?:[^"\\]|\\.)*)"/g)||[]).map(s=>s.slice(1,-1).replace(/\\(.)/g,'$1')).join('');
+        if(lit) add(ksOf(getComputedStyle(e,ps)),lit);
+      });
+    });
+  });
+  return map;
 }
 /* -> [{name, blob, w, h}] */
 async function exportDoc(doc,th,opt){
@@ -94,15 +134,16 @@ async function exportDoc(doc,th,opt){
     await Promise.all($$('img',host).map(im=>im.complete?null:new Promise(res=>{ im.onload=im.onerror=res; })));
     await raf();
     r.pages.forEach(placeRegion);
-    const fontCss=await Fonts.embed(keys,text);
+    const fontCss=await Fonts.embed(keys,fontTextMap(r.pages,keys));
     const base=safeName(opt.name||doc.title)||'발췌';
     const st=stamp();
     const out=[];
     for(let i=0;i<r.pages.length;i++){
       if(opt.progress) opt.progress(i,r.pages.length);
       const res=await pageToCanvas(r.pages[i],opt.scale||2,fontCss);
-      const blob=await canvasToBlob(res.canvas);
-      const n=r.pages.length>1?base+'_'+st+'_'+(i+1)+'of'+r.pages.length+'.png':base+'_'+st+'.png';
+      const type=opt.type||pageType(r.pages[i]), ext=type==='image/jpeg'?'.jpg':'.png';
+      const blob=await canvasToBlob(res.canvas,type,type==='image/jpeg'?.93:undefined);
+      const n=r.pages.length>1?base+'_'+st+'_'+(i+1)+'of'+r.pages.length+ext:base+'_'+st+ext;
       out.push({name:n,blob:blob,w:res.w,h:res.h,scale:res.scale});
     }
     return out;
@@ -128,7 +169,7 @@ function showOutputs(files){
   const btns=[];
   if(files.length>1&&navigator.share&&typeof File==='function'){
     btns.push({t:'한 번에 저장 ('+files.length+'장)',pri:true,fn:function(){
-      const fl=files.map(f=>new File([f.blob],f.name,{type:'image/png'}));
+      const fl=files.map(f=>new File([f.blob],f.name,{type:f.blob.type||'image/png'}));
       if(navigator.canShare&&!navigator.canShare({files:fl})){ toast('이 브라우저는 한 번에 저장을 지원하지 않습니다','warn'); return false; }
       navigator.share({files:fl}).catch(e=>{ if(e&&e.name!=='AbortError') toast('공유를 열지 못했습니다','warn'); });
       return false;

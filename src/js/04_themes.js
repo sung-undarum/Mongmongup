@@ -20,7 +20,7 @@ const T0={
   md:{mode:'style',b:true,i:true,s:true,u:true,wv:true,hl:true},
   split:{mode:'auto',lines:'line',thought:true},
   dlg:{color:'#1d1d1f',bold:false,italic:false,op:1,quote:'auto',addq:false,bub:false,tint:false,bubBg:'#f2f2f5',bubC:'',bubR:18,bubBw:0,bubBc:'#dddddd',bubPx:.75,bubPy:.45},
-  nar:{color:'#58585e',bold:false,italic:false,op:1,indent:0},
+  nar:{color:'#58585e',bold:false,italic:false,op:1,indent:0,box:true,boxBg:'',bar:true,barC:''},   /* box · bar: 말풍선 테마의 지문 상자 바탕 · 왼쪽 줄 ('' = 말풍선 색 따라 자동) */
   tht:{color:'',bold:false,italic:true,op:.92},
   sp:{avatar:true,name:true,shape:'circle',size:76,gap:18,nameFont:'',nameSize:24,nameW:700,nameColor:'char',nameGap:6,group:true,namePos:'top',sep:'|',userRight:false,avInit:false,autoTint:false},
   title:{show:false,text:'',font:'',size:54,color:'',weight:700,pos:'flow',align:'left',mx:90,my:80,gap:40},

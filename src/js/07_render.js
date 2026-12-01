@@ -12,6 +12,22 @@ function parseFor(doc){
   PCache={k:k,v:v};
   return v;
 }
+/* 글에서 찾은 화자 줄의 꼴 — 이름 뒤 구분 기호(예: ' |', ':')와 대사 따옴표(예: ")를 가장 많이 쓴 것으로.
+   직접 넣은 화자도 이 꼴로 보여 ‘글에 쓴 그대로’ 테마에서 줄마다 모양이 달라지지 않게 */
+const Q_PAIR={'"':'"','“':'”','「':'」','『':'』',"'":"'",'‘':'’'};
+function leadFmt(P){
+  if(P._lf) return P._lf;
+  const sepN={}, qN={};
+  P.blocks.forEach(function(b){
+    if(b.type!=='p'||!b.explicit||!b.lead||!b.who) return;
+    const L=b.lead.replace(/\*\*/g,'');
+    if(L.indexOf(b.who)===0){ const s=L.slice(b.who.length); if(s.length<=4) sepN[s]=(sepN[s]||0)+1; }
+    if(b.kind==='d'){ const m=/^\s*(["“「『'‘])/.exec(b.text||''); const k=m?m[1]:''; qN[k]=(qN[k]||0)+1; }
+  });
+  const top=o=>Object.keys(o).sort((a,b)=>o[b]-o[a])[0];
+  const sep=top(sepN), q=top(qN);
+  return (P._lf={sep:sep==null?null:sep,q:q||''});
+}
 function docBlocks(doc){
   const P=parseFor(doc), out=[];
   P.blocks.forEach(function(b){
@@ -21,7 +37,19 @@ function docBlocks(doc){
     if(o&&(o.kind||o.who!=null)){
       x=Object.assign({},b);
       if(o.kind&&o.kind!==b.kind){ x.kind=o.kind; if(x.segs) x.segs=x.segs.map(g=>({k:g.k==='x'?'x':o.kind,s:g.s})); }
-      if(o.who!=null){ x.who=o.who; x.lead=''; x.explicit=!!o.who; }
+      if(o.who!=null){
+        x.who=o.who; x.explicit=!!o.who;
+        /* 지문으로 읽힌 줄에 화자를 직접 붙이면 그 사람의 대사로 (따로 지문으로 정했으면 그대로) */
+        if(o.who&&!o.kind&&x.kind==='n'){ x.kind='d'; if(x.segs) x.segs=x.segs.map(g=>({k:g.k==='n'?'d':g.k,s:g.s})); }
+        const F=leadFmt(P);
+        x.lead=o.who&&F.sep!=null?o.who+F.sep:'';
+        /* 따옴표 없는 대사에 직접 화자를 붙이면, 글에서 찾은 대사들이 쓰는 따옴표로 */
+        if(o.who&&F.q&&x.kind==='d'&&!/^\s*["“「『'‘]/.test(x.text||'')&&(!x.segs||x.segs.length===1)){
+          const c=Q_PAIR[F.q]||F.q;
+          x.text=F.q+String(x.text||'').trim()+c;
+          if(x.segs) x.segs=[{k:x.segs[0].k==='x'?'x':'d',s:x.text}];
+        }
+      }
     }
     out.push(x);
   });
@@ -137,12 +165,17 @@ function addHex(a,b){
   return '#'+A.map((v,i)=>('0'+Math.min(255,v+B[i]).toString(16)).slice(-2)).join('');
 }
 /* 흑백 판화: 사진에서 고른 넓은 면에 글상자 */
-/* 문서 사진: 사진이 들어가는 테마끼리는 같은 사진(doc.mainPhoto)을 쓰고,
-   위치 · 배율 · 흑백 · 폭 · 그라데이션은 테마마다 따로(doc.photoAdj['테마/칸']) */
+/* 문서 사진: 테마마다 따로(doc.photoT[테마]) — 사진 배경 1 · 2 · 반쪽 사진 · 흑백 판화 1 · 2 가 서로 다른 사진을 쓴다.
+   예전 문서의 같이 쓰던 사진(doc.mainPhoto)은 그 테마에서 아직 고르지 않았을 때만 깔린다.
+   위치 · 배율 · 흑백 · 폭 · 그라데이션도 테마마다 따로(doc.photoAdj['테마/칸']) */
 function photoAdjKey(themeId,slot){ return themeId+'/'+slot; }
+function themePhoto(doc,themeId){
+  const T=doc.photoT||{};
+  return Object.prototype.hasOwnProperty.call(T,themeId)?(T[themeId]||''):(doc.mainPhoto||'');
+}
 function docPhoto(doc,themeId,slot){
   const adj=((doc.photoAdj||{})[photoAdjKey(themeId,slot)])||{};
-  return Object.assign({},adj,{asset:doc.mainPhoto||''});
+  return Object.assign({},adj,{asset:themePhoto(doc,themeId)});
 }
 /* 판화 글 자리도 테마마다 */
 function rgnOf(doc,themeId){ return ((doc.rgnT||{})[themeId])||{}; }
@@ -945,6 +978,13 @@ function setVars(page,th){
     const bb=String(th.dlg.bubBg||'#f2f3f5').slice(0,7), pg=pageBgColor(th), dkp=lum(pg)<.4, H=hslOf(bb);
     if(dkp){ v['--note-bg']=mix(bb,pg,.78); v['--note-bd']=hslHex(H.h,H.s,Math.min(.82,H.l+.16)); }
     else{ v['--note-bg']=mix(hslHex(H.h,Math.min(1,H.s*1.1),1-(1-H.l)*.32),pg,.15); v['--note-bd']=hslHex(H.h,Math.max(H.s,.1),Math.max(.62,H.l-.13)); }
+    /* 지문 상자: 바탕 · 왼쪽 줄을 따로 끄거나 색을 고른다 (둘 다 끄면 그냥 글) */
+    const N=th.nar, box=N.box!==false, bar=N.bar!==false;
+    if(box&&N.boxBg) v['--note-bg']=N.boxBg;
+    if(!box) v['--note-bg']='transparent';
+    if(bar&&N.barC) v['--note-bd']=N.barC;
+    v['--note-bw']=bar?'.22em':'0';
+    v['--note-pad']=box?'.6em .95em':bar?'.12em 0 .12em .85em':'0';
   }
   const T=th.term||{}; v['--term-bar']=T.barBg||'#c4c4cc'; v['--term-barc']=T.barC||'#0b0ba8'; v['--term-frame']=T.frameC||'#e6e6f2';
   Object.keys(v).forEach(k=>page.style.setProperty(k,String(v[k])));
