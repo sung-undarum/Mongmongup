@@ -131,6 +131,7 @@ const Preview={
     if(S.ui.mark) return;
     document.body.classList.toggle('m-edit',!!(S.ui.pageEdit||S.ui.panel||S.ui.rgn));
     if(S.ui.pageEdit){ this.pageEdit(); return; }
+    if(S.ui.inl){ this.inlEdit(); return; }
     if(S.ui.rgn){ this.rgnEdit(); return; }
     const busyEdit=S.ui.panel||S.ui.sel;
     /* 모서리 + : 사진 창 더하기 — ‘사진 추가’를 눌렀을 때만 */
@@ -214,6 +215,72 @@ const Preview={
     });
   },
   /* 넣은 사진: 폭 · 빼기 · 원래 비율 / 아래 손잡이로 높이(잘라 보이기) · 사진을 끌어 보일 곳 */
+  /* 글 사이 사진 고치기 (두 번 누르기 · 꾹): 모서리 둥글기 · 폭 · 원래 비율 · 빼기 + 높이 손잡이 · 보일 곳 */
+  inlEdit:function(){
+    const id=S.ui.inl, o=this.ovl, sc=this.scale, page=this.page;
+    const n=$$('[data-inl]',page).find(v=>v.getAttribute('data-inl')===id), x=(S.doc.inl||[]).find(v=>v.id===id);
+    if(!n||!x){ S.ui.inl=null; return; }
+    const f=$('.mm-inl-f',n)||n, r=this.rectOf(f);
+    const box=el('div','pnl-edit inl-edit'); this.place(box,r.x,r.y,r.w,r.h); o.appendChild(box);
+    this.inlHandles(o,n,x);
+    const set=fn=>change(d=>{ const y=(d.inl||[]).find(v=>v.id===id); if(y) fn(y); });
+    const bar=el('div','pnl-bar inl-ebar');
+    bar.appendChild(el('span','pnl-hint','모서리'));
+    bar.appendChild(UI.slider({min:0,max:120,step:1,value:+x.r||0,unit:'px',noSteps:true,
+      onInput:v=>{ f.style.borderRadius=v+'px'; box.style.borderRadius=(v*sc)+'px'; },
+      onChange:v=>set(y=>{ if(v>0) y.r=v; else delete y.r; })}));
+    const ws=UI.seg([[100,'100%'],[75,'75%'],[50,'50%'],[35,'35%']],+x.w||100,v=>set(y=>{ y.w=+v; }));
+    ws.title='폭'; bar.appendChild(ws);
+    if(+x.h>0){ const rb=el('button',null,'원래 비율'); rb.title='자르지 않고 사진 비율대로'; on(rb,'click',()=>set(y=>{ delete y.h; delete y.oy; })); bar.appendChild(rb); }
+    const xb=el('button',null,'빼기'); on(xb,'click',()=>{ S.ui.inl=null; change(d=>{ d.inl=(d.inl||[]).filter(v=>v.id!==id); }); toast('사진을 뺐습니다'); }); bar.appendChild(xb);
+    const done=el('button','pri','완료'); on(done,'click',()=>{ S.ui.inl=null; scheduleRender(); }); bar.appendChild(done);
+    o.appendChild(bar);
+    const ph=page.offsetHeight*sc, below=(r.y+r.h)*sc+16, above=r.y*sc-bar.offsetHeight-10;
+    bar.style.left=Math.max(4,((page.offsetWidth*sc-bar.offsetWidth)/2))+'px';
+    bar.style.top=(below+bar.offsetHeight<ph?below:above>=6?above:ph+10)+'px';
+    clampBar(bar);
+  },
+  /* 높이 손잡이 · 보일 곳 끌기 (사진 하나) */
+  inlHandles:function(o,n,x){
+    const sc=Preview.scale, id=x.id;
+    const im=$('img',n), f=$('.mm-inl-f',n)||n, r=Preview.rectOf(f);
+    const set=fn=>change(d=>{ const y=(d.inl||[]).find(v=>v.id===id); if(y) fn(y); });
+    if(!im) return;
+    const nat=im.naturalWidth?im.naturalHeight/im.naturalWidth:(r.h/Math.max(1,r.w));
+    const hh=el('div','inl-hh','<i></i>'); hh.title='끌어서 높이 (위아래를 잘라 보입니다)';
+    hh.style.left=((r.x+r.w/2)*sc-22)+'px'; hh.style.top=((r.y+r.h)*sc-9)+'px';
+    o.appendChild(hh);
+    on(hh,'pointerdown',function(e){
+      e.preventDefault(); e.stopPropagation(); hh.setPointerCapture(e.pointerId);
+      const y0=e.clientY, h0=r.h/Math.max(1,r.w); let h=h0;
+      const mv=function(ev){
+        h=clamp(h0+(ev.clientY-y0)/sc/Math.max(1,r.w),.12,3);
+        im.style.aspectRatio=String(1/h); im.style.objectFit='cover'; if(!im.style.objectPosition) im.style.objectPosition='50% '+(x.oy==null?50:x.oy)+'%';
+        hh.style.top=((r.y+r.w*h)*sc-9)+'px';
+      };
+      const up=function(){
+        hh.removeEventListener('pointermove',mv); hh.removeEventListener('pointerup',up); hh.removeEventListener('pointercancel',up);
+        if(Math.abs(h-h0)<.005) return;
+        set(y=>{ if(Math.abs(h-nat)<.02){ delete y.h; delete y.oy; } else y.h=Math.round(h*1000)/1000; });
+      };
+      hh.addEventListener('pointermove',mv); hh.addEventListener('pointerup',up); hh.addEventListener('pointercancel',up);
+    });
+    if(+x.h>0&&nat>(+x.h)+.01){
+      const pan=el('div','inl-pan'); pan.title='끌어서 보일 곳 고르기';
+      pan.style.left=(r.x*sc)+'px'; pan.style.top=(r.y*sc)+'px'; pan.style.width=(r.w*sc)+'px'; pan.style.height=(r.h*sc)+'px';
+      o.insertBefore(pan,o.firstChild);
+      on(pan,'pointerdown',function(e){
+        e.preventDefault(); pan.setPointerCapture(e.pointerId);
+        const y0=e.clientY, oy0=x.oy==null?50:+x.oy, range=(nat-(+x.h))*r.w*sc; let oy=oy0;
+        const mv=function(ev){ oy=clamp(oy0-(ev.clientY-y0)/Math.max(1,range)*100,0,100); im.style.objectPosition='50% '+oy+'%'; };
+        const up=function(){
+          pan.removeEventListener('pointermove',mv); pan.removeEventListener('pointerup',up); pan.removeEventListener('pointercancel',up);
+          if(Math.abs(oy-oy0)>.5) set(y=>{ y.oy=Math.round(oy*10)/10; });
+        };
+        pan.addEventListener('pointermove',mv); pan.addEventListener('pointerup',up); pan.addEventListener('pointercancel',up);
+      });
+    }
+  },
   inlBars:function(o){
     const pg=this.page, sc=Preview.scale, inl=S.doc.inl||[];
     $$('[data-inl]',pg).forEach(function(n){
@@ -230,43 +297,7 @@ const Preview={
       bar.appendChild(xb);
       bar.style.left=((r.x+r.w)*sc-6)+'px'; bar.style.top=(r.y*sc+6)+'px';
       o.appendChild(bar);
-      if(!im) return;
-      const nat=im.naturalWidth?im.naturalHeight/im.naturalWidth:(r.h/Math.max(1,r.w));
-      /* 아래 손잡이: 위아래로 끌어 높이 */
-      const hh=el('div','inl-hh','<i></i>'); hh.title='끌어서 높이 (위아래를 잘라 보입니다)';
-      hh.style.left=((r.x+r.w/2)*sc-22)+'px'; hh.style.top=((r.y+r.h)*sc-9)+'px';
-      o.appendChild(hh);
-      on(hh,'pointerdown',function(e){
-        e.preventDefault(); e.stopPropagation(); hh.setPointerCapture(e.pointerId);
-        const y0=e.clientY, h0=r.h/Math.max(1,r.w); let h=h0;
-        const mv=function(ev){
-          h=clamp(h0+(ev.clientY-y0)/sc/Math.max(1,r.w),.12,3);
-          im.style.aspectRatio=String(1/h); im.style.objectFit='cover'; if(!im.style.objectPosition) im.style.objectPosition='50% '+(x.oy==null?50:x.oy)+'%';
-          hh.style.top=((r.y+r.w*h)*sc-9)+'px';
-        };
-        const up=function(){
-          hh.removeEventListener('pointermove',mv); hh.removeEventListener('pointerup',up); hh.removeEventListener('pointercancel',up);
-          if(Math.abs(h-h0)<.005) return;
-          set(y=>{ if(Math.abs(h-nat)<.02){ delete y.h; delete y.oy; } else y.h=Math.round(h*1000)/1000; });
-        };
-        hh.addEventListener('pointermove',mv); hh.addEventListener('pointerup',up); hh.addEventListener('pointercancel',up);
-      });
-      /* 잘라 보일 때: 사진을 위아래로 끌어 보일 곳 */
-      if(+x.h>0&&nat>(+x.h)+.01){
-        const pan=el('div','inl-pan'); pan.title='끌어서 보일 곳 고르기';
-        pan.style.left=(r.x*sc)+'px'; pan.style.top=(r.y*sc)+'px'; pan.style.width=(r.w*sc)+'px'; pan.style.height=(r.h*sc)+'px';
-        o.insertBefore(pan,o.firstChild);
-        on(pan,'pointerdown',function(e){
-          e.preventDefault(); pan.setPointerCapture(e.pointerId);
-          const y0=e.clientY, oy0=x.oy==null?50:+x.oy, range=(nat-(+x.h))*r.w*sc; let oy=oy0;
-          const mv=function(ev){ oy=clamp(oy0-(ev.clientY-y0)/Math.max(1,range)*100,0,100); im.style.objectPosition='50% '+oy+'%'; };
-          const up=function(){
-            pan.removeEventListener('pointermove',mv); pan.removeEventListener('pointerup',up); pan.removeEventListener('pointercancel',up);
-            if(Math.abs(oy-oy0)>.5) set(y=>{ y.oy=Math.round(oy*10)/10; });
-          };
-          pan.addEventListener('pointermove',mv); pan.addEventListener('pointerup',up); pan.addEventListener('pointercancel',up);
-        });
-      }
+      Preview.inlHandles(o,n,x);
     });
   },
   overflow:function(){
@@ -986,10 +1017,12 @@ function wireStage(){
     const ph=slotHit(e.clientX,e.clientY);
     const rg=e.target.closest('.mm-box[data-rgn]');
     const wh=e.target.closest('[data-who]');
+    const ip=e.target.closest('[data-inl]');
     if(e.pointerType!=='mouse'){
       holdTarget=ph; hx=e.clientX; hy=e.clientY;
       clearTimeout(hold); hold=setTimeout(()=>{ hold=0;
-        if(rg){ holdWho=Date.now(); openRgnEdit(); if(Preview.rgnDrag) Preview.rgnDrag.start(hx,hy); }
+        if(ip){ holdWho=Date.now(); openInlEdit(ip.getAttribute('data-inl')); }
+        else if(rg){ holdWho=Date.now(); openRgnEdit(); if(Preview.rgnDrag) Preview.rgnDrag.start(hx,hy); }
         else if(wh){ holdWho=Date.now(); openProfile(wh.getAttribute('data-who')); }
         else if(holdTarget) openPanelEdit(holdTarget); },480);
     }
@@ -1012,6 +1045,8 @@ function wireStage(){
     if(S.ui.split||S.ui.mark||!Preview.page) return;
     const t=pageHit(e.clientX,e.clientY); if(!t) return;
     const onOvl=!Preview.page.contains(e.target);
+    const ip=t.closest('[data-inl]');
+    if(ip){ clearTimeout(whoTap); openInlEdit(ip.getAttribute('data-inl')); return; }
     if(t.closest('.mm-box[data-rgn]')){ clearTimeout(whoTap); openRgnEdit(); return; }
     if(onOvl) return;
     const wh=t.closest('[data-who]');
@@ -1052,10 +1087,10 @@ function wireStage(){
     const t=e.target;
     if(t.closest('.modal,.cpick,.pop-al,#toolDock,.tools-row')) return;
     if(S.ui.bgOpen&&!t.closest('#bgBar')){ S.ui.bgOpen=false; bgBar(); }
-    if(!(S.ui.pageEdit||S.ui.panel||S.ui.rgn||S.ui.addPhoto)) return;
-    if(t.closest('.ovl')||t.closest('#bgBar')) return;
+    if(!(S.ui.pageEdit||S.ui.panel||S.ui.rgn||S.ui.addPhoto||S.ui.inl)) return;
+    if(t.closest('.ovl')||t.closest('#bgBar')||t.closest('.cpick')) return;
     const wasPage=S.ui.pageEdit;
-    S.ui.pageEdit=false; S.ui.panel=null; S.ui.addPhoto=false;
+    S.ui.pageEdit=false; S.ui.panel=null; S.ui.addPhoto=false; S.ui.inl=null;
     if(S.ui.rgn){ S.ui.rgn=false; Preview.rgnDrag=null; Preview._rgnSt=null; }
     Preview.overlays(); Preview.under(); if(wasPage) bgBar();
   },true);
@@ -1158,6 +1193,12 @@ function openRgnEdit(){
 }
 /* 비율 알약 글자: 1:1 · 4:5 … / 맞는 게 없으면 폭×높이 / 높이 자동 */
 function ratioLabel(th){ const P=th.page; return '비율 · '+(P.h>0?(ratioName(P.w,P.h)||(P.w+'×'+P.h)):'자동 높이'); }
+function openInlEdit(id){
+  if(S.ui.split||S.ui.mark||!Preview.page||!id) return;
+  S.ui.inl=id; S.ui.pageEdit=false; S.ui.rgn=false; S.ui.sel=null; S.ui.panel=null; S.ui.addPhoto=false;
+  Preview.rgnDrag=null; Preview._rgnSt=null;
+  Preview.overlays(); Preview.under();
+}
 function openPageEdit(){
   if(S.ui.split||S.ui.mark||!Preview.page) return;
   S.ui.pageEdit=true; S.ui.rgn=false; S.ui.sel=null; S.ui.panel=null; S.ui.addPhoto=false; S.ui.bgOpen=false;

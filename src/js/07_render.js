@@ -317,6 +317,7 @@ function inlEl(x,ctx,side){
   /* 높이를 정해 두면 글상자 폭을 채운 채 위아래를 잘라 보인다 (h = 높이 ÷ 폭) */
   if(+x.h>0){ im.style.aspectRatio=String(1/(+x.h)); im.style.objectFit='cover'; im.style.objectPosition='50% '+(x.oy==null?50:+x.oy)+'%'; }
   const f=el('div','mm-inl-f'); f.style.width=(x.w||100)+'%'; f.appendChild(im); w.appendChild(f);
+  if(+x.r>0) f.style.borderRadius=(+x.r)+'px';   /* 모서리 둥글기 (기본은 각지게) */
   return w;
 }
 /* 카톡 · 메모 밖의 테마: 글 흐름 안 문단 앞뒤에 끼운다 */
