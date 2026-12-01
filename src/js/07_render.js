@@ -57,7 +57,14 @@ function autoMe(ctx){
   return ctx._me;
 }
 function neutralInk(th){ return lum(pageBgColor(th))<.4?'#cfd0d6':'#47484e'; }
+const AV_SHAPE={circle:'50%',round:'28%',square:'6px'};
 function avatarEl(info,ctx){
+  const n=avatarEl0(info,ctx);
+  const sh=n&&info&&info.char&&info.char.shape;
+  if(sh&&AV_SHAPE[sh]) n.style.borderRadius=(sh==='round'&&ctx.th.layout==='chat')?'38%':AV_SHAPE[sh];
+  return n;
+}
+function avatarEl0(info,ctx){
   if(info&&info.hideAv) return null;
   if(info&&info.av){ const im=el('img','mm-av'); im.src=info.av; im.alt=''; im.setAttribute('data-who',info.name); return im; }
   if(ctx.opt.noMissing) return null;
@@ -683,7 +690,7 @@ function setVars(page,th){
   if(th.layout==='chat'){
     v['--bar-bg']=C.barBg; v['--bar-c']=C.barC; v['--me-bg']=C.meBg; v['--me-c']=C.meC; v['--you-bg']=C.youBg; v['--you-c']=C.youC;
     v['--name-c']=C.nameC; v['--time-c']=C.timeC; v['--date-bg']=C.dateBg; v['--date-c']=C.dateC; v['--input-bg']=C.inputBg;
-    v['--chat-r']=C.r+'em'; v['--chat-av-r']=C.avR;
+    v['--chat-r']=C.r+'em'; v['--chat-av-r']=sp.shape==='circle'?'50%':sp.shape==='square'?'6px':(C.avR||'38%');
     const darkChat=lum(C.bg)<.35;
     v['--sys-bg']=darkChat?'rgba(255,255,255,.09)':'rgba(255,255,255,.66)'; v['--sys-c']=darkChat?'#e5e5ea':mix(C.barC,'#000000',.15);
   }

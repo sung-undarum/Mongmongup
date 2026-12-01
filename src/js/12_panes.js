@@ -613,6 +613,7 @@ function paneSettings(){
     const av=el('button','av'); av.style.background=c.color||tintFor(c.name);
     if(c.avatar&&Assets.url(c.avatar)) av.innerHTML='<img alt="" src="'+Assets.url(c.avatar)+'">'; else av.textContent=initials(c.name||'?');
     av.title='프로필 사진 바꾸기';
+    if(c.shape) av.style.borderRadius=({circle:'50%',round:'28%',square:'7px'})[c.shape];
     on(av,'click',async()=>{ const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,title:(c.name||'캐릭터')+' 프로필 사진'}); if(!id) return; c.avatar=id; await Chars.save(c); paneSettings(); scheduleRender(); });
     it.appendChild(av);
     const mid=el('div','mid');
@@ -621,9 +622,12 @@ function paneSettings(){
     mid.appendChild(nm); mid.appendChild(al);
     const r=el('div','row');
     r.appendChild(UI.seg([['char','캐릭터'],['user','나']],c.role||'char',v=>{ c.role=v; Chars.save(c); scheduleRender(); }));
+    const shp=UI.seg([['','기본'],['circle','●'],['round','▢'],['square','■']],c.shape||'',v=>{ c.shape=v; Chars.save(c); scheduleRender(); paneSettings(); });
+    shp.title='프사 모양 (테마대로 · 동그라미 · 둥근 네모 · 네모)'; shp.classList.add('shape-seg');
     r.appendChild(el('span','sp'));
     r.appendChild(UI.color(c.color&&TINTS.indexOf(c.color)<0?c.color:'',v=>{ c.color=v; Chars.save(c); scheduleRender(); },{allowEmpty:true}));
     mid.appendChild(r);
+    const r2=el('div','row'); r2.appendChild(el('span','lbl-s','모양')); r2.appendChild(el('span','sp')); r2.appendChild(shp); mid.appendChild(r2);
     it.appendChild(mid);
     const x=el('button','btn ico','✕'); x.title='지우기';
     on(x,'click',async()=>{ if(await Modal.confirm('캐릭터 지우기',(c.name||'이 캐릭터')+'를 지웁니다.','지우기')){ await Chars.remove(c.id); paneSettings(); scheduleRender(); } });

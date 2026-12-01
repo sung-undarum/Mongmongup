@@ -1,9 +1,9 @@
-/* 몽몽업 · 발췌 이미지 메이커 — 빌드 20261201.0528 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 몽몽업 · 발췌 이미지 메이커 — 빌드 20261201.0537 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='20261201.0528';
+const VERSION='20261201.0537';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -1249,7 +1249,7 @@ const BUILTIN=[
     bg:{type:'solid',color:'#B2C7D9'},
     text:{font:'pretendard',size:36,lh:1.5,color:'#1b1b1b'},
     dlg:{color:'#1b1b1b'},nar:{color:'#1b1b1b'},
-    sp:{avatar:true,name:true}},
+    sp:{avatar:true,name:true,shape:'circle'}},
   {id:'memo',name:'메모장',desc:'아이폰 메모 상세',layout:'memo',
     page:{w:1080,h:0,pad:{t:0,r:0,b:0,l:0}},
     bg:{type:'solid',color:'#F6F6F8'},
@@ -2097,7 +2097,14 @@ function autoMe(ctx){
   return ctx._me;
 }
 function neutralInk(th){ return lum(pageBgColor(th))<.4?'#cfd0d6':'#47484e'; }
+const AV_SHAPE={circle:'50%',round:'28%',square:'6px'};
 function avatarEl(info,ctx){
+  const n=avatarEl0(info,ctx);
+  const sh=n&&info&&info.char&&info.char.shape;
+  if(sh&&AV_SHAPE[sh]) n.style.borderRadius=(sh==='round'&&ctx.th.layout==='chat')?'38%':AV_SHAPE[sh];
+  return n;
+}
+function avatarEl0(info,ctx){
   if(info&&info.hideAv) return null;
   if(info&&info.av){ const im=el('img','mm-av'); im.src=info.av; im.alt=''; im.setAttribute('data-who',info.name); return im; }
   if(ctx.opt.noMissing) return null;
@@ -2723,7 +2730,7 @@ function setVars(page,th){
   if(th.layout==='chat'){
     v['--bar-bg']=C.barBg; v['--bar-c']=C.barC; v['--me-bg']=C.meBg; v['--me-c']=C.meC; v['--you-bg']=C.youBg; v['--you-c']=C.youC;
     v['--name-c']=C.nameC; v['--time-c']=C.timeC; v['--date-bg']=C.dateBg; v['--date-c']=C.dateC; v['--input-bg']=C.inputBg;
-    v['--chat-r']=C.r+'em'; v['--chat-av-r']=C.avR;
+    v['--chat-r']=C.r+'em'; v['--chat-av-r']=sp.shape==='circle'?'50%':sp.shape==='square'?'6px':(C.avR||'38%');
     const darkChat=lum(C.bg)<.35;
     v['--sys-bg']=darkChat?'rgba(255,255,255,.09)':'rgba(255,255,255,.66)'; v['--sys-c']=darkChat?'#e5e5ea':mix(C.barC,'#000000',.15);
   }
@@ -4065,7 +4072,7 @@ function openProfile(name,raw){
   raw=raw||name;
   const th=TH();
   const c=Chars.find(raw)||Chars.find(name);
-  const d={name:c?c.name:name,aliases:c?(c.aliases||[]).slice():[],color:c&&c.color&&TINTS.indexOf(c.color)<0?c.color:'',avatar:c?c.avatar||'':'',role:c?c.role||'char':'char'};
+  const d={name:c?c.name:name,aliases:c?(c.aliases||[]).slice():[],color:c&&c.color&&TINTS.indexOf(c.color)<0?c.color:'',avatar:c?c.avatar||'':'',role:c?c.role||'char':'char',shape:c?c.shape||'':''};
   let hide=(S.doc.noAv||[]).indexOf(name)>=0;
   const body=el('div','prof');
   const top=el('div','prof-top');
@@ -4076,6 +4083,7 @@ function openProfile(name,raw){
     if(u){ const im=el('img'); im.src=u; im.alt=''; av.appendChild(im); }
     else { const bg=d.color||neutralInk(th); av.style.background=bg; av.style.color=inkOn(bg); av.textContent=initials(d.name||'?'); }
     rm.hidden=!d.avatar;
+    av.style.borderRadius=({circle:'50%',round:'28%',square:'8px'})[d.shape||th.sp.shape]||'50%';
   };
   const btns=el('div','prof-btns');
   const ch=UI.btn(ico('img')+'사진 바꾸기',async()=>{ const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,title:(d.name||'캐릭터')+' 프로필 사진'}); if(id){ d.avatar=id; paint(); } });
@@ -4085,6 +4093,7 @@ function openProfile(name,raw){
   body.appendChild(UI.fld('이름',UI.text(d.name,v=>{ d.name=v.trim()||name; paint(); },{live:true})));
   body.appendChild(UI.fld('다른 이름',UI.text(d.aliases.join(', '),v=>{ d.aliases=v.split(/[,，]/).map(x=>x.trim()).filter(Boolean); },{ph:'쉼표로 — 이 이름들도 같은 프로필',live:true})));
   body.appendChild(UI.fld('이름 색',UI.color(d.color,v=>{ d.color=v; paint(); },{allowEmpty:true}),{hint:'비우면 차분한 회색'}));
+  body.appendChild(UI.fld('프사 모양',UI.seg([['','테마대로'],['circle','동그라미'],['round','둥근 네모'],['square','네모']],d.shape,v=>{ d.shape=v; paint(); }),{stack:true}));
   body.appendChild(UI.fld('역할',UI.seg([['char','캐릭터'],['user','나']],d.role,v=>{ d.role=v; })));
   if(th.sp.avatar) body.appendChild(UI.fld('이 글에서 프사',UI.toggle(!hide,v=>{ hide=!v; })));
   body.appendChild(el('div','hint','저장하면 이 이름이 나올 때마다 같은 프로필이 들어갑니다. 설정 → 캐릭터 · 프로필에서도 고칠 수 있어요.'));
@@ -4093,7 +4102,7 @@ function openProfile(name,raw){
     {t:'취소'},
     {t:'저장',pri:true,fn:function(){
       const rec=c||{id:'c'+uid(6),ct:Date.now()};
-      rec.name=d.name; rec.color=d.color; rec.avatar=d.avatar; rec.role=d.role;
+      rec.name=d.name; rec.color=d.color; rec.avatar=d.avatar; rec.role=d.role; rec.shape=d.shape;
       const al=d.aliases.slice();
       [raw,name].forEach(n=>{ if(n&&norm(n)!==norm(d.name)&&!al.some(a=>norm(a)===norm(n))) al.push(n); });
       rec.aliases=al;
@@ -5008,6 +5017,7 @@ function paneSettings(){
     const av=el('button','av'); av.style.background=c.color||tintFor(c.name);
     if(c.avatar&&Assets.url(c.avatar)) av.innerHTML='<img alt="" src="'+Assets.url(c.avatar)+'">'; else av.textContent=initials(c.name||'?');
     av.title='프로필 사진 바꾸기';
+    if(c.shape) av.style.borderRadius=({circle:'50%',round:'28%',square:'7px'})[c.shape];
     on(av,'click',async()=>{ const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,title:(c.name||'캐릭터')+' 프로필 사진'}); if(!id) return; c.avatar=id; await Chars.save(c); paneSettings(); scheduleRender(); });
     it.appendChild(av);
     const mid=el('div','mid');
@@ -5016,9 +5026,12 @@ function paneSettings(){
     mid.appendChild(nm); mid.appendChild(al);
     const r=el('div','row');
     r.appendChild(UI.seg([['char','캐릭터'],['user','나']],c.role||'char',v=>{ c.role=v; Chars.save(c); scheduleRender(); }));
+    const shp=UI.seg([['','기본'],['circle','●'],['round','▢'],['square','■']],c.shape||'',v=>{ c.shape=v; Chars.save(c); scheduleRender(); paneSettings(); });
+    shp.title='프사 모양 (테마대로 · 동그라미 · 둥근 네모 · 네모)'; shp.classList.add('shape-seg');
     r.appendChild(el('span','sp'));
     r.appendChild(UI.color(c.color&&TINTS.indexOf(c.color)<0?c.color:'',v=>{ c.color=v; Chars.save(c); scheduleRender(); },{allowEmpty:true}));
     mid.appendChild(r);
+    const r2=el('div','row'); r2.appendChild(el('span','lbl-s','모양')); r2.appendChild(el('span','sp')); r2.appendChild(shp); mid.appendChild(r2);
     it.appendChild(mid);
     const x=el('button','btn ico','✕'); x.title='지우기';
     on(x,'click',async()=>{ if(await Modal.confirm('캐릭터 지우기',(c.name||'이 캐릭터')+'를 지웁니다.','지우기')){ await Chars.remove(c.id); paneSettings(); scheduleRender(); } });

@@ -75,7 +75,7 @@ const BUILTIN=[
     bg:{type:'solid',color:'#B2C7D9'},
     text:{font:'pretendard',size:36,lh:1.5,color:'#1b1b1b'},
     dlg:{color:'#1b1b1b'},nar:{color:'#1b1b1b'},
-    sp:{avatar:true,name:true}},
+    sp:{avatar:true,name:true,shape:'circle'}},
   {id:'memo',name:'메모장',desc:'아이폰 메모 상세',layout:'memo',
     page:{w:1080,h:0,pad:{t:0,r:0,b:0,l:0}},
     bg:{type:'solid',color:'#F6F6F8'},
