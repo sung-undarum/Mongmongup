@@ -497,6 +497,9 @@ const FADE_DIR={left:'right',right:'left',top:'bottom',bottom:'top'};
 /* ---------- 한 장 ---------- */
 function buildPage(blocks,ctx,pi,total){
   const th=ctx.th, doc=ctx.doc, P=th.page;
+  /* 글상자 바탕 여백 기준: 'text' = 글 둘레에, 'canvas' = 캔버스 가장자리에서 들어온 한 판 */
+  const FB=th.box.fill||{}, canvasFill=!!(FB.on&&FB.mode==='canvas');
+  let pageFillC='';
   const page=el('div','mm-page L-'+th.layout);
   page.setAttribute('data-page',pi);
   setVars(page,th);
@@ -539,17 +542,28 @@ function buildPage(blocks,ctx,pi,total){
       const boxAuto=fillOn?th.box.fill.color==='auto':(boxBack&&th.ovl.color==='auto');
       if(th.ovl.color==='auto') th.ovl=Object.assign({},th.ovl,{color:dk});
       /* 반전: 글자를 사진과 ‘차이’로 섞는다 — 어두운 면에선 밝게, 밝은 면에 걸친 곳은 어둡게 */
-      const backC=fillOn?(th.box.fill.color==='auto'?dk:th.box.fill.color):th.ovl.color;
+      /* 캔버스 판이면 ‘자동’은 사진 전체의 넓은 명도 쪽 */
+      const canvasAuto=region&&region.tone==='light'?lt:dk;
+      if(canvasFill&&th.box.fill.color==='auto') pageFillC=canvasAuto;
+      const backC=fillOn?(th.box.fill.color==='auto'?(canvasFill?canvasAuto:dk):th.box.fill.color):th.ovl.color;
       regionInk=inv?addHex(dk,lt):boxBack?(lum(backC)>.42?'#141414':'#f4f4f4'):'#f4f4f4';
       regionHalo=th.text.halo&&!boxBack&&!inv?dk:'';
       if(inv) page.style.isolation='isolate';
       page._rgn=region;
-      page._rgnP={w:P.w,h:P.h,pad:P.pad,fixedW:+th.box.w||0,dark:dk,light:lt,ink:!boxBack&&!inv,halo:!!regionHalo,invert:inv,boxAuto:boxAuto,op:fillOn?th.box.fill.op:th.ovl.op,
+      page._rgnP={w:P.w,h:P.h,pad:P.pad,fixedW:+th.box.w||0,dark:dk,light:lt,ink:!boxBack&&!inv,halo:!!regionHalo,invert:inv,boxAuto:boxAuto&&!canvasFill,op:fillOn?th.box.fill.op:th.ovl.op,
         manual:rgnOf(doc,th.id)[pi]||null};
     }
   }
   if(th.ovl.color==='auto') th.ovl=Object.assign({},th.ovl,{color:'#ffffff'});
   if(th.ovl.on&&th.ovl.mode==='full'){ const o=el('div','mm-ly'); o.style.zIndex=1; ovlFill(o,th.ovl); page.appendChild(o); }
+  if(canvasFill){
+    const m=+FB.inset||0, fc=FB.color==='auto'?(pageFillC||'#ffffff'):FB.color;
+    const fl=el('div','mm-ly mm-fill-page'); fl.style.zIndex=2;
+    fl.style.left=fl.style.top=fl.style.right=fl.style.bottom=m+'px';
+    fl.style.background=withAlpha(fc,FB.op==null?.88:FB.op); fl.style.borderRadius=(+FB.radius||0)+'px';
+    if(+FB.bw) fl.style.boxShadow='inset 0 0 0 '+FB.bw+'px '+(FB.bc||'#000');
+    page.appendChild(fl);
+  }
   /* 뒤 그림 (아스키아트) — 글 뒤에 옅게 */
   const artText=th.art.on?(th.art.text||ASCII_ART[th.art.preset]||''):'';
   if(artText.trim()){
@@ -578,7 +592,9 @@ function buildPage(blocks,ctx,pi,total){
   if(page._rgnP&&page._rgnP.invert) cell.style.mixBlendMode='difference';
   cell.style.gridColumn=(cnt.left+1)+' / '+(cnt.left+2); cell.style.gridRow=(cnt.top+1)+' / '+(cnt.top+2);
   const W0=(th.term&&th.term.win)?{t:56,r:12,b:12,l:12}:{t:0,r:0,b:0,l:0};
-  cell.style.padding=(P.pad.t+W0.t)+'px '+(P.pad.r+W0.r)+'px '+(P.pad.b+W0.b)+'px '+(P.pad.l+W0.l)+'px';
+  const cp={t:P.pad.t+W0.t,r:P.pad.r+W0.r,b:P.pad.b+W0.b,l:P.pad.l+W0.l};
+  if(canvasFill){ const m=+FB.inset||0, bp=th.box.pad||{}; ['t','r','b','l'].forEach(k=>{ cp[k]=Math.max(cp[k],m+(+bp[k]||0)); }); }
+  cell.style.padding=cp.t+'px '+cp.r+'px '+cp.b+'px '+cp.l+'px';
   const ttx=th.title.show?titleText(th,ctx):'';
   if(ttx&&th.title.pos==='flow'&&(pi===0||th.title.every)){
     const t=el('div','mm-title-flow'); t.textContent=ttx;
@@ -606,10 +622,10 @@ function buildPage(blocks,ctx,pi,total){
     const bc=(bi===0&&regionInk)?regionInk:bx.color;
     if(bc){ box.style.setProperty('--c-text',bc); box.style.color=bc; if(!th.dlg.color) box.style.setProperty('--dlg-c',bc); if(!th.nar.color) box.style.setProperty('--nar-c',bc); if(bi===0&&page._rgnP&&page._rgnP.invert) box.style.setProperty('--tht-c',bc); }
     const ovBox=th.ovl.on&&th.ovl.mode==='box';
-    const pad=bx.pad||{t:0,r:0,b:0,l:0}, ins=ovBox?+th.ovl.inset||0:0;
+    const pad=(bi===0&&canvasFill)?{t:0,r:0,b:0,l:0}:(bx.pad||{t:0,r:0,b:0,l:0}), ins=ovBox?+th.ovl.inset||0:0;
     box.style.padding=(pad.t+ins)+'px '+(pad.r+ins)+'px '+(pad.b+ins)+'px '+(pad.l+ins)+'px';
     if(ovBox){ const f=el('div','mm-fill'); ovlFill(f,th.ovl); f.style.borderRadius=(th.ovl.radius||0)+'px'; box.appendChild(f); }
-    else if(bx.fill&&bx.fill.on){
+    else if(bx.fill&&bx.fill.on&&!(bi===0&&canvasFill)){
       /* 글상자 바탕: 사진 전체 오버레이와 따로 고른다 */
       const F=bx.fill, fc=F.color==='auto'?((bi===0&&page._rgnP&&page._rgnP.dark)||'#ffffff'):F.color;
       const f=el('div','mm-fill'); f.style.background=withAlpha(fc,F.op==null?.88:F.op); f.style.borderRadius=(+F.radius||0)+'px';
@@ -617,7 +633,7 @@ function buildPage(blocks,ctx,pi,total){
       box.appendChild(f);
     }
     const w=+bx.w||0;
-    if(fixed&&bi===0&&th.box.auto==='region'){
+    if(fixed&&bi===0&&th.box.auto==='region'&&!canvasFill){
       /* 자리는 그린 뒤 placeRegion() 이 잡는다 — 그전에는 가운데 */
       const inner=P.w-P.pad.l-P.pad.r, bw=+bx.w||Math.round(inner*.6);
       box.setAttribute('data-rgn','1');
@@ -738,16 +754,20 @@ function setVars(page,th){
   v['--nar-indent']=(th.nar.indent||0)+'px';
   v['--mask-c']=th.mask.color; v['--hr-c']=th.hr.color||withAlpha(t.color,.25); v['--hr-len']=th.hr.len+'%';
   const C=th.chat;
+  /* 바탕에 안 읽히는 글자색이면 바탕에 맞춰 자동으로 (진한 글자 / 흰 글자, 흐린 글자는 그 사이) */
+  const rd=(fg,bg,min)=>{ try{ return contrast(fg,bg)>=min?fg:inkOn(bg); }catch(e){ return fg; } };
+  const rdSoft=(fg,bg,min)=>{ try{ return contrast(fg,bg)>=min?fg:mix(inkOn(bg),bg,.38); }catch(e){ return fg; } };
   if(th.layout==='chat'){
-    v['--bar-bg']=C.barBg; v['--bar-c']=C.barC; v['--me-bg']=C.meBg; v['--me-c']=C.meC; v['--you-bg']=C.youBg; v['--you-c']=C.youC;
-    v['--name-c']=C.nameC; v['--time-c']=C.timeC; v['--date-bg']=C.dateBg; v['--date-c']=C.dateC; v['--input-bg']=C.inputBg;
+    v['--bar-bg']=C.barBg; v['--bar-c']=rd(C.barC,C.barBg,4.5); v['--me-bg']=C.meBg; v['--me-c']=rd(C.meC,C.meBg,4.5); v['--you-bg']=C.youBg; v['--you-c']=rd(C.youC,C.youBg,4.5);
+    v['--name-c']=rdSoft(C.nameC,C.bg,3); v['--time-c']=rdSoft(C.timeC,C.bg,2.2); v['--date-bg']=C.dateBg; v['--date-c']=rd(C.dateC,C.dateBg,3); v['--input-bg']=C.inputBg;
     v['--chat-r']=C.r+'em'; v['--chat-av-r']=sp.shape==='circle'?'50%':sp.shape==='square'?'6px':(C.avR||'38%');
     const darkChat=lum(C.bg)<.35;
     v['--sys-bg']=darkChat?'rgba(255,255,255,.09)':'rgba(255,255,255,.66)'; v['--sys-c']=darkChat?'#e5e5ea':mix(C.barC,'#000000',.15);
   }
   if(th.layout==='memo'){
     const M=th.memo;
-    v['--bar-bg']=M.barBg; v['--m-acc']=M.acc; v['--m-sub']=M.sub; v['--m-title']=M.title; v['--m-body']=M.body; v['--m-tag-bg']=M.tagBg; v['--m-tag-c']=M.tagC;
+    const mb=pageBgColor(th);
+    v['--bar-bg']=M.barBg; v['--m-acc']=rdSoft(M.acc,mb,2.2); v['--m-sub']=rdSoft(M.sub,mb,2.4); v['--m-title']=rd(M.title,mb,6); v['--m-body']=rd(M.body,mb,4.5); v['--m-tag-bg']=M.tagBg; v['--m-tag-c']=rd(M.tagC,M.tagBg,4);
     /* 알파: 윗줄 선 .1 · 홈 막대 .24 · 체크 원 .6 */
     const bgM=pageBgColor(th), barDark=lum(M.barBg)<.4, pgDark=lum(bgM)<.4;
     v['--m-bar']=M.title; v['--m-line']=barDark?'rgba(255,255,255,.1)':'rgba(0,0,0,.1)';

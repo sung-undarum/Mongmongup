@@ -261,6 +261,18 @@ function bgBar(){
     if(F.on){
       pill.appendChild(el('span','lbl','진하기'));
       pill.appendChild(UI.slider({min:0,max:1,step:.01,value:F.op==null?.88:F.op,noSteps:true,onInput:v=>setOv('box.fill.op',v,true),onChange:v=>setOv('box.fill.op',v)}));
+      /* 여백 기준: 글 둘레 / 캔버스 전체 */
+      const md=F.mode==='canvas'?'canvas':'text', row=el('div','bg-row');
+      row.appendChild(el('span','lbl','여백 기준'));
+      row.appendChild(UI.seg([['text','글 둘레'],['canvas','캔버스 전체']],md,v=>{ setOv('box.fill.mode',v); bgBar(); }));
+      pill.appendChild(row);
+      const padV=((th.box.pad||{}).t)||0, setPad=(v,live)=>setOv('box.pad',{t:v,r:v,b:v,l:v},live);
+      if(md==='canvas'){
+        pill.appendChild(el('span','lbl','가장자리'));
+        pill.appendChild(UI.slider({min:0,max:260,step:2,value:F.inset==null?56:F.inset,unit:'px',noSteps:true,onInput:v=>setOv('box.fill.inset',v,true),onChange:v=>setOv('box.fill.inset',v)}));
+        pill.appendChild(el('span','lbl','안쪽'));
+      }else pill.appendChild(el('span','lbl','글 둘레'));
+      pill.appendChild(UI.slider({min:0,max:180,step:2,value:padV,unit:'px',noSteps:true,onInput:v=>setPad(v,true),onChange:v=>setPad(v,false)}));
     }
     b.appendChild(pill); return;
   }

@@ -122,6 +122,8 @@
 
 /* ── 말풍선 채팅형 (카톡) ── */
 .L-chat{font-family:var(--f-body)}
+.L-chat .mm-cb .mm-d,.L-chat .mm-cb .mm-n,.L-chat .mm-cb .mm-t,.L-chat .mm-csys .mm-d,.L-chat .mm-csys .mm-n,.L-chat .mm-csys .mm-t{color:inherit}
+.L-memo .mm-mbody .mm-d,.L-memo .mm-mbody .mm-n{color:inherit}
 .mm-phone{display:flex;flex-direction:column;min-height:100%}
 .mm-status{display:flex;justify-content:space-between;align-items:center;height:2.6em;padding:0 1.2em 0 1.5em;
   font-size:.78em;font-weight:650;color:var(--bar-c);background:var(--bar-bg)}

@@ -14,7 +14,7 @@ const T0={
   ovl:{on:false,mode:'full',fill:'solid',color:'#000000',op:.3,inset:60,radius:0,
     grad:{kind:'linear',angle:180,cx:50,cy:50,stops:[{c:'#00000000',p:0},{c:'#000000',p:100}]}},
   panels:[],
-  box:{w:0,auto:'',ah:'center',av:'middle',x:0,y:0,color:'',pad:{t:0,r:0,b:0,l:0},fill:{on:false,color:'#ffffff',op:.88,radius:20,bw:0,bc:'#000000'}},
+  box:{w:0,auto:'',ah:'center',av:'middle',x:0,y:0,color:'',pad:{t:0,r:0,b:0,l:0},fill:{on:false,color:'#ffffff',op:.88,radius:20,bw:0,bc:'#000000',mode:'text',inset:56}},
   box2:{on:false,w:0,ah:'left',av:'bottom',x:0,y:0,color:'',pad:{t:0,r:0,b:0,l:0},fill:{on:false,color:'#ffffff',op:.88,radius:20,bw:0,bc:'#000000'}},
   text:{font:'pretendard',size:30,lh:1.8,ls:-.01,weight:400,halo:false,blend:'',align:'left',color:'#2a2a2e',pgap:.6,blank:.9,cols:1,colGap:80,indent:0},
   md:{mode:'style',b:true,i:true,s:true,u:true,wv:true,hl:true},
@@ -33,33 +33,33 @@ const T0={
   hr:{style:'line',color:'',len:28},
   mask:{kind:'blur',color:'#5a5a5a'},
   hl:{op:.5},
-  chat:{bg:'#B2C7D9',barBg:'#B2C7D9',barC:'#1B2328',meBg:'#FEE500',meC:'#1B1B1B',youBg:'#FFFFFF',youC:'#1B1B1B',
-    nameC:'#2F3A44',timeC:'#55636F',dateBg:'#8A9BAA',dateC:'#FFFFFF',inputBg:'#FFFFFF',r:1,avR:'38%',
+  chat:{bg:'#BACEE0',barBg:'#BACEE0',barC:'#1B2833',meBg:'#FEE500',meC:'#191919',youBg:'#FFFFFF',youC:'#191919',
+    nameC:'#3A4957',timeC:'#5C6E80',dateBg:'#9FB3C6',dateC:'#FFFFFF',inputBg:'#FFFFFF',r:1,avR:'38%',
     status:true,top:true,input:true,time:true,clock:'9:41',title:'',date:''},
-  memo:{bg:'#F6F6F8',barBg:'#F6F6F8',title:'#1C1C1E',body:'#3A3A3C',sub:'#8E8E93',acc:'#48484A',tagBg:'#E9E9ED',tagC:'#3A3A3C',top:true,date:true,head:'',when:'',tag:'',status:true,clock:'9:41',line:true,home:true},
+  memo:{bg:'#FFFFFF',barBg:'#FFFFFF',title:'#111114',body:'#2B2B30',sub:'#8E8E93',acc:'#E5A800',tagBg:'#FFF3C2',tagC:'#7A5A00',top:true,date:true,head:'',when:'',tag:'',status:true,clock:'9:41',line:true,home:true},
   thumb:''
 };
 /* 채팅 색 조합 — 카톡 · 아이메시지 · 빨 파 노 초 보라 · 다크 */
 const CHAT_SKINS={
-  kakao:{n:'카카오톡',bg:'#B2C7D9',barBg:'#B2C7D9',barC:'#1B2328',meBg:'#FEE500',meC:'#1B1B1B',youBg:'#FFFFFF',youC:'#1B1B1B',nameC:'#2F3A44',timeC:'#55636F',dateBg:'#8A9BAA',dateC:'#FFFFFF',inputBg:'#FFFFFF'},
-  imsg:{n:'아이메시지',bg:'#FFFFFF',barBg:'#F7F7F9',barC:'#111111',meBg:'#0A84FF',meC:'#FFFFFF',youBg:'#E9E9EB',youC:'#111111',nameC:'#6E6E73',timeC:'#8E8E93',dateBg:'#E9E9EB',dateC:'#6E6E73',inputBg:'#FFFFFF'},
-  red:{n:'빨강',bg:'#F4DADA',barBg:'#F9E9E9',barC:'#4E1C1C',meBg:'#E5484D',meC:'#FFFFFF',youBg:'#FFFFFF',youC:'#2A1717',nameC:'#6B3434',timeC:'#8E6767',dateBg:'#CF9A9A',dateC:'#FFFFFF',inputBg:'#FFFFFF'},
-  blue:{n:'파랑',bg:'#D7E5F5',barBg:'#E8F0FA',barC:'#16334F',meBg:'#2F7BEA',meC:'#FFFFFF',youBg:'#FFFFFF',youC:'#14273A',nameC:'#2F4F70',timeC:'#617A94',dateBg:'#94AECB',dateC:'#FFFFFF',inputBg:'#FFFFFF'},
-  yellow:{n:'노랑',bg:'#F8EFC8',barBg:'#FBF5DD',barC:'#463600',meBg:'#FFCC1A',meC:'#2B2300',youBg:'#FFFFFF',youC:'#2B2614',nameC:'#6A5718',timeC:'#8C7D4C',dateBg:'#CDBA74',dateC:'#FFFFFF',inputBg:'#FFFFFF'},
-  green:{n:'초록',bg:'#D8EDDF',barBg:'#E8F5EC',barC:'#143F27',meBg:'#2FB457',meC:'#FFFFFF',youBg:'#FFFFFF',youC:'#16301F',nameC:'#2B5B3E',timeC:'#5C7F69',dateBg:'#8DBD9C',dateC:'#FFFFFF',inputBg:'#FFFFFF'},
-  purple:{n:'보라',bg:'#E5DEF4',barBg:'#F0ECF9',barC:'#33215A',meBg:'#8257E6',meC:'#FFFFFF',youBg:'#FFFFFF',youC:'#24183A',nameC:'#4E3A7A',timeC:'#7D6F9B',dateBg:'#A898CC',dateC:'#FFFFFF',inputBg:'#FFFFFF'},
-  dark:{n:'다크',bg:'#1C1C1E',barBg:'#232326',barC:'#F2F2F7',meBg:'#5E5CE6',meC:'#FFFFFF',youBg:'#2C2C2E',youC:'#F2F2F7',nameC:'#AEAEB2',timeC:'#8E8E93',dateBg:'#2C2C2E',dateC:'#C7C7CC',inputBg:'#2C2C2E'}
+  kakao:{n:'카카오톡',bg:'#BACEE0',barBg:'#BACEE0',barC:'#1B2833',meBg:'#FEE500',meC:'#191919',youBg:'#FFFFFF',youC:'#191919',nameC:'#3A4957',timeC:'#5C6E80',dateBg:'#9FB3C6',dateC:'#FFFFFF',inputBg:'#FFFFFF'},
+  imsg:{n:'아이메시지',bg:'#FFFFFF',barBg:'#F8F8FA',barC:'#111114',meBg:'#0A84FF',meC:'#FFFFFF',youBg:'#E9E9EB',youC:'#111114',nameC:'#6E6E73',timeC:'#8E8E93',dateBg:'#EFEFF2',dateC:'#6E6E73',inputBg:'#FFFFFF'},
+  coral:{n:'코랄',bg:'#FFF1EF',barBg:'#FFF7F6',barC:'#4A1D19',meBg:'#FF6B5E',meC:'#FFFFFF',youBg:'#FFFFFF',youC:'#2B1715',nameC:'#8A3B34',timeC:'#B07A74',dateBg:'#F7CFCA',dateC:'#7A2E28',inputBg:'#FFFFFF'},
+  sky:{n:'하늘',bg:'#EAF4FF',barBg:'#F3F8FF',barC:'#14304F',meBg:'#3B8BFF',meC:'#FFFFFF',youBg:'#FFFFFF',youC:'#13253A',nameC:'#2D5A8A',timeC:'#7392B3',dateBg:'#D2E5FB',dateC:'#2D5A8A',inputBg:'#FFFFFF'},
+  lemon:{n:'레몬',bg:'#FFF9DB',barBg:'#FFFBEA',barC:'#3F3200',meBg:'#FFD43B',meC:'#2E2500',youBg:'#FFFFFF',youC:'#2B2614',nameC:'#7A6318',timeC:'#A3915A',dateBg:'#F6E8A9',dateC:'#6B5610',inputBg:'#FFFFFF'},
+  mint:{n:'민트',bg:'#E7F8F0',barBg:'#F1FBF6',barC:'#123F2C',meBg:'#12B886',meC:'#FFFFFF',youBg:'#FFFFFF',youC:'#13291F',nameC:'#1F6B4D',timeC:'#6A9A86',dateBg:'#C4ECDA',dateC:'#1F6B4D',inputBg:'#FFFFFF'},
+  lavender:{n:'라벤더',bg:'#F1EDFF',barBg:'#F7F5FF',barC:'#2E2160',meBg:'#7C5CFF',meC:'#FFFFFF',youBg:'#FFFFFF',youC:'#231A3D',nameC:'#4E3D99',timeC:'#8E84B8',dateBg:'#DED6FF',dateC:'#4E3D99',inputBg:'#FFFFFF'},
+  dark:{n:'다크',bg:'#17181C',barBg:'#1E2025',barC:'#F2F3F7',meBg:'#6E6BFF',meC:'#FFFFFF',youBg:'#2A2C33',youC:'#ECEDF2',nameC:'#A9ACB8',timeC:'#7E8290',dateBg:'#2A2C33',dateC:'#B9BCC7',inputBg:'#24262C'}
 };
 /* 메모 색 — 애플 메모처럼 바탕은 차분하게, 강조색만 바꾼다 */
 const MEMO_SKINS={
-  gray:{n:'기본',bg:'#F6F6F8',barBg:'#F6F6F8',title:'#1C1C1E',body:'#3A3A3C',sub:'#8E8E93',acc:'#48484A',tagBg:'#E9E9ED',tagC:'#3A3A3C'},
-  apple:{n:'애플 메모',bg:'#FFFFFF',barBg:'#FFFFFF',title:'#1C1C1E',body:'#2C2C2E',sub:'#8E8E93',acc:'#D9A300',tagBg:'#FFF3C7',tagC:'#6B5200'},
-  paper:{n:'미색 종이',bg:'#FAF6EC',barBg:'#FAF6EC',title:'#2A241A',body:'#3E372B',sub:'#8C8170',acc:'#8A6D3B',tagBg:'#EFE6D2',tagC:'#5E4A28'},
-  red:{n:'빨강',bg:'#FFFFFF',barBg:'#FFFFFF',title:'#1C1C1E',body:'#2C2C2E',sub:'#8E8E93',acc:'#E5484D',tagBg:'#FDE4E4',tagC:'#8A2226'},
-  blue:{n:'파랑',bg:'#FFFFFF',barBg:'#FFFFFF',title:'#1C1C1E',body:'#2C2C2E',sub:'#8E8E93',acc:'#2F7BEA',tagBg:'#E1ECFC',tagC:'#1A4B91'},
-  green:{n:'초록',bg:'#FFFFFF',barBg:'#FFFFFF',title:'#1C1C1E',body:'#2C2C2E',sub:'#8E8E93',acc:'#2FA457',tagBg:'#DFF3E5',tagC:'#1B6235'},
-  purple:{n:'보라',bg:'#FFFFFF',barBg:'#FFFFFF',title:'#1C1C1E',body:'#2C2C2E',sub:'#8E8E93',acc:'#8257E6',tagBg:'#ECE5FB',tagC:'#4B2F94'},
-  night:{n:'밤',bg:'#1C1C1E',barBg:'#1C1C1E',title:'#F2F2F7',body:'#D1D1D6',sub:'#8E8E93',acc:'#FFD60A',tagBg:'#3A3A3C',tagC:'#FFD60A'}
+  apple:{n:'애플 메모',bg:'#FFFFFF',barBg:'#FFFFFF',title:'#111114',body:'#2B2B30',sub:'#8E8E93',acc:'#E5A800',tagBg:'#FFF3C2',tagC:'#7A5A00'},
+  gray:{n:'회색',bg:'#F4F5F7',barBg:'#F4F5F7',title:'#17181B',body:'#33353A',sub:'#8A8D94',acc:'#5B6170',tagBg:'#E6E8EC',tagC:'#40444D'},
+  paper:{n:'미색 종이',bg:'#FBF8F1',barBg:'#FBF8F1',title:'#2A2519',body:'#433C2E',sub:'#978C78',acc:'#B08A3E',tagBg:'#F2E9D2',tagC:'#6B5426'},
+  coral:{n:'코랄',bg:'#FFF7F6',barBg:'#FFF7F6',title:'#1F1413',body:'#3A2A28',sub:'#A08680',acc:'#FF6B5E',tagBg:'#FFE3DF',tagC:'#9A3329'},
+  sky:{n:'하늘',bg:'#F5F9FF',barBg:'#F5F9FF',title:'#111A26',body:'#2A3442',sub:'#8292A6',acc:'#3B8BFF',tagBg:'#DDEBFF',tagC:'#1F4F99'},
+  mint:{n:'민트',bg:'#F3FBF7',barBg:'#F3FBF7',title:'#0F1F18',body:'#28372F',sub:'#7F9A8D',acc:'#12B886',tagBg:'#D3F4E6',tagC:'#0D6B4E'},
+  lavender:{n:'라벤더',bg:'#F8F6FF',barBg:'#F8F6FF',title:'#17132A',body:'#302A45',sub:'#8D86A8',acc:'#7C5CFF',tagBg:'#E7E0FF',tagC:'#4430A6'},
+  night:{n:'밤',bg:'#16171B',barBg:'#16171B',title:'#F4F5F8',body:'#D3D5DC',sub:'#8B8F9A',acc:'#FFD43B',tagBg:'#2A2C33',tagC:'#FFD43B'}
 };
 
 const BUILTIN=[
@@ -72,15 +72,15 @@ const BUILTIN=[
     sp:{avatar:true,name:true,shape:'circle',size:80,gap:24,nameSize:24,nameGap:8}},
   {id:'kakao',name:'카톡',desc:'말풍선 채팅 화면',layout:'chat',
     page:{w:1080,h:0,pad:{t:0,r:0,b:0,l:0}},
-    bg:{type:'solid',color:'#B2C7D9'},
+    bg:{type:'solid',color:'#BACEE0'},
     text:{font:'pretendard',size:36,lh:1.5,color:'#1b1b1b'},
     dlg:{color:'#1b1b1b'},nar:{color:'#1b1b1b'},
     sp:{avatar:true,name:true,shape:'circle'}},
   {id:'memo',name:'메모장',desc:'아이폰 메모 상세',layout:'memo',
     page:{w:1080,h:0,pad:{t:0,r:0,b:0,l:0}},
-    bg:{type:'solid',color:'#F6F6F8'},
-    text:{font:'pretendard',size:37,lh:1.66,ls:-.014,color:'#3A3A3C',pgap:.62},
-    dlg:{color:'#3A3A3C'},nar:{color:'#3A3A3C'},
+    bg:{type:'solid',color:'#FFFFFF'},
+    text:{font:'pretendard',size:37,lh:1.66,ls:-.014,color:'#2B2B30',pgap:.62},
+    dlg:{color:'#2B2B30'},nar:{color:'#2B2B30'},
     sp:{avatar:false,name:false}},
   {id:'photo',name:'사진 배경',desc:'사진 위에 글',layout:'prose',
     page:{w:1080,h:1350,pad:{t:120,r:110,b:120,l:110}},

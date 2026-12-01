@@ -1,4 +1,4 @@
-/* 몽몽업 — 빌드 20261201.0617 */
+/* 몽몽업 — 빌드 20261201.0625 */
 /* ══════════════════════════════════════════════════════════
    몽몽업 — 앱 화면: 연회색 바탕 · 반투명 레일 · 12px 라운드.
    용지(발췌 이미지)는 render.css 가 따로 그린다.
@@ -561,13 +561,15 @@ html.dark .toast{background:rgba(240,240,245,.95);color:#1b1b1d}
 .prof-av img{width:100%;height:100%;object-fit:cover;display:block}
 .prof-btns{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
 textarea.art-in{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre;font-size:12px;line-height:1.15;width:100%;margin-bottom:6px}
-.bgpill{display:inline-flex;align-items:center;gap:7px;padding:5px 9px;border-radius:99px;background:var(--panel-solid);box-shadow:var(--shadow-1);flex-wrap:wrap;max-width:100%}
+.bgpill{display:inline-flex;align-items:center;gap:7px;padding:5px 9px;border-radius:16px;background:var(--panel-solid);box-shadow:var(--shadow-1);flex-wrap:wrap;max-width:100%}
 .bgc{width:26px;height:26px;border-radius:99px;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.25);flex:0 0 26px}
 .bgc.on{box-shadow:0 0 0 2px var(--panel-solid),0 0 0 3.5px var(--ink)}
 .bgc.free{background:conic-gradient(#f66,#fc4,#6d6,#4cf,#86f,#f6c,#f66)}
 .bgc.off{background:linear-gradient(135deg,transparent 44%,#e5484d 44% 56%,transparent 56%),var(--fill)}
 .bgpill .lbl{font-size:11px;color:var(--label);margin-left:4px}
 .bgpill .sld{flex:1 1 140px;min-width:140px}
+.bgpill .bg-row{display:flex;align-items:center;gap:7px;flex:1 0 100%}
+.bgpill .bg-row .seg button{font-size:11.5px}
 /* 패널 ↔ 미리보기 손잡이 */
 .rsz{position:absolute;z-index:32;touch-action:none;user-select:none;-webkit-user-select:none;display:none}
 .rsz i{position:absolute;display:block;background:var(--fill-2);border-radius:99px;transition:background .15s}
