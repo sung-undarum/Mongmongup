@@ -1,0 +1,232 @@
+/* ============================================================
+   MAIN — 부팅 · 상단 바 · 저장 · 붙여넣기 · 확장앱 모드 · 헤드리스 API
+   ============================================================ */
+const DOC_KEY=ENV.popup?'local:popupdoc':'local:doc';
+const SAMPLE=['# 첫눈',
+'*창밖으로 첫눈이 내리고 있었다. 서윤은 식어 가는 찻잔을 두 손으로 감싼 채 한참 말이 없었다.*',
+'서윤: "올해도 결국 같이 보네, 첫눈."',
+'도하: "약속했잖아. 매년 보자고."',
+'*도하가 웃으며 목도리를 고쳐 매 주었다. 손끝이 잠깐 서윤의 뺨에 닿았다가 떨어졌다.*',
+'서윤: ‘…이러니까 자꾸 기대하게 되잖아.’',
+'서윤: "**다음 해에도**, 그다음 해에도?"',
+'도하: "그럼. ~~싫다고 해도~~ 올 거야."'].join('\n');
+function sampleDoc(short){
+  const d=newDoc(short?SAMPLE.split('\n').slice(1,5).join('\n'):SAMPLE);
+  d.parse=Object.assign({},SETTINGS0.parse,{mode:'auto'});
+  return d;
+}
+function loadSample(){ loadText(SAMPLE,'첫눈'); }
+function loadText(t,title){
+  const fresh=!S.doc.raw.trim();
+  change(d=>{ d.raw=t; if(title&&!d.title) d.title=title; d.marks=[]; d.breaks=[]; d.bov={}; d.boxBreaks=[]; });
+  S.page=0;
+  if(fresh) onFreshText();
+  refreshPanes(['content']); const ti=$('#docTitle'); if(ti) ti.value=S.doc.title||'';
+}
+async function pasteFromClipboard(){
+  let text='',html='';
+  try{
+    if(navigator.clipboard&&navigator.clipboard.read){
+      const items=await navigator.clipboard.read();
+      for(const it of items){
+        if(it.types.indexOf('text/plain')>=0) text=await (await it.getType('text/plain')).text();
+        if(it.types.indexOf('text/html')>=0) html=await (await it.getType('text/html')).text();
+      }
+    }else text=await navigator.clipboard.readText();
+  }catch(e){
+    try{ text=await navigator.clipboard.readText(); }catch(e2){ toast('붙여넣기 권한이 없습니다 — 글 칸에 직접 붙여넣어 주세요','warn'); const ta=$('#srcText'); if(ta){ setTab('content'); ta.focus(); } return; }
+  }
+  /* 화면에서 복사한 글은 지문(기울임)이 HTML 에만 남는 경우가 있다 */
+  if(html&&/<(em|i)\b/i.test(html)&&!/\*[^*\n]+\*/.test(text)) text=htmlToMarked(html);
+  if(!text.trim()){ toast('클립보드가 비어 있습니다','warn'); return; }
+  loadText(text);
+  toast('붙여넣었습니다');
+}
+async function onFreshText(){
+  if(Themes.exists(Settings.defaultTheme)&&S.doc.theme!==Settings.defaultTheme){ S.doc.theme=Settings.defaultTheme; saveDoc(); refreshPanes(['theme','style']); favBar(); }
+  const th=TH(), slots=Themes.slots(th).filter(s=>!((S.doc.photos||{})[s]||{}).asset);
+  if(slots.length&&Settings.askPhoto){
+    await sleep(150);
+    const a=await PhotoPick.open({kind:'photos',crop:'new',title:th.name+' — 넣을 사진 고르기'});
+    if(a) change(d=>{ d.photos=d.photos||{}; d.photos[slots[0]]=Object.assign({},d.photos[slots[0]]||{},{asset:a,ox:50,oy:50,zoom:1}); });
+  }
+}
+
+/* ---------- 저장 ---------- */
+async function doExport(o){
+  o=o||{};
+  if(!S.doc.raw.trim()){ toast('먼저 글을 넣어 주세요','warn'); return; }
+  const th=TH();
+  const empty=Themes.slots(th).filter(s=>!((S.doc.photos||{})[s]||{}).asset).length+(S.doc.panels||[]).filter(p=>!p.asset).length;
+  if(empty){
+    const v=await Modal.choice('사진을 아직 안 골랐습니다','지금은 대신 무늬가 깔려 있습니다.',[{t:'사진 고르기',v:'pick'},{t:'무늬 그대로 저장',v:'go'}]);
+    if(!v) return;
+    if(v==='pick'){ const slot=Themes.slots(th)[0]; if(slot) choosePhoto('slot:'+slot); return; }
+  }
+  busy(true,'이미지를 만드는 중…');
+  try{
+    const files=await exportDoc(S.doc,th,{scale:Settings.scale,only:o.only,progress:(i,n)=>busy(true,'이미지를 만드는 중… ('+(i+1)+'/'+n+')')});
+    for(let i=0;i<files.length;i++){ downloadBlob(files[i].blob,files[i].name); if(i<files.length-1) await sleep(380); }
+    if(files.length>1||IS_TOUCH) showOutputs(files);
+    else toast('저장했습니다 · '+files[0].w+'×'+files[0].h);
+    if(files.some(f=>f.scale<(Settings.scale||2)-.01)) toast('장이 너무 커서 배율을 '+files[0].scale+'× 로 낮췄습니다','warn');
+  }catch(e){
+    console.error(e);
+    toast('이미지를 만들지 못했습니다 — 브라우저를 최신으로 올려 주세요','warn');
+  }finally{ busy(false); }
+}
+function exportMenu(){
+  const m=$('#expMenu');
+  if(!m.hidden){ m.hidden=true; return; }
+  m.innerHTML='';
+  m.appendChild(el('div','mh','배율'));
+  [1,2,3].forEach(function(k){ const b=el('button',Settings.scale===k?'on':'',k+'× '+(k===1?'(가볍게)':k===2?'(보통)':'(선명하게)')); on(b,'click',()=>{ Set_.set('scale',k); m.hidden=true; }); m.appendChild(b); });
+  m.appendChild(el('hr'));
+  const all=el('button',null,S.pages>1?'모든 장 저장 ('+S.pages+'장)':'저장'); on(all,'click',()=>{ m.hidden=true; doExport(); }); m.appendChild(all);
+  if(S.pages>1){ const one=el('button',null,'지금 보는 장만 ('+(S.page+1)+'장)'); on(one,'click',()=>{ m.hidden=true; doExport({only:S.page}); }); m.appendChild(one); }
+  m.hidden=false;
+  setTimeout(()=>{ const off=e=>{ if(!m.contains(e.target)&&e.target.id!=='btnExportOpt'){ m.hidden=true; document.removeEventListener('pointerdown',off,true); } }; document.addEventListener('pointerdown',off,true); },0);
+}
+function showHelp(){
+  const b=el('div','help-b');
+  b.innerHTML=
+  '<h4>기본</h4><ul>'+
+  '<li>왼쪽 <b>내용</b>에 AI 채팅에서 긁은 글을 붙여넣으면 <b>기본 테마</b>로 바로 그려집니다. <b>PNG 저장</b>으로 이미지가 됩니다.</li>'+
+  '<li><code>이름: 대사</code>, <code>"대사"</code> 와 지문, <code>*지문*</code>, <code>**이름 |** 대사</code> 를 읽습니다. 화자 이름이 등록한 캐릭터면 그 프로필 사진과 색이 들어갑니다.</li>'+
+  '<li>HTML 은 그대로 그립니다. <code>&lt; 보낸사람 / 시간 / 받는사람 &gt;</code> 와 <code>[ 문자 ]</code> 는 채팅, <code>&lt; 날짜 / 제목 &gt;</code> 은 메모로 읽습니다.</li>'+
+  '<li>문단 목록에서 대사/지문/속마음과 화자를 바꾸고, 문단을 빼거나 그 뒤에서 이미지를 나눌 수 있습니다.</li></ul>'+
+  '<h4>미리보기에서</h4><ul>'+
+  '<li><b>가장자리 ＋</b>: 그 쪽에 사진 창을 더합니다. 여러 번 누르면 여러 장이 쌓입니다. 사진을 <b>꾹(PC는 두 번)</b> 누르면 폭과 자르는 위치를 고칩니다.</li>'+
+  '<li><b>이미지 나누기</b>: 문단 사이 ✂ 로 다음 장을 만들고, 다시 누르면 합칩니다. 나뉜 장은 ‹ › 나 밀어서 넘겨 봅니다.</li>'+
+  '<li><b>삭제 · 가리기 · 형광펜</b>: 도구를 고르고 글을 끌어 고르면 바로 칠합니다. 칠한 곳을 누르면 지워집니다.</li>'+
+  '<li><b>스티커</b>: 손잡이 상자로 옮기고 · 크기 · 각도를 바꿉니다. 외곽선 → 외부광선 · 그림자 순으로 깔립니다.</li>'+
+  '<li>화자 칩을 누르면 그 자리에서 프로필 사진을 바꿉니다.</li></ul>'+
+  '<h4>테마</h4><ul>'+
+  '<li>★ 로 즐겨찾기, <b>기본</b>으로 처음 쓸 테마를 정합니다. 즐겨찾기는 미리보기 위에 늘어섭니다.</li>'+
+  '<li><b>꾸미기</b>에서 바꾼 값은 그 테마 안에서만, 테마마다 기억됩니다.</li>'+
+  '<li><b>테마 편집</b>을 켜면 글상자 위치 · 여백 · 배경 · 오버레이 · 정렬(가로/세로/정가운데) · 가이드가 열립니다.</li></ul>'+
+  '<h4>강조 기호</h4><ul><li><code>**굵게**</code> <code>*기울임*</code> <code>~~취소선~~</code> <code>__밑줄__</code> <code>~~~물결~~~</code> <code>==형광==</code> <code># 제목</code> — 꾸미기에서 모양 입히기 · 기호만 지우기 · 그대로 중 고릅니다.</li></ul>';
+  Modal.open({title:'몽몽업 사용법',body:b,buttons:[{t:'글꼴 저작권',fn:()=>{ showLicenses(); return false; }},{t:'닫기',pri:true}]});
+}
+
+/* ---------- 부팅 ---------- */
+function docFromClip(c){
+  const d=newDoc(c.text||'');
+  d.title=safeName(c.title||'');
+  if(c.theme&&Themes.exists(c.theme)) d.theme=c.theme;
+  return d;
+}
+async function loadLibrary(){
+  const items=await Store.all()||{};
+  Set_.load(items); Themes.load(items); Chars.load(items); Assets.load(items); Fonts.loadUser(items); Lib.load(items);
+  return items;
+}
+function injectRenderCss(){
+  if($('#mm-render')) return;
+  const s=el('style'); s.id='mm-render'; s.textContent=RENDER_CSS; document.head.appendChild(s);
+}
+async function boot(){
+  Store.init();
+  injectRenderCss();
+  if(ENV.offscreen){ await loadLibrary(); await Fonts.init(); return; }
+  try{ if(localStorage.getItem('mm.dark')==='1'||(localStorage.getItem('mm.dark')==null&&matchMedia('(prefers-color-scheme: dark)').matches)) setDark(true); }catch(e){}
+  if(IS_TOUCH) document.body.classList.add('touch');
+  if(ENV.popup) document.body.classList.add('popup');
+  await Bridge.init();
+  if(Bridge.on) await Bridge.pullAll();
+  const items=await loadLibrary();
+  await Fonts.init();
+  await Backup.loadCfg();
+  let doc=items[DOC_KEY];
+  if(ENV.clip){
+    const c=ENV.ext?await Store.get('clip:'+ENV.clip):await Bridge.clip(ENV.clip);
+    if(c) doc=docFromClip(c);
+    if(c&&!ENV.ext) history.replaceState(null,'',location.pathname+location.search);
+  }
+  S.doc=doc&&doc.v?merge(newDoc(),doc):newDoc();
+  if(!Themes.exists(S.doc.theme)) S.doc.theme=Settings.defaultTheme;
+  Hist.reset();
+  wire();
+  let tab='content'; try{ tab=localStorage.getItem('mm.tab')||'content'; }catch(e){}
+  if(ENV.manage) tab='settings';
+  if(ENV.popup&&tab==='settings') tab='style';
+  setTab(tab);
+  refreshAll();
+  saveDoc();
+  if(ENV.clip&&S.doc.raw) setTimeout(onFreshText,300);
+  /* 다른 쪽(확장 ↔ 사이트)에서 바뀐 것 */
+  Store.onChange(function(items){
+    const lib={}; Object.keys(items).forEach(k=>{ if(!/^local:|^clip:/.test(k)) lib[k]=items[k]; });
+    if(!Object.keys(lib).length) return;
+    reloadLibrary(lib);
+  });
+  Store.after=()=>Backup.auto();
+  if(ENV.manage){ const g=$$('.grp.fold').find(x=>/확장앱/.test(x.textContent)); if(g){ g.classList.add('open'); g.scrollIntoView(); } }
+}
+function wire(){
+  $$('#tabs button').forEach(b=>on(b,'click',()=>setTab(b.getAttribute('data-tab'))));
+  if(ENV.popup){ const st=$('#tabs [data-tab="style"]'); if(st) st.textContent='간단 편집'; }
+  on($('#btnRailL'),'click',()=>{ document.body.classList.toggle('rail-l-off'); requestAnimationFrame(()=>{ if(Preview.page){ Preview.fit(); Preview.overlays(); } }); });
+  on($('#btnUndo'),'click',()=>Hist.undo()); on($('#btnRedo'),'click',()=>Hist.redo());
+  on($('#btnDark'),'click',()=>setDark(!document.documentElement.classList.contains('dark')));
+  on($('#btnHelp'),'click',showHelp);
+  on($('#btnEditTheme'),'click',()=>toggleEditTheme());
+  on($('#btnExport'),'click',()=>doExport());
+  on($('#btnExportOpt'),'click',exportMenu);
+  const ti=$('#docTitle'); ti.value=S.doc.title||'';
+  on(ti,'input',debounce(()=>change(d=>{ d.title=ti.value; }),300));
+  on(document,'keydown',function(e){
+    const typing=/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||'');
+    const mod=e.ctrlKey||e.metaKey;
+    if(mod&&e.key.toLowerCase()==='s'){ e.preventDefault(); doExport(); return; }
+    if(typing) return;
+    if(mod&&e.key.toLowerCase()==='z'){ e.preventDefault(); if(e.shiftKey) Hist.redo(); else Hist.undo(); }
+    if(mod&&e.key.toLowerCase()==='y'){ e.preventDefault(); Hist.redo(); }
+    if(e.key==='Escape'){ if(S.ui.mark) setMarkTool(null); else if(S.ui.split){ S.ui.split=false; scheduleRender(); } else if(S.ui.panel){ S.ui.panel=null; scheduleRender(); } }
+    if(!S.ui.sel&&S.pages>1&&(e.key==='ArrowRight'||e.key==='ArrowLeft')) gotoPage(S.page+(e.key==='ArrowRight'?1:-1));
+  });
+  /* 글 칸이 아닌 곳에 붙여넣어도 받아 준다 */
+  on(document,'paste',function(e){
+    const t=e.target; if(t&&(/INPUT|TEXTAREA/.test(t.tagName)||t.isContentEditable)) return;
+    let text=e.clipboardData.getData('text/plain'); const html=e.clipboardData.getData('text/html');
+    if(html&&/<(em|i)\b/i.test(html)&&!/\*[^*\n]+\*/.test(text)) text=htmlToMarked(html);
+    if(text.trim()){ e.preventDefault(); loadText(text); toast('붙여넣었습니다'); }
+  });
+  wireStage();
+  if(ENV.popup) wirePopup();
+}
+function wirePopup(){
+  const tr=$('.tb-right');
+  if(Settings.ext.siteUrl||ENV.ext){
+    const b=el('button','btn ghost','사이트에서'); b.title='큰 화면 편집기로 열기';
+    on(b,'click',()=>{ if(chrome&&chrome.runtime) chrome.runtime.sendMessage({type:'open-site',clip:{text:S.doc.raw,title:S.doc.title,theme:S.doc.theme}}); });
+    tr.insertBefore(b,$('#btnEditTheme'));
+  }
+}
+
+/* ---------- 확장 오프스크린이 부르는 것 ---------- */
+window.MM={
+  ready:null,
+  /* 바로 내보내기 전에: 프로필이 없는 화자가 있는지 */
+  analyze:async function(clip){
+    await this.ready;
+    const doc=docFromClip(clip), id=clip.theme||Settings.ext.quickTheme||Settings.defaultTheme;
+    doc.theme=Themes.exists(id)?id:'novel';
+    const th=Themes.eff(doc.theme);
+    const sp=docSpeakers(doc,th);
+    return {theme:doc.theme,themeName:th.name,avatar:Themes.usesAvatar(th),missing:sp.filter(s=>s.missing).map(s=>s.name),speakers:sp.map(s=>s.name)};
+  },
+  render:async function(clip,o){
+    await this.ready;
+    o=o||{};
+    const doc=docFromClip(clip), id=clip.theme||Settings.ext.quickTheme||Settings.defaultTheme;
+    doc.theme=Themes.exists(id)?id:'novel';
+    const th=Themes.eff(doc.theme);
+    const files=await exportDoc(doc,th,{scale:o.scale||Settings.ext.quickScale||2,noMissing:!!o.noMissing,name:clip.title||'발췌'});
+    const out=[];
+    for(const f of files) out.push({name:f.name,url:await blobToDataUrl(f.blob),w:f.w,h:f.h});
+    return out;
+  },
+  reload:async function(){ await loadLibrary(); }
+};
+window.MM.ready=boot().catch(function(e){ console.error(e); if(!ENV.offscreen) toast('시작하지 못했습니다: '+e.message,'warn'); });

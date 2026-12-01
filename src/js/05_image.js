@@ -1,0 +1,267 @@
+/* ============================================================
+   ASSETS · 사진 처리 · 스티커 효과
+   ============================================================ */
+const Assets={
+  map:{},
+  load:function(items){
+    const self=this;
+    Object.keys(items).forEach(function(k){
+      if(k.indexOf('asset:')!==0) return;
+      const v=items[k], id=k.slice(6);
+      if(!v||v.del) delete self.map[id]; else self.map[id]=v;
+    });
+  },
+  url:function(id){ const a=id&&this.map[id]; return a?a.data:''; },
+  info:function(id){ return this.map[id]||null; },
+  add:async function(data,meta){
+    const id='a'+hash(data.slice(0,4096)+data.length)+uid(3);
+    const v=Object.assign({data:data,t:Date.now()},meta||{});
+    if(!v.w){ try{ const im=await loadImage(data); v.w=im.naturalWidth; v.h=im.naturalHeight; }catch(e){} }
+    this.map[id]=v;
+    await Store.set('asset:'+id,v);
+    return id;
+  },
+  remove:async function(id){ delete this.map[id]; await Store.set('asset:'+id,{del:true,t:Date.now()}); }
+};
+
+/* 이미지 → 캔버스 (긴 변 max 로 줄임) */
+function toCanvas(img,max){
+  const w=img.naturalWidth||img.width, h=img.naturalHeight||img.height;
+  const s=max?Math.min(1,max/Math.max(w,h)):1;
+  const c=document.createElement('canvas'); c.width=Math.max(1,Math.round(w*s)); c.height=Math.max(1,Math.round(h*s));
+  c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+  return c;
+}
+function hasAlpha(c){
+  const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+  for(let i=3;i<d.length;i+=16) if(d[i]<250) return true;
+  return false;
+}
+function canvasOut(c,alpha,q){ return alpha?c.toDataURL('image/png'):c.toDataURL('image/jpeg',q||.92); }
+/* 투명 픽셀을 걷어 낸 경계 (알파 > th) */
+function alphaBounds(c,th){
+  th=th==null?8:th;
+  const w=c.width,h=c.height,d=c.getContext('2d').getImageData(0,0,w,h).data;
+  let x0=w,y0=h,x1=-1,y1=-1;
+  for(let y=0;y<h;y++){ const r=y*w*4; for(let x=0;x<w;x++){ if(d[r+x*4+3]>th){ if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; y1=y; } } }
+  if(x1<0) return null;
+  return {x:x0,y:y0,w:x1-x0+1,h:y1-y0+1};
+}
+function trimCanvas(c,th){
+  const b=alphaBounds(c,th); if(!b) return c;
+  if(b.x===0&&b.y===0&&b.w===c.width&&b.h===c.height) return c;
+  const o=document.createElement('canvas'); o.width=b.w; o.height=b.h;
+  o.getContext('2d').drawImage(c,b.x,b.y,b.w,b.h,0,0,b.w,b.h);
+  return o;
+}
+
+/* ---------- 사진 필터 ---------- */
+function hexRgb(h){ const c=parseColor(h); return [c.r,c.g,c.b]; }
+const Photo={
+  cache:{}, jobs:{},
+  key:function(id,f){ return id+'|'+[f.filter,f.duoA,f.duoB,f.th,f.blur,f.bright,f.contrast,f.sat].join(','); },
+  plain:function(f){ return (!f.filter||f.filter==='none')&&!+f.blur&&(+f.bright||100)===100&&(+f.contrast||100)===100&&(+f.sat||100)===100; },
+  /* 동기: 준비된 처리본, 아직이면 원본을 주고 뒤에서 만든다 */
+  get:function(id,f){
+    const raw=Assets.url(id); if(!raw) return '';
+    if(this.plain(f)) return raw;
+    const k=this.key(id,f);
+    if(this.cache[k]) return this.cache[k];
+    this.make(id,f).then(()=>{ if(typeof scheduleRender==='function') scheduleRender(); });
+    return raw;
+  },
+  make:function(id,f){
+    const k=this.key(id,f);
+    if(this.cache[k]) return Promise.resolve(this.cache[k]);
+    if(this.jobs[k]) return this.jobs[k];
+    const self=this;
+    this.jobs[k]=loadImage(Assets.url(id)).then(function(im){
+      const c=toCanvas(im,2400);
+      self.apply(c,f);
+      const out=canvasOut(c,false,.93);
+      self.cache[k]=out; delete self.jobs[k];
+      return out;
+    }).catch(()=>{ delete self.jobs[k]; return ''; });
+    return this.jobs[k];
+  },
+  apply:function(c,f){
+    const x=c.getContext('2d'), w=c.width, h=c.height;
+    if(+f.blur>0&&'filter' in x){
+      const t=document.createElement('canvas'); t.width=w; t.height=h;
+      const tx=t.getContext('2d'); tx.filter='blur('+(+f.blur*Math.max(w,h)/1000)+'px)'; tx.drawImage(c,0,0);
+      x.clearRect(0,0,w,h); x.drawImage(t,0,0);
+    }
+    const id=x.getImageData(0,0,w,h), d=id.data;
+    const br=(+f.bright||100)/100, ct=(+f.contrast||100)/100, sa=(+f.sat||100)/100;
+    const A=hexRgb(f.duoA||'#000'), B=hexRgb(f.duoB||'#fff'), th=(f.th==null?50:+f.th)*2.55;
+    const mode=f.filter||'none';
+    for(let i=0;i<d.length;i+=4){
+      let r=d[i],g=d[i+1],b=d[i+2];
+      r*=br; g*=br; b*=br;
+      r=(r-128)*ct+128; g=(g-128)*ct+128; b=(b-128)*ct+128;
+      const L=0.2126*r+0.7152*g+0.0722*b;
+      if(sa!==1){ r=L+(r-L)*sa; g=L+(g-L)*sa; b=L+(b-L)*sa; }
+      if(mode==='mono'){ r=g=b=L; }
+      else if(mode==='duo'){ const t=clamp(L/255,0,1); r=A[0]+(B[0]-A[0])*t; g=A[1]+(B[1]-A[1])*t; b=A[2]+(B[2]-A[2])*t; }
+      else if(mode==='thresh'){ const o=L>=th?B:A; r=o[0]; g=o[1]; b=o[2]; }
+      else if(mode==='sepia'){ const t=clamp(L/255,0,1); r=40+t*215; g=28+t*195; b=18+t*150; }
+      d[i]=r; d[i+1]=g; d[i+2]=b;
+    }
+    x.putImageData(id,0,0);
+  },
+  /* 사진을 아직 안 골랐을 때 깔리는 구름 무늬 — 테마 사진 효과도 입힌다 */
+  sampleF:function(a,b,f){
+    const raw=this.sample(a,b);
+    if(!f||this.plain(f)) return raw;
+    const k='S|'+a+b+'|'+this.key('',f);
+    if(this.cache[k]) return this.cache[k];
+    const c=this._sc[a+b]; if(!c) return raw;
+    const t=document.createElement('canvas'); t.width=c.width; t.height=c.height; t.getContext('2d').drawImage(c,0,0);
+    this.apply(t,f);
+    return (this.cache[k]=t.toDataURL('image/jpeg',.88));
+  },
+  _sc:{},
+  samples:{},
+  sample:function(a,b){
+    const k=a+b; if(this.samples[k]) return this.samples[k];
+    const W=480,H=600,c=document.createElement('canvas'); c.width=W; c.height=H;
+    const x=c.getContext('2d'), id=x.createImageData(W,H), d=id.data;
+    const A=hexRgb(a), B=hexRgb(b);
+    const seed=parseInt(hash(k),36)%1000;
+    function n2(xx,yy){ const s=Math.sin(xx*127.1+yy*311.7+seed)*43758.5453; return s-Math.floor(s); }
+    function noise(xx,yy){ const xi=Math.floor(xx),yi=Math.floor(yy),xf=xx-xi,yf=yy-yi; const u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf);
+      return (n2(xi,yi)*(1-u)+n2(xi+1,yi)*u)*(1-v)+(n2(xi,yi+1)*(1-u)+n2(xi+1,yi+1)*u)*v; }
+    for(let yy=0;yy<H;yy++) for(let xx=0;xx<W;xx++){
+      let t=0,amp=.5,fr=1/90;
+      for(let o=0;o<5;o++){ t+=noise(xx*fr+o*13,yy*fr*1.6+o*7)*amp; amp*=.5; fr*=2.1; }
+      t=clamp((t-.18)*1.5+yy/H*.25,0,1);
+      const i=(yy*W+xx)*4; d[i]=A[0]+(B[0]-A[0])*t; d[i+1]=A[1]+(B[1]-A[1])*t; d[i+2]=A[2]+(B[2]-A[2])*t; d[i+3]=255;
+    }
+    x.putImageData(id,0,0);
+    this._sc[k]=c;
+    return (this.samples[k]=c.toDataURL('image/jpeg',.86));
+  }
+};
+
+/* ---------- 스티커: 외곽선 → (그것까지 한 덩어리로) 외부광선 · 그림자 ---------- */
+/* 1차원 거리 변환 (Felzenszwalb) */
+function edt1d(f,n,d,v,z){
+  let k=0; v[0]=0; z[0]=-Infinity; z[1]=Infinity;
+  for(let q=1;q<n;q++){
+    let s=((f[q]+q*q)-(f[v[k]]+v[k]*v[k]))/(2*q-2*v[k]);
+    while(s<=z[k]){ k--; s=((f[q]+q*q)-(f[v[k]]+v[k]*v[k]))/(2*q-2*v[k]); }
+    k++; v[k]=q; z[k]=s; z[k+1]=Infinity;
+  }
+  k=0;
+  for(let q=0;q<n;q++){ while(z[k+1]<q) k++; d[q]=(q-v[k])*(q-v[k])+f[v[k]]; }
+}
+/* 알파 ≥128 픽셀까지의 거리 (제곱근 전) */
+function distField(alpha,w,h){
+  const INF=1e20, g=new Float64Array(w*h);
+  for(let i=0;i<w*h;i++) g[i]=alpha[i]>=128?0:INF;
+  const n=Math.max(w,h), f=new Float64Array(n), d=new Float64Array(n), v=new Int32Array(n), z=new Float64Array(n+1);
+  for(let x=0;x<w;x++){ for(let y=0;y<h;y++) f[y]=g[y*w+x]; edt1d(f,h,d,v,z); for(let y=0;y<h;y++) g[y*w+x]=d[y]; }
+  for(let y=0;y<h;y++){ for(let x=0;x<w;x++) f[x]=g[y*w+x]; edt1d(f,w,d,v,z); for(let x=0;x<w;x++) g[y*w+x]=d[x]; }
+  return g;
+}
+const Stk={
+  cache:{}, jobs:{},
+  key:function(s){ const f=s.fx||{}; return s.asset+'|'+JSON.stringify([f.ol,f.gl,f.sh]); },
+  /* -> {url, pad:[l,t,r,b] (원본 픽셀 단위), w, h (원본 크기)} or null */
+  get:function(s){
+    const k=this.key(s);
+    if(this.cache[k]) return this.cache[k];
+    if(!this.jobs[k]) this.jobs[k]=this.make(s).then(r=>{ this.cache[k]=r; delete this.jobs[k]; if(typeof scheduleRender==='function') scheduleRender(); return r; }).catch(e=>{ console.warn(e); delete this.jobs[k]; });
+    const a=Assets.info(s.asset);
+    return a?{url:a.data,pad:[0,0,0,0],w:a.w,h:a.h,raw:true}:null;
+  },
+  ready:function(s){ const k=this.key(s); return this.cache[k]?Promise.resolve(this.cache[k]):(this.jobs[k]||this.make(s).then(r=>(this.cache[k]=r))); },
+  make:async function(s){
+    const a=Assets.info(s.asset); if(!a) return null;
+    const im=await loadImage(a.data);
+    const src=toCanvas(im,1400);
+    const sc=src.width/(a.w||src.width);       /* 처리 해상도 / 원본 */
+    const f=s.fx||{};
+    const ol=f.ol&&f.ol.on?Math.max(0,+f.ol.w||0):0;            /* 원본 픽셀 기준 */
+    const gl=f.gl&&f.gl.on?Math.max(0,+f.gl.s||0):0;
+    const sh=f.sh&&f.sh.on?f.sh:null;
+    if(!ol&&!gl&&!sh) return {url:a.data,pad:[0,0,0,0],w:a.w,h:a.h};
+    const olp=ol*sc, glp=gl*sc;
+    const shb=sh?(+sh.b||0)*sc:0, shx=sh?(+sh.x||0)*sc:0, shy=sh?(+sh.y||0)*sc:0;
+    const extra=Math.ceil(olp+Math.max(glp*2.2,shb*2.2)+Math.max(Math.abs(shx),Math.abs(shy))+4);
+    const W=src.width+extra*2, H=src.height+extra*2;
+    const base=document.createElement('canvas'); base.width=W; base.height=H;
+    base.getContext('2d').drawImage(src,extra,extra);
+    /* 1) 외곽선: 알파 거리장으로 정확히 부풀린다 */
+    let body=base;
+    if(olp>0){
+      const bx=base.getContext('2d'), id=bx.getImageData(0,0,W,H), d=id.data;
+      const al=new Uint8Array(W*H); for(let i=0;i<W*H;i++) al[i]=d[i*4+3];
+      const df=distField(al,W,H);
+      const oc=document.createElement('canvas'); oc.width=W; oc.height=H;
+      const ox=oc.getContext('2d'), od=ox.createImageData(W,H), o=od.data;
+      const C=parseColor(f.ol.c||'#ffffff');
+      for(let i=0;i<W*H;i++){
+        const dist=Math.sqrt(df[i]);
+        const cov=clamp(olp+.5-dist,0,1);
+        const aa=Math.max(cov,al[i]/255);
+        if(aa<=0) continue;
+        o[i*4]=C.r; o[i*4+1]=C.g; o[i*4+2]=C.b; o[i*4+3]=Math.round(aa*255*C.a);
+      }
+      ox.putImageData(od,0,0);
+      ox.drawImage(base,0,0);
+      body=oc;
+    }
+    /* 2) 외부광선 · 그림자: 외곽선까지 한 덩어리의 실루엣으로 */
+    const out=document.createElement('canvas'); out.width=W; out.height=H;
+    const x=out.getContext('2d');
+    function silhouette(color){
+      const t=document.createElement('canvas'); t.width=W; t.height=H;
+      const tx=t.getContext('2d'); tx.drawImage(body,0,0); tx.globalCompositeOperation='source-in';
+      tx.fillStyle=color; tx.fillRect(0,0,W,H); return t;
+    }
+    if(sh){
+      const sil=silhouette(colorCss(parseColor(sh.c||'#000000'),1));
+      x.save(); x.globalAlpha=clamp(+sh.o||.5,0,1);
+      x.shadowColor=colorCss(parseColor(sh.c||'#000000'),1); x.shadowBlur=shb; x.shadowOffsetX=shx+W*3; x.shadowOffsetY=shy;
+      x.drawImage(sil,-W*3,0); x.restore();
+    }
+    if(glp>0){
+      const gc=colorCss(parseColor(f.gl.c||'#ffffff'),1), sil=silhouette(gc);
+      x.save(); x.globalAlpha=clamp(f.gl.o==null?.9:+f.gl.o,0,1);
+      for(let i=0;i<2;i++){ x.shadowColor=gc; x.shadowBlur=glp*(i?1:2); x.shadowOffsetX=W*3; x.drawImage(sil,-W*3,0); }
+      x.restore();
+    }
+    x.drawImage(body,0,0);
+    /* 남는 투명 여백은 다시 걷는다 */
+    const b=alphaBounds(out,1)||{x:0,y:0,w:W,h:H};
+    const fin=document.createElement('canvas'); fin.width=b.w; fin.height=b.h;
+    fin.getContext('2d').drawImage(out,b.x,b.y,b.w,b.h,0,0,b.w,b.h);
+    const inv=1/sc;
+    const pad=[(extra-b.x)*inv,(extra-b.y)*inv,(b.x+b.w-extra-src.width)*inv,(b.y+b.h-extra-src.height)*inv];
+    return {url:fin.toDataURL('image/png'),pad:pad,w:a.w,h:a.h};
+  }
+};
+
+/* 기본 스티커 (그려서 만든다) */
+function builtinStickers(){
+  const defs=[
+    ['star','#FFD23F'],['star','#ffffff'],['heart','#FF6B8B'],['heart','#ffffff'],['spark4','#ffffff'],['spark4','#FFE38A'],
+    ['spark8','#BFE3FF'],['moon','#FFE7A3'],['circle','#ffffff'],['flower','#FFB3C7'],['drop','#8EC9FF'],['note','#ffffff']
+  ];
+  return defs.map(function(d,i){
+    const c=document.createElement('canvas'); c.width=c.height=256;
+    const x=c.getContext('2d'); x.fillStyle=d[1]; x.translate(128,128);
+    function star(n,r1,r2){ x.beginPath(); for(let k=0;k<n*2;k++){ const r=k%2?r2:r1, a=-Math.PI/2+k*Math.PI/n; x.lineTo(Math.cos(a)*r,Math.sin(a)*r); } x.closePath(); x.fill(); }
+    if(d[0]==='star') star(5,118,52);
+    else if(d[0]==='spark4'){ x.beginPath(); for(let k=0;k<8;k++){ const r=k%2?22:120, a=-Math.PI/2+k*Math.PI/4; x.quadraticCurveTo(0,0,Math.cos(a)*r,Math.sin(a)*r); } x.closePath(); x.fill(); }
+    else if(d[0]==='spark8') star(8,120,40);
+    else if(d[0]==='heart'){ x.beginPath(); x.moveTo(0,104); x.bezierCurveTo(-150,10,-90,-120,0,-50); x.bezierCurveTo(90,-120,150,10,0,104); x.fill(); }
+    else if(d[0]==='moon'){ x.beginPath(); x.arc(0,0,112,0,Math.PI*2); x.fill(); x.globalCompositeOperation='destination-out'; x.beginPath(); x.arc(52,-34,96,0,Math.PI*2); x.fill(); }
+    else if(d[0]==='circle'){ x.beginPath(); x.arc(0,0,110,0,Math.PI*2); x.fill(); }
+    else if(d[0]==='flower'){ for(let k=0;k<5;k++){ const a=k*Math.PI*2/5; x.beginPath(); x.arc(Math.cos(a)*62,Math.sin(a)*62,56,0,Math.PI*2); x.fill(); } x.fillStyle='#FFE38A'; x.beginPath(); x.arc(0,0,40,0,Math.PI*2); x.fill(); }
+    else if(d[0]==='drop'){ x.beginPath(); x.moveTo(0,-118); x.bezierCurveTo(70,-30,96,20,96,48); x.arc(0,48,96,0,Math.PI); x.bezierCurveTo(-96,20,-70,-30,0,-118); x.fill(); }
+    else if(d[0]==='note'){ x.fillRect(-90,-104,180,208); x.fillStyle='rgba(0,0,0,.12)'; for(let k=0;k<5;k++) x.fillRect(-64,-60+k*36,128,6); }
+    return {id:'b'+i,data:trimCanvas(c,4).toDataURL('image/png')};
+  });
+}

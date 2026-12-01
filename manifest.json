@@ -1,0 +1,37 @@
+{
+  "manifest_version": 3,
+  "name": "몽몽업 · 발췌 이미지",
+  "short_name": "몽몽업",
+  "description": "AI 채팅에서 긁은 대화를 바로 발췌 이미지(PNG)로. 바로 내보내기 · 편집 · 사이트로.",
+  "version": "1.0.0",
+  "icons": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" },
+  "action": {
+    "default_title": "몽몽업",
+    "default_popup": "ext/popup.html",
+    "default_icon": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png" }
+  },
+  "options_page": "ext/manage.html",
+  "background": { "service_worker": "ext/background.js" },
+  "permissions": ["storage", "unlimitedStorage", "contextMenus", "downloads", "offscreen", "scripting", "activeTab"],
+  "host_permissions": [
+    "https://crack.wrtn.ai/*",
+    "https://rofan.ai/*",
+    "https://*.rofan.ai/*",
+    "https://zeta-ai.io/*",
+    "https://babechat.ai/*",
+    "https://character.ai/*",
+    "https://chatgpt.com/*",
+    "https://claude.ai/*",
+    "https://gemini.google.com/*",
+    "https://janitorai.com/*",
+    "https://sung-undarum.github.io/*"
+  ],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
+  "content_scripts": [
+    {
+      "matches": ["https://sung-undarum.github.io/Mongmongup/*", "http://localhost/*", "http://127.0.0.1/*"],
+      "js": ["ext/bridge.js"],
+      "run_at": "document_start"
+    }
+  ]
+}

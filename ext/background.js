@@ -1,0 +1,186 @@
+/* 몽몽업 확장 — 백그라운드
+   · 등록한 AI 사이트에 content.js 를 건다
+   · 바로 내보내기: 오프스크린 문서에서 그리고 다운로드
+   · 편집: 팝업 창으로 편집기 · 사이트로: 발췌짤 사이트(또는 확장 안 편집기) 열기
+   · 오프스크린은 chrome.storage 를 못 쓰므로 저장소 요청을 여기서 받는다 */
+const DEFAULT_EXT = {
+  enabled: true, quickTheme: '', quickScale: 2,
+  sites: ['https://crack.wrtn.ai/*', 'https://rofan.ai/*', 'https://*.rofan.ai/*', 'https://zeta-ai.io/*', 'https://babechat.ai/*',
+    'https://character.ai/*', 'https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*', 'https://janitorai.com/*'],
+  siteUrl: 'https://sung-undarum.github.io/Mongmongup/',
+  labels: { quick: true, edit: true, site: true }
+};
+const STATIC_BRIDGE = /^https:\/\/sung-undarum\.github\.io\/Mongmongup\//;
+
+async function extSettings() {
+  const o = await chrome.storage.local.get('settings');
+  const s = (o.settings && o.settings.ext) || {};
+  return Object.assign({}, DEFAULT_EXT, s, { labels: Object.assign({}, DEFAULT_EXT.labels, s.labels || {}) });
+}
+
+/* ---------- 콘텐츠 스크립트 등록 ---------- */
+async function registerScripts() {
+  const X = await extSettings();
+  try { await chrome.scripting.unregisterContentScripts({ ids: ['mm-ai', 'mm-bridge'] }); } catch (e) { /* none yet */ }
+  const ok = [];
+  for (const m of (X.enabled ? X.sites : [])) {
+    try { if (await chrome.permissions.contains({ origins: [m] })) ok.push(m); } catch (e) { /* bad pattern */ }
+  }
+  const scripts = [];
+  if (ok.length) scripts.push({ id: 'mm-ai', matches: ok, js: ['ext/content.js'], runAt: 'document_idle', persistAcrossSessions: true });
+  if (X.siteUrl && !STATIC_BRIDGE.test(X.siteUrl)) {
+    try {
+      const u = new URL(X.siteUrl);
+      const pat = u.origin + '/*';
+      if (await chrome.permissions.contains({ origins: [pat] })) scripts.push({ id: 'mm-bridge', matches: [pat], js: ['ext/bridge.js'], runAt: 'document_start', persistAcrossSessions: true });
+    } catch (e) { /* not a url */ }
+  }
+  if (scripts.length) {
+    try { await chrome.scripting.registerContentScripts(scripts); } catch (e) { console.warn('register', e); }
+  }
+}
+
+/* ---------- 오프스크린 ---------- */
+let offReady = null;
+async function ensureOffscreen() {
+  if (offReady) return offReady;
+  offReady = (async () => {
+    const has = chrome.offscreen.hasDocument ? await chrome.offscreen.hasDocument() : false;
+    if (!has) {
+      await chrome.offscreen.createDocument({ url: 'ext/offscreen.html', reasons: ['DOM_PARSER', 'BLOBS'], justification: '발췌 글을 그려 PNG 이미지로 만듭니다' });
+    }
+    for (let i = 0; i < 40; i++) {
+      const r = await chrome.runtime.sendMessage({ type: 'mm-ping' }).catch(() => null);
+      if (r && r.ok) return true;
+      await new Promise(r2 => setTimeout(r2, 150));
+    }
+    return true;
+  })();
+  try { return await offReady; } catch (e) { offReady = null; throw e; }
+}
+async function toOffscreen(msg) {
+  await ensureOffscreen();
+  const r = await chrome.runtime.sendMessage(msg);
+  if (r && r.error) throw new Error(r.error);
+  return r;
+}
+
+/* ---------- 클립 ---------- */
+async function saveClip(clip) {
+  const id = 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  await chrome.storage.local.set({ ['clip:' + id]: Object.assign({ t: Date.now() }, clip) });
+  const all = await chrome.storage.local.get(null);
+  const clips = Object.keys(all).filter(k => k.startsWith('clip:')).sort((a, b) => (all[b].t || 0) - (all[a].t || 0));
+  if (clips.length > 20) await chrome.storage.local.remove(clips.slice(20));
+  return id;
+}
+async function openEditor(clip) {
+  const id = await saveClip(clip);
+  await chrome.windows.create({ url: chrome.runtime.getURL('index.html?mode=popup&clip=' + id), type: 'popup', width: 480, height: 860 });
+}
+async function openSite(clip) {
+  const X = await extSettings();
+  const id = await saveClip(clip);
+  const url = X.siteUrl ? X.siteUrl.replace(/#.*$/, '') + '#clip=' + id : chrome.runtime.getURL('index.html?clip=' + id);
+  await chrome.tabs.create({ url });
+}
+
+/* 한글 파일 이름을 거절하는 환경이 있다 — 그러면 영문 이름으로 */
+async function saveDownload(f, i) {
+  const clean = f.name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_');
+  const tries = ['몽몽업/' + clean, clean, 'mongmongup/mongmongup_' + Date.now().toString(36) + '_' + i + '.png'];
+  for (const name of tries) {
+    try { return await chrome.downloads.download({ url: f.url, filename: name, saveAs: false, conflictAction: 'uniquify' }); }
+    catch (e) { /* next */ }
+  }
+  throw new Error('다운로드를 시작하지 못했습니다');
+}
+
+/* ---------- 메시지 ---------- */
+async function handle(msg, sender) {
+  switch (msg && msg.type) {
+    case 'store-get': { const o = await chrome.storage.local.get(msg.k); return o[msg.k]; }
+    case 'store-all': return chrome.storage.local.get(null);
+    case 'store-set': await chrome.storage.local.set(msg.items || {}); return true;
+    case 'store-del': await chrome.storage.local.remove(msg.k); return true;
+    case 'sites-changed': await registerScripts(); return true;
+    case 'labels': { const X = await extSettings(); return { enabled: X.enabled, labels: X.labels }; }
+    case 'quick': {
+      const X = await extSettings();
+      const clip = Object.assign({}, msg.clip, { theme: X.quickTheme || '' });
+      await toOffscreen({ type: 'mm-reload' });
+      if (!msg.noMissing) {
+        const a = await toOffscreen({ type: 'mm-analyze', clip });
+        if (a && a.avatar && a.missing && a.missing.length) return { need: 'choice', missing: a.missing, themeName: a.themeName };
+      }
+      const files = await toOffscreen({ type: 'mm-render', clip, noMissing: !!msg.noMissing, scale: X.quickScale || 2 });
+      let i = 0;
+      for (const f of (files || [])) {
+        await saveDownload(f, ++i);
+      }
+      return { ok: true, n: (files || []).length };
+    }
+    case 'edit': await openEditor(msg.clip); return true;
+    case 'open-site': await openSite(msg.clip); return true;
+    default: return undefined;
+  }
+}
+chrome.runtime.onMessage.addListener(function (msg, sender, send) {
+  if (!msg || !msg.type || /^mm-/.test(msg.type)) return false;   /* mm-* 는 오프스크린 몫 */
+  handle(msg, sender).then(send, e => send({ error: String(e && e.message || e) }));
+  return true;
+});
+
+/* ---------- 우클릭 메뉴 (등록 안 한 사이트에서도) ---------- */
+function grabSelection() {
+  const sel = getSelection();
+  if (!sel || sel.isCollapsed) return null;
+  const div = document.createElement('div');
+  for (let i = 0; i < sel.rangeCount; i++) div.appendChild(sel.getRangeAt(i).cloneContents());
+  let out = '';
+  (function walk(n) {
+    if (n.nodeType === 3) { out += n.nodeValue.replace(/\s+/g, ' '); return; }
+    if (n.nodeType !== 1) return;
+    const t = n.tagName;
+    if (/^(SCRIPT|STYLE|BUTTON|SVG|NOSCRIPT)$/.test(t)) return;
+    if (t === 'BR') { out += '\n'; return; }
+    const block = /^(P|DIV|LI|H[1-6]|SECTION|ARTICLE|BLOCKQUOTE|TR|PRE)$/.test(t);
+    if (block && out && !/\n$/.test(out)) out += '\n';
+    const it = t === 'EM' || t === 'I';
+    if (it) out += '*';
+    n.childNodes.forEach(walk);
+    if (it) out += '*';
+    if (block && !/\n$/.test(out)) out += '\n';
+  })(div);
+  return { text: out.replace(/\*\s*\*/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim(), title: document.title, url: location.href };
+}
+chrome.contextMenus.onClicked.addListener(async function (info, tab) {
+  let clip = { text: info.selectionText || '', title: tab && tab.title || '' };
+  try {
+    const r = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: grabSelection });
+    if (r && r[0] && r[0].result && r[0].result.text) clip = r[0].result;
+  } catch (e) { /* page refuses scripts — plain selection text it is */ }
+  if (info.menuItemId === 'mm-quick') {
+    const res = await handle({ type: 'quick', clip, noMissing: true }).catch(e => ({ error: e.message }));
+    if (res && res.error) console.warn(res.error);
+  } else if (info.menuItemId === 'mm-site') openSite(clip);
+  else openEditor(clip);
+});
+
+chrome.runtime.onInstalled.addListener(function () {
+  chrome.contextMenus.removeAll(function () {
+    chrome.contextMenus.create({ id: 'mm-edit', title: '몽몽업: 발췌 이미지 편집', contexts: ['selection'] });
+    chrome.contextMenus.create({ id: 'mm-quick', title: '몽몽업: 바로 내보내기', contexts: ['selection'] });
+    chrome.contextMenus.create({ id: 'mm-site', title: '몽몽업: 발췌짤 사이트로', contexts: ['selection'] });
+  });
+  registerScripts();
+});
+chrome.runtime.onStartup.addListener(registerScripts);
+chrome.permissions.onAdded.addListener(registerScripts);
+chrome.permissions.onRemoved.addListener(registerScripts);
+chrome.storage.onChanged.addListener(function (ch, area) {
+  if (area === 'local' && ch.settings) {
+    const a = ch.settings.oldValue && ch.settings.oldValue.ext, b = ch.settings.newValue && ch.settings.newValue.ext;
+    if (JSON.stringify(a) !== JSON.stringify(b)) registerScripts();
+  }
+});

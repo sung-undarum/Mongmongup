@@ -1,0 +1,89 @@
+/* ============================================================
+   STATE — 설정 · 캐릭터 · 지금 문서 · 되돌리기 · 자동 저장
+   ============================================================ */
+const DEFAULT_SITES=['https://crack.wrtn.ai/*','https://rofan.ai/*','https://*.rofan.ai/*','https://zeta-ai.io/*','https://babechat.ai/*',
+  'https://character.ai/*','https://chatgpt.com/*','https://claude.ai/*','https://gemini.google.com/*','https://janitorai.com/*'];
+const SETTINGS0={
+  defaultTheme:'novel', favs:['novel','kakao','photo','log'], scale:2,
+  parse:{fmt:'auto',mode:'auto',lines:'line',thought:true,guess:true,details:'keep',ooc:true},
+  hlColors:['#FFE25A','#A8F0C6','#FFC2D6','#BFE0FF','#E2CCFF'],
+  askPhoto:true,
+  ext:{enabled:true,quickTheme:'',quickScale:2,sites:DEFAULT_SITES.slice(),siteUrl:'https://sung-undarum.github.io/Mongmongup/',labels:{quick:true,edit:true,site:true}}
+};
+let Settings=clone(SETTINGS0);
+const Set_={
+  load:function(items){ if(items.settings&&!items.settings.del) Settings=merge(SETTINGS0,items.settings); },
+  save:debounce(function(){ Settings.t=Date.now(); Store.set('settings',Settings); },300),
+  set:function(path,v){ setPath(Settings,path,v); this.save(); }
+};
+
+const Chars={
+  map:{},
+  load:function(items){
+    const self=this;
+    Object.keys(items).forEach(function(k){
+      if(k.indexOf('char:')!==0) return;
+      const v=items[k], id=k.slice(5);
+      if(!v||v.del) delete self.map[id]; else self.map[id]=v;
+    });
+    PCache.k='';
+  },
+  list:function(){ return Object.keys(this.map).map(k=>this.map[k]).sort((a,b)=>(a.ct||0)-(b.ct||0)); },
+  known:function(){ return this.list().map(c=>({id:c.id,name:c.name,aliases:c.aliases||[]})).filter(c=>c.name); },
+  sig:function(){ return hash(this.list().map(c=>c.name+'/'+(c.aliases||[]).join(',')).join('|')); },
+  find:function(name){ const k=matchName(name,this.known()); return k?this.map[k.id]:null; },
+  hasUser:function(){ return this.list().some(c=>c.role==='user'); },
+  save:function(c){ c.t=Date.now(); this.map[c.id]=c; PCache.k=''; return Store.set('char:'+c.id,c); },
+  add:function(o){ const c=Object.assign({id:'c'+uid(6),name:'',aliases:[],avatar:'',color:'',role:'char',ct:Date.now()},o||{}); if(!c.color) c.color=tintFor(c.name||c.id); this.save(c); return c; },
+  remove:function(id){ delete this.map[id]; PCache.k=''; return Store.set('char:'+id,{del:true,t:Date.now()}); }
+};
+
+function newDoc(raw){
+  return {v:1,id:'d'+uid(6),title:'',raw:raw||'',theme:Settings.defaultTheme||'novel',
+    parse:clone(Settings.parse),bov:{},marks:[],breaks:[],boxBreaks:[],stickers:[],photos:{},panels:[],chatMe:'',t:Date.now()};
+}
+const S={
+  doc:null, page:0, pages:1,
+  ui:{tab:'content',editTheme:false,mark:null,hlColor:0,split:false,guide:false,sel:null,panel:null,boxDrag:false}
+};
+function TH(){ return Themes.eff(S.doc.theme); }
+
+/* ---------- 되돌리기 ---------- */
+const Hist={
+  past:[], fut:[], cur:null, max:80,
+  snap:function(){ return JSON.stringify({doc:S.doc,ov:Themes.ov[S.doc.theme]||{}}); },
+  reset:function(){ this.past=[]; this.fut=[]; this.cur=this.snap(); this.ui(); },
+  commit:debounce(function(){
+    const s=Hist.snap(); if(s===Hist.cur) return;
+    if(Hist.cur) Hist.past.push(Hist.cur);
+    if(Hist.past.length>Hist.max) Hist.past.shift();
+    Hist.cur=s; Hist.fut=[]; Hist.ui();
+  },350),
+  apply:function(s){
+    const o=JSON.parse(s); S.doc=o.doc; Themes.ov[S.doc.theme]=o.ov||{}; Themes._persistOv(S.doc.theme);
+    this.cur=s; saveDoc(); refreshAll();
+  },
+  undo:function(){ this.commit.flush(); if(!this.past.length) return; this.fut.push(this.cur); this.apply(this.past.pop()); this.ui(); },
+  redo:function(){ if(!this.fut.length) return; this.past.push(this.cur); this.apply(this.fut.pop()); this.ui(); },
+  ui:function(){ const u=$('#btnUndo'),r=$('#btnRedo'); if(u) u.disabled=!this.past.length; if(r) r.disabled=!this.fut.length; }
+};
+
+const saveDoc=debounce(function(){ if(S.doc&&!ENV.offscreen) Store.set('local:doc',S.doc); },400);
+/* 문서를 고치는 길은 하나 */
+function change(fn,o){
+  o=o||{};
+  fn(S.doc);
+  S.doc.t=Date.now();
+  saveDoc();
+  if(o.hist!==false) Hist.commit();
+  if(o.render!==false) scheduleRender();
+  if(o.panes) refreshPanes(o.panes);
+}
+function setOv(path,val,live){
+  Themes.setOv(S.doc.theme,path,val);
+  Hist.commit();
+  scheduleRender();
+  if(!live) refreshOvNote();
+}
+let renderQ=0;
+function scheduleRender(){ if(renderQ) return; renderQ=requestAnimationFrame(function(){ renderQ=0; if(typeof Preview!=='undefined'&&!ENV.offscreen) Preview.render(); }); }

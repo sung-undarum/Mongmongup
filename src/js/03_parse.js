@@ -1,0 +1,600 @@
+/* ============================================================
+   PARSE — 붙여넣은 글 → 문단(블록) 목록
+   블록: {key,type:'p'|'html'|'hd'|'hr'|'chat'|'memo', kind:'d'|'n'|'t'|'x', who, text, gap, ...}
+     kind  d=대사 n=지문 t=속마음 x=구분 없음
+   ============================================================ */
+const QUOTE_PAIRS=[['“','”'],['"','"'],['「','」'],['『','』'],['＂','＂'],['«','»']];
+const THOUGHT_PAIRS=[['‘','’'],["'","'"]];
+const BLOCK_TAGS=/^<\s*(div|p|table|details|section|article|blockquote|ul|ol|style|figure|center|h[1-6]|aside|header|footer|main|nav|pre|dl|hr|img|svg|picture|video|audio|summary|tbody|tr|td)\b/i;
+const VOID_TAGS=/^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/i;
+const INLINE_OK=/^(b|strong|i|em|u|s|del|strike|small|big|sub|sup|mark|br|span|font|ruby|rt|rp)$/i;
+
+/* ---------- 잡음 걷기 (OOC · details · 상태줄) ---------- */
+function stripNoise(src,opt){
+  let s=String(src||'').replace(/\r\n?/g,'\n');
+  if(opt.details==='drop'){
+    s=s.replace(/<details[\s\S]*?<\/details>/gi,'\n');
+    s=s.replace(/<\/?(details|summary)\b[^>]*>/gi,'');
+  }
+  if(opt.ooc!==false){
+    let guard=0;
+    for(;;){
+      const m=/[\[(（]\s*ooc\s*[:：)]/i.exec(s);
+      if(!m||guard++>60) break;
+      const open=s[m.index], close=open==='['?']':open==='('?')':'）';
+      let d=0,end=-1;
+      for(let k=m.index;k<s.length;k++){ const c=s[k]; if(c===open) d++; else if(c===close){ d--; if(d===0){ end=k; break; } } }
+      s=end<0?s.slice(0,m.index):s.slice(0,m.index)+s.slice(end+1);
+    }
+    s=s.split('\n').filter(L=>!/^\s*\(?\s*ooc\s*[:：]/i.test(L)).join('\n');
+  }
+  const drop=[/^\s*(ooc\s*원본|원본|채팅\s*내역|메모\s*내역|메모장\s*내역|출력\s*내용|실제\s*출력(\s*내용)?)\s*[:：]?\s*$/i,/^\s*\/?\s*박스\s*생성\s*금지\s*\]?\s*$/];
+  return s.split('\n').filter(function(L){
+    if(opt.status!==false && /[📆🕜🏙🚪⏰🗓]/.test(L)&&L.indexOf('|')>=0) return false;
+    for(let i=0;i<drop.length;i++) if(drop[i].test(L)) return false;
+    return true;
+  }).join('\n');
+}
+
+/* ---------- 대사 / 지문 / 속마음 나누기 ---------- */
+function singleStarSpans(t){
+  /* *…* that is not part of ** … ** */
+  const out=[]; let i=0;
+  while(i<t.length){
+    if(t[i]==='*'&&t[i+1]!=='*'&&t[i-1]!=='*'){
+      let j=i+1;
+      while(j<t.length){ if(t[j]==='*'&&t[j+1]!=='*'&&t[j-1]!=='*') break; j++; }
+      if(j<t.length){ out.push([i,j]); i=j+1; continue; }
+      out.push([i,t.length]); break;
+    }
+    i++;
+  }
+  return out;
+}
+function detectMode(text){
+  const spans=singleStarSpans(text);
+  if(!spans.length) return 'quote';
+  let n=0; spans.forEach(s=>{ n+=s[1]-s[0]; });
+  const total=text.replace(/\s/g,'').length||1;
+  return (n/total>0.12||spans.length>=3) ? 'asterisk' : 'quote';
+}
+function quoteSpans(t,thought){
+  const out=[]; let i=0;
+  const pairs=thought?QUOTE_PAIRS.concat(THOUGHT_PAIRS):QUOTE_PAIRS;
+  while(i<t.length){
+    let hit=null;
+    for(let p=0;p<pairs.length;p++){
+      const o=pairs[p][0];
+      if(t[i]!==o) continue;
+      /* ' inside a word (it's, 걔's) is not a quote */
+      if((o==="'"||o==='"')&&i>0&&/[A-Za-z0-9가-힣]/.test(t[i-1])&&o==="'") continue;
+      const c=pairs[p][1];
+      const j=t.indexOf(c,i+1);
+      if(j<0) continue;
+      if(j-i>600) continue;
+      hit=[i,j+1,p>=QUOTE_PAIRS.length?'t':'d']; break;
+    }
+    if(hit){ out.push(hit); i=hit[1]; } else i++;
+  }
+  return out;
+}
+/* -> [{k,s}]  (s keeps its quote marks; asterisk markers are dropped) */
+function segment(text,mode,opt){
+  if(mode==='none') return [{k:'x',s:text}];
+  const thought=opt.thought!==false;
+  const segs=[];
+  function pushPlain(s,base){
+    if(!s) return;
+    const qs=quoteSpans(s,thought); let c=0;
+    qs.forEach(function(q){
+      if(q[0]>c) segs.push({k:base,s:s.slice(c,q[0])});
+      segs.push({k:q[2],s:s.slice(q[0],q[1])}); c=q[1];
+    });
+    if(c<s.length) segs.push({k:base,s:s.slice(c)});
+  }
+  if(mode==='asterisk'){
+    const sp=singleStarSpans(text); let c=0;
+    sp.forEach(function(r){
+      if(r[0]>c) pushPlain(text.slice(c,r[0]),'d');
+      segs.push({k:'n',s:text.slice(r[0]+1,r[1])}); c=r[1]+1;
+    });
+    if(c<text.length) pushPlain(text.slice(c),'d');
+  }else pushPlain(text,'n');
+  /* whitespace-only plain runs take the kind of their neighbour so a line does not flip colour on a space */
+  const out=[];
+  segs.forEach(function(g){
+    if(!g.s) return;
+    const L=out[out.length-1];
+    if(L&&L.k===g.k){ L.s+=g.s; return; }
+    if(!g.s.trim()&&L){ L.s+=g.s; return; }
+    out.push(g);
+  });
+  return out;
+}
+function lineKind(segs,explicit){
+  if(explicit){ const sig=segs.filter(g=>g.s.trim()); return sig.length&&sig.every(g=>g.k==='t')?'t':'d'; }
+  let d=0,n=0,t=0,x=0;
+  segs.forEach(function(g){ const L=g.s.replace(/\s/g,'').length; if(g.k==='d') d+=L; else if(g.k==='n') n+=L; else if(g.k==='t') t+=L; else x+=L; });
+  if(x) return 'x';
+  const first=segs.find(g=>g.s.trim());
+  if(first&&first.k==='d'&&d>=n*0.5) return 'd';
+  const tot=d+n+t||1;
+  if(d/tot>=0.6) return 'd';
+  if(t/tot>=0.6) return 't';
+  return 'n';
+}
+
+/* ---------- 화자 ---------- */
+const NOT_A_NAME=/[.,!?…"'“”‘’()[\]{}<>/\\~]|\d{1,2}\s*$|^(주의|참고|경고|팁|메모|시간|장소|날짜|상태|tip|note|ps|p\.s)$/i;
+function speakerOf(line,known){
+  let m;
+  /* **이름 |** 대사   /  **이름:** 대사 */
+  m=/^\s*\*\*\s*([^*|:：\n]{1,20}?)\s*[|｜:：]?\s*\*\*\s*[|｜:：]?\s*(\S[\s\S]*)$/.exec(line);
+  if(m&&!NOT_A_NAME.test(m[1].trim())) return {who:m[1].trim(),rest:m[2]};
+  /* 이름: 대사 */
+  m=/^\s*([^\s:：「『"“\[(<*#|][^:：\n]{0,13}?)\s*[:：]\s+?(\S[\s\S]*)$/.exec(line);
+  if(m){
+    const nm=m[1].trim();
+    if(nm.length<=14 && nm.split(/\s+/).length<=2 && !NOT_A_NAME.test(nm) && !/^https?$/i.test(nm)) return {who:nm,rest:m[2]};
+  }
+  /* [이름] 대사 */
+  m=/^\s*[\[【]\s*([^\]】\n]{1,14}?)\s*[\]】]\s*(\S[\s\S]*)$/.exec(line);
+  if(m&&!NOT_A_NAME.test(m[1])&&!/ooc/i.test(m[1])) return {who:m[1].trim(),rest:m[2]};
+  /* 알려진 이름 바로 뒤 따옴표:  정현 "안녕"  /  정현 「안녕」 */
+  if(known&&known.length){
+    m=/^\s*(\S{1,14})\s+([“"「『][\s\S]*)$/.exec(line);
+    if(m&&matchName(m[1],known)) return {who:m[1],rest:m[2]};
+  }
+  return null;
+}
+/* a line that only names who speaks next (rofan export label, ■ 이름, **이름**) */
+function labelOf(line,known){
+  let m=/^\s*(?:[▪▫■□●•◆◇▶▸➤]︎?\s*)\**\s*([^*\n]{1,16}?)\s*\**\s*$/.exec(line);
+  if(m&&/^\s*[▪▫■□●•◆◇▶▸➤]/.test(line)&&!NOT_A_NAME.test(m[1])) return m[1].trim();
+  m=/^\s*\*\*([^*\n]{1,14})\*\*\s*$/.exec(line);
+  if(m&&known&&matchName(m[1],known)) return m[1].trim();
+  m=/^\s*([^\s][^\n]{0,13})\s*$/.exec(line);
+  if(m&&known&&matchName(m[1],known,true)) return m[1].trim();
+  return '';
+}
+const norm=s=>String(s||'').replace(/\s+/g,'').toLowerCase();
+/* known: [{id,name,aliases}] -> char or null.  exact=true needs the whole string */
+function matchName(s,known,exact){
+  const k=norm(s); if(!k) return null;
+  for(let i=0;i<known.length;i++){
+    const c=known[i], names=[c.name].concat(c.aliases||[]).map(norm).filter(Boolean);
+    for(let j=0;j<names.length;j++){
+      if(k===names[j]) return c;
+      if(!exact&&names[j].length>=2&&k.indexOf(names[j])===0&&k.length-names[j].length<=2) return c;   /* 성지후님, 정현이 */
+    }
+  }
+  return null;
+}
+/* names mentioned in a stretch of narration */
+function namesIn(text,known){
+  const t=norm(text), hit=[];
+  known.forEach(function(c){
+    const ns=[c.name].concat(c.aliases||[]).map(norm).filter(n=>n.length>=2);
+    if(ns.some(n=>t.indexOf(n)>=0)) hit.push(c);
+  });
+  return hit;
+}
+
+/* ---------- HTML ---------- */
+function sanitizeHtml(src,scope,opt){
+  opt=opt||{};
+  const d=new DOMParser().parseFromString('<!doctype html><html><head></head><body>'+src+'</body></html>','text/html');
+  let css='';
+  $$('style',d).forEach(function(s){ css+=scopeCss(s.textContent,'.'+scope)+'\n'; s.remove(); });
+  $$('script,iframe,object,embed,link,meta,base,noscript,template,form,input,textarea,select,button,frame,frameset,applet',d).forEach(n=>n.remove());
+  $$('*',d.body).forEach(function(n){
+    Array.prototype.slice.call(n.attributes).forEach(function(a){
+      const nm=a.name.toLowerCase(), v=a.value;
+      if(nm.indexOf('on')===0||nm==='srcdoc'||nm==='formaction') n.removeAttribute(a.name);
+      else if((nm==='href'||nm==='src'||nm==='xlink:href')&&/^\s*javascript:/i.test(v)) n.removeAttribute(a.name);
+      else if(nm==='style'&&/expression\(|javascript:|position\s*:\s*fixed/i.test(v)) n.setAttribute('style',v.replace(/position\s*:\s*fixed/ig,'position:absolute'));
+    });
+    if(n.tagName==='DETAILS'&&opt.detailsOpen) n.setAttribute('open','');
+    if(n.tagName==='A') n.removeAttribute('href');
+  });
+  return {html:d.body.innerHTML,css:css};
+}
+function scopeCss(css,scope){
+  try{
+    const sh=new CSSStyleSheet(); sh.replaceSync(css.replace(/@import[^;]+;/g,''));
+    return Array.prototype.map.call(sh.cssRules,r=>scopeRule(r,scope)).join('\n');
+  }catch(e){ return ''; }
+}
+function scopeRule(r,scope){
+  if(r.type===1){
+    const sel=r.selectorText.split(',').map(function(s){
+      s=s.trim().replace(/^(html|body|:root)(\s+|$)/,'').replace(/^(html|body)\b/,'');
+      return s?scope+' '+s:scope;
+    }).join(',');
+    return sel+'{'+r.style.cssText+'}';
+  }
+  if(r.type===4) return '@media '+r.conditionText+'{'+Array.prototype.map.call(r.cssRules,x=>scopeRule(x,scope)).join('')+'}';
+  if(r.type===7||r.type===5) return r.cssText;
+  return '';
+}
+/* HTML → 표시 글 (지문 = *…*, 굵게 = **…**) — 형식 '글'을 골랐을 때 HTML 을 풀어 읽는다 */
+function htmlToMarked(html){
+  const d=new DOMParser().parseFromString('<body>'+html+'</body>','text/html');
+  $$('script,style,template',d).forEach(n=>n.remove());
+  let out='';
+  (function walk(n){
+    if(n.nodeType===3){ out+=n.nodeValue.replace(/\s+/g,' '); return; }
+    if(n.nodeType!==1) return;
+    const tg=n.tagName;
+    if(tg==='BR'){ out+='\n'; return; }
+    const block=/^(P|DIV|LI|H[1-6]|SECTION|ARTICLE|BLOCKQUOTE|TR|DETAILS|SUMMARY|UL|OL|TABLE|HR)$/.test(tg);
+    const kind=(n.getAttribute('data-kind')||'').toLowerCase();
+    if(block&&out&&!/\n$/.test(out)) out+='\n';
+    if(tg==='HR'){ out+='---\n'; return; }
+    const it=tg==='EM'||tg==='I'||/scene|narration/.test(kind);
+    const bd=(tg==='B'||tg==='STRONG');
+    if(it) out+='*'; if(bd) out+='**';
+    Array.prototype.forEach.call(n.childNodes,walk);
+    if(bd) out+='**'; if(it) out+='*';
+    if(block&&!/\n$/.test(out)) out+='\n';
+    if(/rofan-block/.test(n.className||'')) out+='\n';
+  })(d.body);
+  return out.replace(/\*\*\s*\*\*/g,'').replace(/\*\s*\*/g,'').replace(/\n{3,}/g,'\n\n').trim();
+}
+
+/* ---------- 채팅 · 메모 헤더 ---------- */
+function bracketSegs(block){
+  const out=[]; let d=0,start=-1;
+  for(let i=0;i<block.length;i++){
+    const c=block[i];
+    if(c==='['){ if(d===0) start=i+1; d++; }
+    else if(c===']'){ d--; if(d===0&&start>=0){ out.push(block.slice(start,i)); start=-1; } if(d<0) d=0; }
+  }
+  if(d>0&&start>=0) out.push(block.slice(start));
+  return out.map(t=>t.replace(/^\n+|\n+$/g,'')).filter(t=>t.trim()!=='');
+}
+function splitNames(v){ return String(v||'').split(/\s*[,،、;]\s*|\s+및\s+|\s+와\s+|\s+과\s+|\s+and\s+/i).map(x=>x.trim()).filter(Boolean); }
+const LB_FROM=/^\s*(?:(?:보낸\s*(?:사람|이|분)|발신\s*(?:자|인)|송신\s*(?:자|인)|작성자|sender)\s*(?:[:：]|\s|$)|(?:발신|송신|from)\s*(?:[:：]|$))/i;
+const LB_TIME=/^\s*(?:(?:발신\s*(?:시간|시각|일시)|보낸\s*(?:시간|시각|날짜)|받은\s*(?:시간|시각)|전송\s*(?:시간|시각)|수신\s*(?:시간|시각)|작성\s*(?:시간|시각|일시))\s*(?:[:：]|\s|$)|(?:시간|시각|일시|날짜|time|date)\s*(?:[:：]|$))/i;
+const LB_TO=/^\s*(?:(?:받는\s*(?:사람|이|분|곳)|받은\s*(?:사람|이)|수신\s*(?:자|인)|recipient)\s*(?:[:：]|\s|$)|(?:수신|to)\s*(?:[:：]|$))/i;
+const LB_TITLE=/^\s*(?:(?:메모\s*제목|제목|타이틀|표제|subject)\s*(?:[:：]|\s|$)|(?:title)\s*(?:[:：]|$))/i;
+const LB_ANY=[LB_FROM,LB_TIME,LB_TO,LB_TITLE];
+function stripLab(s,re){ const v=String(s==null?'':s); return (re&&re.test(v)?v.replace(re,''):v).replace(/^\s*[:：]\s*/,'').trim(); }
+function hasLab(s){ return LB_ANY.some(r=>r.test(s)); }
+function isTimeish(s){ return /\d{1,2}\s*[:：]\s*\d{2}/.test(s)||/(오전|오후|AM|PM)\s*\d/i.test(s); }
+function isDateish(s){ return /\d{1,2}\s*[\/.\-]\s*\d{1,2}/.test(s)||/\d{1,2}\s*월\s*\d{1,2}/.test(s)||/\d{4}\s*[.\-\/]\s*\d{1,2}/.test(s)||/\d{1,2}\s*월/.test(s); }
+function isWhenish(s){ return isTimeish(s)||isDateish(s); }
+function headInner(L){ const m=/^\s*<\s*([^<>]*?)\s*>\s*$/.exec(String(L==null?'':L)); return m?m[1]:null; }
+function headFields(inner){
+  const raw=String(inner==null?'':inner).split('/'), out=[raw[0]];
+  for(let i=1;i<raw.length;i++){
+    const prev=out[out.length-1];
+    if(/(?:^|[\s:：,([\/])\d{1,4}\s*$/.test(prev)&&/^\s*\d{1,2}(?!\d)/.test(raw[i])&&!/^\s*\d{1,2}\s*[:：]\s*\d{2}/.test(raw[i])) out[out.length-1]=prev+'/'+raw[i];
+    else out.push(raw[i]);
+  }
+  return out.map(x=>x.trim());
+}
+function chatSlots(f){
+  const n=f.length, idx={who:-1,time:-1,to:-1};
+  for(let i=0;i<n;i++){
+    if(idx.who<0&&LB_FROM.test(f[i])) idx.who=i;
+    if(idx.time<0&&LB_TIME.test(f[i])) idx.time=i;
+    if(idx.to<0&&LB_TO.test(f[i])) idx.to=i;
+  }
+  const taken=[idx.who,idx.time,idx.to].filter(i=>i>=0);
+  const free=[]; for(let i=0;i<n;i++) if(taken.indexOf(i)<0) free.push(i);
+  if(idx.who<0&&idx.time<0&&idx.to<0){
+    if(n>=3){ idx.who=0; idx.time=1; idx.to=2; }
+    else if(n===2){ idx.who=0; if(isWhenish(f[1])) idx.time=1; else idx.to=1; }
+    return idx;
+  }
+  ['who','time','to'].forEach(function(k){
+    if(idx[k]>=0) return;
+    for(let i=0;i<free.length;i++){
+      const c=free[i];
+      if(k==='time'&&!isWhenish(f[c])&&free.length>1) continue;
+      if(k!=='time'&&isWhenish(f[c])&&!hasLab(f[c])&&free.length>1) continue;
+      idx[k]=c; free.splice(i,1); return;
+    }
+  });
+  return idx;
+}
+function chatHead(L){
+  const inner=headInner(L);
+  if(inner==null||inner==='') return null;
+  let f=headFields(inner);
+  if(f.length<2) return null;
+  if(f.length>3&&!f.some(hasLab)) f=[f[0],f.slice(1,-1).join(' '),f[f.length-1]];
+  const named=f.some(x=>LB_FROM.test(x)||LB_TO.test(x));
+  if(!named&&(f.some(x=>LB_TITLE.test(x))||isWhenish(f[0]))) return null;
+  const idx=chatSlots(f);
+  const who=idx.who>=0?stripLab(f[idx.who],LB_FROM):'';
+  const time=idx.time>=0?stripLab(f[idx.time],LB_TIME):'';
+  let to=idx.to>=0?stripLab(f[idx.to],LB_TO):'';
+  if(!who) return null;
+  let mis='';
+  const mm=/^([\s\S]*?)\s*[（(]\s*(?:본래|원래|실제|진짜)?\s*(?:보내려\s*한?|보낼)?\s*사람\s*[:：]?\s*([\s\S]*?)\s*[）)]\s*$/.exec(to);
+  if(mm){ to=mm[1].trim(); mis=mm[2].trim(); }
+  return {who:who,time:time,to:to,tos:splitNames(to),mis:mis};
+}
+function memoHead(L){
+  const inner=headInner(L);
+  if(inner==null||inner===''||inner.length>90) return null;
+  const f=headFields(inner);
+  if(f.some(x=>LB_FROM.test(x)||LB_TO.test(x))) return null;
+  if(f.length>=3&&chatHead(L)) return null;
+  let wi=-1,ti=-1;
+  for(let i=0;i<f.length;i++){ if(wi<0&&LB_TIME.test(f[i])) wi=i; if(ti<0&&LB_TITLE.test(f[i])) ti=i; }
+  if(wi<0) for(let i=0;i<f.length;i++) if(i!==ti&&isWhenish(f[i])){ wi=i; break; }
+  if(ti<0) for(let i=f.length-1;i>=0;i--) if(i!==wi&&f[i]){ ti=i; break; }
+  let when=wi>=0?stripLab(f[wi],LB_TIME):'';
+  let tag=ti>=0?stripLab(f[ti],LB_TITLE):'';
+  if(wi>=0&&ti!==wi+1&&f.length>2&&isDateish(f[wi])&&f[wi+1]&&isTimeish(f[wi+1])&&wi+1!==ti) when=when+' '+stripLab(f[wi+1],LB_TIME);
+  if(wi===ti) tag='';
+  if(!when&&!f.some(hasLab)) return null;
+  if(/^(제목\s*없음|없음|무제|없다|-|—)$/.test(tag)) tag='';
+  return {when:when,tag:tag};
+}
+function memoDate(s){
+  s=String(s||''); const out={mo:0,dy:0,hh:-1,mi:0};
+  let m=/(\d{4})[.\-\/]\s*(\d{1,2})[.\-\/]\s*(\d{1,2})/.exec(s);
+  if(m){ out.mo=+m[2]; out.dy=+m[3]; }
+  else{ m=/(\d{1,2})\s*[\/.\-]\s*(\d{1,2})/.exec(s); if(m){ out.mo=+m[1]; out.dy=+m[2]; } else { m=/(\d{1,2})\s*월\s*(\d{1,2})\s*일/.exec(s); if(m){ out.mo=+m[1]; out.dy=+m[2]; } } }
+  const t=/(\d{1,2})\s*[:：]\s*(\d{2})/.exec(s);
+  if(t){ out.hh=+t[1]; out.mi=+t[2]; if(/오후|PM/i.test(s)&&out.hh<12) out.hh+=12; if(/오전|AM/i.test(s)&&out.hh===12) out.hh=0; }
+  return out;
+}
+function memoWhenLabel(w){
+  const n=memoDate(w); if(!n.mo) return w||'';
+  const tm=n.hh<0?'':' '+(n.hh<12?'오전 ':'오후 ')+(n.hh%12===0?12:n.hh%12)+':'+('0'+n.mi).slice(-2);
+  return n.mo+'월 '+n.dy+'일'+tm;
+}
+
+/* ---------- 본체 ---------- */
+function detectFmt(raw){
+  if(/data-rofan-export|class=["']rofan-block/.test(raw)) return 'rofan';
+  const lines=raw.split('\n');
+  let ch=0,mm=0;
+  for(let i=0;i<lines.length&&i<4000;i++){ if(chatHead(lines[i])) ch++; else if(memoHead(lines[i])) mm++; }
+  if(ch>=1) return 'chat';
+  if(mm>=1) return 'memo';
+  return 'text';
+}
+function makeKeys(blocks){
+  const seen={};
+  blocks.forEach(function(b){
+    const base=b.type+':'+hash((b.who||'')+'|'+(b.text||b.html||b.title||'')+'|'+(b.time||''));
+    seen[base]=(seen[base]||0)+1;
+    b.key=base+(seen[base]>1?'_'+seen[base]:'');
+  });
+  return blocks;
+}
+
+/* opt: {fmt, split:'line'|'blank', mode:'auto'|'quote'|'asterisk'|'none', thought, details, ooc, guess, known:[chars]} */
+function parseDoc(raw,opt){
+  opt=opt||{};
+  raw=String(raw||'').replace(/\r\n?/g,'\n').replace(/ /g,' ');
+  let fmt=opt.fmt&&opt.fmt!=='auto'?opt.fmt:detectFmt(raw);
+  const known=opt.known||[];
+  if(fmt==='rofan'){ raw=htmlToMarked(raw); fmt='text'; }
+  if(opt.fmt==='text'&&/^\s*</.test(raw)&&/<\/(p|div|span|em)>/i.test(raw)) raw=htmlToMarked(raw);
+  if(fmt==='html') return {fmt:'html',mode:'none',blocks:makeKeys([htmlBlock(raw,opt)]),names:[]};
+  const src=stripNoise(raw,opt);
+  if(fmt==='chat') return parseChatDoc(src,opt);
+  if(fmt==='memo') return parseMemoDoc(src,opt);
+  return parseTextDoc(src,opt,known);
+}
+function htmlBlock(html,opt){
+  const scope='mmh'+hash(html).slice(0,6);
+  const s=sanitizeHtml(html,scope,{detailsOpen:opt.details==='open'});
+  return {type:'html',kind:'x',html:s.html,css:s.css,scope:scope,text:'',who:''};
+}
+function parseTextDoc(src,opt,known){
+  const mode=opt.mode&&opt.mode!=='auto'?opt.mode:detectMode(src);
+  const lines=src.split('\n');
+  const blocks=[];
+  let gap=false,label='';
+  for(let i=0;i<lines.length;i++){
+    const L=lines[i];
+    if(!L.trim()){ gap=blocks.length>0; continue; }
+    const tL=L.trim();
+    /* HTML 덩어리 */
+    if(BLOCK_TAGS.test(tL)){
+      let buf=[L],depth=tagDepth(L),j=i;
+      while(depth>0&&j+1<lines.length){ j++; buf.push(lines[j]); depth+=tagDepth(lines[j]); }
+      i=j;
+      const b=htmlBlock(buf.join('\n'),opt); b.gap=gap; gap=false; blocks.push(b); continue;
+    }
+    if(/^\s*(-{3,}|\*{3,}|_{3,}|={3,}|ㅡ{3,}|(\*\s*){3,}|(-\s*){3,}|[～~]{3,}|[◇◆·•∙○●]{3,})\s*$/.test(L)){
+      blocks.push({type:'hr',kind:'x',text:tL,gap:gap}); gap=false; label=''; continue;
+    }
+    let m=/^\s*(#{1,3})\s+(.+)$/.exec(L);
+    if(m&&opt.md!=='raw'){ blocks.push({type:'hd',kind:'x',text:m[2],lv:m[1].length,gap:gap}); gap=false; continue; }
+    const lb=labelOf(L,known);
+    if(lb){ label=lb; continue; }
+    let who='',text=L,explicit=false;
+    const sp=speakerOf(L,known);
+    if(sp){ who=sp.who; text=sp.rest; explicit=true; }
+    else if(label) who=label;
+    let segs=segment(text,mode,opt);
+    /* '이름: 대사' 처럼 화자가 분명한데 따옴표가 없으면 그 줄은 대사다 */
+    if(explicit&&mode!=='none'&&!segs.some(g=>g.k==='d'||g.k==='t')&&!/^\s*\*[^*]/.test(text)) segs=segs.map(g=>({k:'d',s:g.s}));
+    const kind=lineKind(segs,explicit&&!/^\s*\*[^*]/.test(text));
+    blocks.push({type:'p',kind:kind,who:who,text:text,segs:segs,gap:gap,explicit:explicit});
+    gap=false;
+  }
+  /* 문단 모으기: 빈 줄 사이를 한 덩어리로 */
+  let out=blocks;
+  if(opt.split==='blank'){
+    out=[];
+    blocks.forEach(function(b){
+      const L=out[out.length-1];
+      if(L&&b.type==='p'&&L.type==='p'&&!b.gap&&!b.explicit&&(b.who===L.who)){
+        L.text+='\n'+b.text; L.segs=L.segs.concat([{k:L.segs.length?L.segs[L.segs.length-1].k:'n',s:'\n'}],b.segs);
+        if(L.kind!==b.kind) L.kind=L.kind==='d'||b.kind==='d'?'d':L.kind;
+        return;
+      }
+      out.push(b);
+    });
+  }
+  /* 이름으로 화자 짐작: 대사인데 화자가 없으면, 같은 줄/바로 앞 지문에 나온 이름이 하나일 때 */
+  if(opt.guess!==false&&known.length){
+    for(let i=0;i<out.length;i++){
+      const b=out[i];
+      if(b.type!=='p'||b.kind!=='d'||b.who) continue;
+      let cand=namesIn(b.segs.filter(g=>g.k==='n').map(g=>g.s).join(' '),known);
+      if(cand.length!==1){
+        const prev=out[i-1];
+        if(prev&&prev.type==='p'&&prev.kind==='n') cand=namesIn(prev.text,known);
+      }
+      if(cand.length!==1){
+        const nx=out[i+1];
+        if(nx&&nx.type==='p'&&nx.kind==='n'&&!nx.gap) cand=namesIn(nx.text.slice(0,40),known);
+      }
+      if(cand.length===1){ b.who=cand[0].name; b.guess=true; }
+    }
+  }
+  const names=[];
+  out.forEach(b=>{ if(b.who&&names.indexOf(b.who)<0) names.push(b.who); });
+  return {fmt:'text',mode:mode,blocks:makeKeys(out),names:names};
+}
+function tagDepth(line){
+  let d=0; const re=/<\s*(\/)?\s*([a-zA-Z][\w-]*)([^<>]*?)(\/)?\s*>/g; let m;
+  while((m=re.exec(line))){ if(VOID_TAGS.test(m[2])||m[4]) continue; d+=m[1]?-1:1; }
+  return d;
+}
+function parseChatDoc(src,opt){
+  const lines=src.split('\n'), groups=[];
+  let cur=null,buf=[],pre=[];
+  function flush(){
+    if(!cur) return;
+    const segs=bracketSegs(buf.join('\n'));
+    cur.msgs=segs.length?segs:buf.join('\n').split('\n').map(t=>t.trim()).filter(Boolean);
+    if(cur.msgs.length) groups.push(cur);
+    cur=null; buf=[];
+  }
+  lines.forEach(function(L){
+    const h=chatHead(L);
+    if(h){ flush(); cur=h; return; }
+    if(cur) buf.push(L); else if(L.trim()) pre.push(L.trim());
+  });
+  flush();
+  const seen={}, blocks=[], rooms={};
+  let room=-1, rk='';
+  groups.forEach(function(g){
+    const all=[g.who].concat(g.tos.length?g.tos:[g.to]).filter(Boolean);
+    const uniq=all.filter((n,i)=>all.indexOf(n)===i);
+    const key=uniq.slice().sort().join('|');
+    if(rooms[key]==null) rooms[key]={i:Object.keys(rooms).length,names:uniq};
+    uniq.forEach(n=>{ seen[n]=(seen[n]||0)+1; });
+    g.msgs.forEach(function(t,bi){
+      blocks.push({type:'chat',kind:'d',who:g.who,to:g.to,time:g.time,mis:bi===0?g.mis:'',text:t,room:rooms[key].i,roomNames:rooms[key].names});
+    });
+  });
+  let me='',best=-1; Object.keys(seen).forEach(k=>{ if(seen[k]>best){ best=seen[k]; me=k; } });
+  pre.forEach((t,i)=>blocks.splice(i,0,{type:'chat',kind:'n',who:'',text:t,room:0,sys:true}));
+  return {fmt:'chat',mode:'quote',blocks:makeKeys(blocks),names:Object.keys(seen),me:me};
+}
+function parseMemoDoc(src,opt){
+  const lines=src.split('\n'), notes=[];
+  let cur=null,buf=[];
+  function flush(){
+    if(!cur) return;
+    const body=buf.join('\n').replace(/^\n+|\n+$/g,'');
+    if(body.trim()||cur.tag){
+      const bl=body.split('\n'); let ti=-1;
+      for(let i=0;i<bl.length;i++) if(bl[i].trim()){ ti=i; break; }
+      const raw=ti>=0?bl[ti].trim():'';
+      const bold=raw&&(/^\*\*([\s\S]+)\*\*$/.exec(raw)||/^<\s*(?:b|strong)\s*>([\s\S]+)<\s*\/\s*(?:b|strong)\s*>$/i.exec(raw));
+      let title='',rest=body;
+      if(bold){ title=bold[1].trim(); rest=bl.slice(ti+1).join('\n').replace(/^\n+/,''); }
+      else if(cur.tag){ title=cur.tag; cur.tag=''; }
+      else if(ti>=0){ title=raw; rest=bl.slice(ti+1).join('\n').replace(/^\n+/,''); }
+      notes.push({type:'memo',kind:'x',when:cur.when,tag:cur.tag,title:title,text:rest});
+    }
+    cur=null; buf=[];
+  }
+  lines.forEach(function(L){
+    const h=memoHead(L);
+    if(!h&&chatHead(L)) return;
+    if(h){ flush(); cur={when:h.when,tag:h.tag}; return; }
+    if(cur) buf.push(L); else if(L.trim()){ cur={when:'',tag:''}; buf.push(L); }
+  });
+  flush();
+  return {fmt:'memo',mode:'none',blocks:makeKeys(notes),names:[]};
+}
+
+/* ---------- 줄 안의 글 → HTML (따옴표 · * # 기호 · 허용된 태그) ---------- */
+const QSTYLE={curly:['“','”'],straight:['"','"'],corner:['「','」'],dcorner:['『','』']};
+const TSTYLE={curly:['‘','’'],straight:["'","'"],corner:['「','」'],dcorner:['『','』']};
+function requote(s,k,style,add){
+  if(!style||style==='keep') return s;
+  const pairs=k==='t'?THOUGHT_PAIRS:QUOTE_PAIRS;
+  const m=/^(\s*)([\s\S]*?)(\s*)$/.exec(s);
+  let body=m[2], had=false;
+  for(let i=0;i<pairs.length;i++){
+    if(body.length>=2&&body[0]===pairs[i][0]&&body[body.length-1]===pairs[i][1]){ body=body.slice(1,-1); had=true; break; }
+  }
+  if(style==='none') return m[1]+body+m[3];
+  if(!had&&!add) return s;
+  if(!had&&add&&!worthQuoting(body)) return s;
+  const q=(k==='t'?TSTYLE:QSTYLE)[style]; if(!q) return s;
+  return m[1]+q[0]+body+q[1]+m[3];
+}
+/* 이모지 · 기호 · 태그만 있는 줄에는 따옴표를 붙이지 않는다 */
+function worthQuoting(t){
+  const s=t.replace(/<[^<>]*>/g,'').replace(/\p{Extended_Pictographic}/gu,'').replace(/[‍︎️]/g,'').trim();
+  if(!s) return false;
+  return /[\p{L}\p{N}]/u.test(s);
+}
+function inlineHtml(src,md){
+  md=md||{};
+  const toks=[], parts=[];
+  String(src).split(/(<\/?[a-zA-Z][^<>]*>)/).forEach(function(p,i){
+    if(i%2===0){ parts.push(esc(p)); return; }
+    const m=/^<\s*(\/)?\s*([a-zA-Z][\w-]*)([^<>]*)>$/.exec(p);
+    if(!m||!INLINE_OK.test(m[2])){ parts.push(esc(p)); return; }
+    const tag=m[2].toLowerCase();
+    let t;
+    if(m[1]) t='</'+(tag==='font'?'span':tag)+'>';
+    else if(tag==='br') t='\n';
+    else{
+      let attr='';
+      const st=/style\s*=\s*(["'])([\s\S]*?)\1/i.exec(m[3]);
+      if(st&&!/url\(|expression|javascript/i.test(st[2])) attr=' style="'+esc(st[2])+'"';
+      if(tag==='font'){
+        const c=/color\s*=\s*["']?([#\w(),.\s%]+?)["'\s>]/i.exec(m[3]+' ');
+        const z=/size\s*=\s*["']?(\d)/i.exec(m[3]);
+        let css='';
+        if(c) css+='color:'+c[1]+';';
+        if(z) css+='font-size:'+([0,.62,.8,1,1.15,1.4,1.75,2.3][+z[1]]||1)+'em;';
+        t='<span style="'+esc(css)+'">';
+      }else if(tag==='big') t='<span class="mm-big"'+attr+'>';
+      else if(tag==='small') t='<span class="mm-small"'+attr+'>';
+      else t='<'+tag+attr+'>';
+    }
+    if(m[1]&&(tag==='big'||tag==='small')) t='</span>';
+    parts.push(''+toks.length+''); toks.push({t:t});
+  });
+  let s=parts.join('');
+  const mode=md.mode||'style';
+  if(mode!=='raw'){
+    const R=[
+      ['bi',/\*\*\*([^*\n][\s\S]*?)\*\*\*/g,'<b><i>$1</i></b>'],
+      ['b',/\*\*([^*\n][\s\S]*?)\*\*/g,'<b>$1</b>'],
+      ['i',/(^|[^*])\*([^*\s][^*\n]*?)\*(?!\*)/g,'$1<i>$2</i>'],
+      ['wv',/~~~([^~\n][\s\S]*?)~~~/g,'<span class="mm-wv">$1</span>'],
+      ['s',/~~([^~\n][\s\S]*?)~~/g,'<span class="mm-s">$1</span>'],
+      ['u',/__([^_\n][\s\S]*?)__/g,'<span class="mm-u">$1</span>'],
+      ['hl',/==([^=\n][\s\S]*?)==/g,'<span class="mm-mdhl">$1</span>']
+    ];
+    R.forEach(function(r){
+      const k=r[0]==='bi'?'b':r[0];
+      const use=mode==='style'&&md[k]!==false;
+      if(r[0]==='i'&&md.noItalic) return;
+      s=s.replace(r[1],use?r[2]:(r[0]==='i'?'$1$2':'$1'));
+    });
+  }
+  s=s.replace(/(\d+)/g,(a,n)=>toks[+n].t||'');
+  return s;
+}

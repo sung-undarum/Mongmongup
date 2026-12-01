@@ -1,0 +1,227 @@
+/* ============================================================
+   BACKUP — 깃헙 자동 백업 · 파일 백업 · 불러오기
+   깃헙: git data API 로 한 번 백업 = 커밋 하나. 사진 · 글꼴은 바뀐 것만 올린다.
+   ============================================================ */
+const Backup={
+  cfg:{owner:'',repo:'',branch:'main',dir:'mongmongup-backup',token:'',auto:false,last:0,sent:{}},
+  state:'',
+  loadCfg:async function(){ const v=await Store.get('local:github'); if(v) this.cfg=Object.assign(this.cfg,v); },
+  saveCfg:function(){ Store.set('local:github',this.cfg); },
+  ready:function(){ const c=this.cfg; return !!(c.owner&&c.repo&&c.token); },
+  api:async function(path,opt){
+    opt=opt||{};
+    const r=await fetch('https://api.github.com'+path,{method:opt.method||'GET',cache:'no-store',
+      headers:{'Authorization':'Bearer '+this.cfg.token,'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json'},
+      body:opt.body?JSON.stringify(opt.body):undefined});
+    if(opt.raw) return r;
+    if(!r.ok){
+      const t=await r.text().catch(()=>'');
+      const e=new Error({401:'토큰이 맞지 않습니다',403:'이 토큰으로는 쓸 수 없습니다 (권한 확인)',404:'저장소를 찾지 못했습니다',409:'저장소가 비어 있습니다',422:'요청이 거절되었습니다'}[r.status]||('깃헙 오류 '+r.status));
+      e.status=r.status; e.body=t; throw e;
+    }
+    return r.status===204?null:r.json();
+  },
+  repoPath:function(){ return '/repos/'+encodeURIComponent(this.cfg.owner)+'/'+encodeURIComponent(this.cfg.repo); },
+  check:async function(){
+    const r=await this.api(this.repoPath());
+    if(!r.permissions||!r.permissions.push) throw new Error('이 토큰으로는 저장소에 쓸 수 없습니다');
+    if(!this.cfg.branch) this.cfg.branch=r.default_branch||'main';
+    return r;
+  },
+  /* 비어 있는 저장소면 첫 파일을 contents API 로 만든다 */
+  ensureRef:async function(){
+    const rp=this.repoPath(), br=encodeURIComponent(this.cfg.branch);
+    let ref=await this.api(rp+'/git/ref/heads/'+br,{raw:true});
+    if(ref.status===200) return (await ref.json()).object.sha;
+    if(ref.status===404||ref.status===409){
+      const repo=await this.api(rp);
+      if(repo.size>0&&ref.status===404){
+        const def=await this.api(rp+'/git/ref/heads/'+encodeURIComponent(repo.default_branch));
+        await this.api(rp+'/git/refs',{method:'POST',body:{ref:'refs/heads/'+this.cfg.branch,sha:def.object.sha}});
+        return def.object.sha;
+      }
+      await this.api(rp+'/contents/'+this.cfg.dir+'/README.md',{method:'PUT',body:{message:'몽몽업 백업 폴더 만들기',branch:this.cfg.branch,
+        content:btoa(unescape(encodeURIComponent('# 몽몽업 백업\n\n몽몽업 발췌 이미지 메이커가 테마 · 캐릭터 · 사진 · 설정을 백업하는 폴더입니다.\n')))}});
+      const r2=await this.api(rp+'/git/ref/heads/'+br);
+      return r2.object.sha;
+    }
+    throw new Error('브랜치를 읽지 못했습니다 ('+ref.status+')');
+  },
+  collect:async function(){
+    const all=await Store.all(), lib={}, files={};
+    Object.keys(all).forEach(function(k){
+      if(/^local:|^clip:/.test(k)) return;
+      if(/^(asset|font):/.test(k)) files[k]=all[k]; else lib[k]=all[k];
+    });
+    return {lib:lib,files:files};
+  },
+  push:async function(manual){
+    if(!this.ready()){ if(manual) toast('깃헙 저장소와 토큰을 먼저 넣어 주세요','warn'); return; }
+    if(this.busy) return; this.busy=true; this.status('백업 중…');
+    try{
+      const rp=this.repoPath(), c=this.cfg;
+      const head=await this.ensureRef();
+      const commit=await this.api(rp+'/git/commits/'+head);
+      const data=await this.collect();
+      const tree=[];
+      const blob=async(content)=>(await this.api(rp+'/git/blobs',{method:'POST',body:{content:content,encoding:'utf-8'}})).sha;
+      tree.push({path:c.dir+'/library.json',mode:'100644',type:'blob',sha:await blob(JSON.stringify({mongmongup:'library',v:1,t:Date.now(),items:data.lib}))});
+      const sent=Object.assign({},c.sent), keys=Object.keys(data.files);
+      const jobs=keys.filter(k=>sent[k]!==(data.files[k].t||1));
+      for(let i=0;i<jobs.length;i+=4){
+        await Promise.all(jobs.slice(i,i+4).map(async k=>{
+          const v=data.files[k], path=c.dir+'/'+k.replace(':','/')+'.json';
+          if(v.del){ if(sent[k]) tree.push({path:path,mode:'100644',type:'blob',sha:null}); }
+          else tree.push({path:path,mode:'100644',type:'blob',sha:await blob(JSON.stringify(v))});
+          sent[k]=v.t||1;
+        }));
+      }
+      let nt;
+      try{ nt=await this.api(rp+'/git/trees',{method:'POST',body:{base_tree:commit.tree.sha,tree:tree}}); }
+      catch(e){ /* 지울 파일이 이미 없으면 422 — 지우기 빼고 다시 */ nt=await this.api(rp+'/git/trees',{method:'POST',body:{base_tree:commit.tree.sha,tree:tree.filter(t=>t.sha!==null)}}); }
+      const nc=await this.api(rp+'/git/commits',{method:'POST',body:{message:'몽몽업 백업 '+new Date().toLocaleString('ko-KR'),tree:nt.sha,parents:[head]}});
+      for(let i=0;i<3;i++){
+        try{ await this.api(rp+'/git/refs/heads/'+encodeURIComponent(c.branch),{method:'PATCH',body:{sha:nc.sha}}); break; }
+        catch(e){ if(i===2) throw e; await sleep(700*(i+1)); }
+      }
+      c.sent=sent; c.last=Date.now(); this.saveCfg();
+      this.status('백업했습니다 · '+new Date().toLocaleTimeString('ko-KR'));
+      if(manual) toast('깃헙에 백업했습니다');
+    }catch(e){
+      console.warn(e); this.status('백업 실패: '+e.message);
+      if(manual) toast('백업하지 못했습니다 — '+e.message,'warn');
+    }finally{ this.busy=false; }
+  },
+  pull:async function(){
+    if(!this.ready()){ toast('깃헙 저장소와 토큰을 먼저 넣어 주세요','warn'); return; }
+    busy(true,'백업을 불러오는 중…');
+    try{
+      const rp=this.repoPath(), c=this.cfg;
+      const ref=await this.api(rp+'/git/ref/heads/'+encodeURIComponent(c.branch));
+      const tr=await this.api(rp+'/git/trees/'+ref.object.sha+'?recursive=1');
+      const mine=(tr.tree||[]).filter(t=>t.type==='blob'&&t.path.indexOf(c.dir+'/')===0);
+      const libF=mine.find(t=>t.path===c.dir+'/library.json');
+      if(!libF) throw new Error('이 저장소에 몽몽업 백업이 없습니다');
+      const dec=async sha=>{ const b=await this.api(rp+'/git/blobs/'+sha); const bin=atob(b.content.replace(/\n/g,'')); const u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); return JSON.parse(new TextDecoder().decode(u)); };
+      const lib=await dec(libF.sha);
+      const items=Object.assign({},lib.items||{});
+      const have=await Store.all();
+      const need=mine.filter(t=>/\/(asset|font)\/[^/]+\.json$/.test(t.path)).filter(t=>{ const k=t.path.slice(c.dir.length+1).replace(/\.json$/,'').replace('/',':'); return !have[k]; });
+      for(let i=0;i<need.length;i+=4){
+        await Promise.all(need.slice(i,i+4).map(async t=>{ const k=t.path.slice(c.dir.length+1).replace(/\.json$/,'').replace('/',':'); items[k]=await dec(t.sha); }));
+      }
+      const take=await Store.mergeIn(items);
+      reloadLibrary(take);
+      toast('백업을 불러왔습니다 ('+Object.keys(take).length+'개 바뀜)');
+    }catch(e){ console.warn(e); toast('불러오지 못했습니다 — '+e.message,'warn'); }
+    finally{ busy(false); }
+  },
+  exportFile:async function(){
+    busy(true,'백업 파일을 만드는 중…');
+    try{
+      const d=await this.collect();
+      const items=Object.assign({},d.lib,d.files);
+      const blob=new Blob([JSON.stringify({mongmongup:'backup',v:1,t:Date.now(),items:items})],{type:'application/json'});
+      downloadBlob(blob,'몽몽업_백업_'+stamp()+'.json');
+      toast('백업 파일을 저장했습니다');
+    }finally{ busy(false); }
+  },
+  importFile:async function(){
+    const f=await pickFile('.json,application/json'); if(!f) return;
+    let o; try{ o=JSON.parse(await readFile(f,'text')); }catch(e){ toast('백업 파일을 읽지 못했습니다','warn'); return; }
+    if(!o||!o.items){ if(o&&(o.theme||o.layout)){ const id=await Themes.importJson(o.theme||o); applyTheme(id); toast('테마 파일로 불러왔습니다'); return; } toast('몽몽업 백업 파일이 아닙니다','warn'); return; }
+    const how=await Modal.choice('백업 불러오기',Object.keys(o.items).length+'개 항목이 있습니다.',[
+      {t:'합치기',d:'둘 중 더 최근에 고친 것을 남깁니다',v:'merge'},{t:'백업으로 덮어쓰기',d:'백업에 있는 것은 모두 백업 것으로',v:'over'}]);
+    if(!how) return;
+    busy(true,'불러오는 중…');
+    try{
+      let take;
+      if(how==='over'){ const now=Date.now(); const it={}; Object.keys(o.items).forEach(k=>{ if(!/^local:/.test(k)){ it[k]=Object.assign({},o.items[k],{t:now}); } }); await Store.setMany(it); take=it; }
+      else take=await Store.mergeIn(o.items);
+      reloadLibrary(take);
+      toast('불러왔습니다 ('+Object.keys(take).length+'개)');
+    }finally{ busy(false); }
+  },
+  status:function(t){ this.state=t; const n=$('#ghState'); if(n) n.textContent=t; },
+  auto:debounce(function(){ if(Backup.cfg.auto&&Backup.ready()) Backup.push(false); },25000),
+  pane:function(){
+    const g=UI.grp('백업',{fold:true,key:'backup'});
+    const c=this.cfg, self=this;
+    g.body.appendChild(el('p','grp-d','테마 · 캐릭터 · 사진 목록 · 올린 글꼴 · 설정을 백업합니다. 깃헙이 없어도 <b>파일로 백업 · 불러오기</b>가 됩니다.'));
+    const fr=el('div','row wrap');
+    fr.appendChild(UI.btn(ico('save')+'백업 파일 저장',()=>self.exportFile()));
+    fr.appendChild(UI.btn(ico('file')+'백업 파일 불러오기',()=>self.importFile()));
+    g.body.appendChild(fr);
+    g.body.appendChild(el('div','cp-lbl','깃헙 자동 백업')).style.marginTop='14px';
+    const f=(l,k,ph,pw)=>{ const i=UI.text(c[k],v=>{ c[k]=v.trim(); self.saveCfg(); },{ph:ph}); if(pw) i.type='password'; g.body.appendChild(UI.fld(l,i)); };
+    f('소유자','owner','깃헙 아이디 또는 조직');
+    f('저장소','repo','예: my-backup');
+    f('브랜치','branch','main');
+    f('폴더','dir','mongmongup-backup');
+    f('토큰','token','ghp_… / github_pat_…',true);
+    g.body.appendChild(el('div','hint','토큰은 깃헙 설정 → Developer settings → Fine-grained token 에서, 이 저장소의 <b>Contents: Read and write</b> 권한으로 만드세요. 토큰은 이 기기에만 저장되고 백업 · 동기화에 섞이지 않습니다.'));
+    g.body.appendChild(UI.fld('바꿀 때마다 자동 백업',UI.toggle(c.auto,v=>{ c.auto=v; self.saveCfg(); if(v) self.auto(); })));
+    const br=el('div','row wrap'); br.style.marginTop='6px';
+    br.appendChild(UI.btn('연결 확인',async()=>{ try{ busy(true,'확인 중…'); await self.check(); self.saveCfg(); toast('연결됐습니다 — 쓸 수 있습니다'); }catch(e){ toast(e.message,'warn'); } finally{ busy(false); } }));
+    br.appendChild(UI.btn('지금 백업',()=>self.push(true),'primary'));
+    br.appendChild(UI.btn('깃헙에서 불러오기',()=>self.pull()));
+    g.body.appendChild(br);
+    const st=el('div','hint'); st.id='ghState'; st.style.marginTop='6px'; st.textContent=this.state||(c.last?'마지막 백업 · '+new Date(c.last).toLocaleString('ko-KR'):'');
+    g.body.appendChild(st);
+    return g;
+  }
+};
+function reloadLibrary(items){
+  Set_.load(items); Themes.load(items); Chars.load(items); Assets.load(items); Fonts.loadUser(items); Lib.load(items);
+  if(S.doc&&!Themes.exists(S.doc.theme)) S.doc.theme=Settings.defaultTheme;
+  refreshAll();
+}
+
+/* ---------- 확장앱 설정 ---------- */
+function extPane(){
+  const g=UI.grp('확장앱',{fold:true,key:'ext',open:ENV.manage});
+  const X=Settings.ext;
+  if(!ENV.ext&&!Bridge.on){
+    g.body.appendChild(el('p','grp-d','크롬 확장앱을 깔면 AI 채팅 사이트에서 대화를 긁자마자 <b>바로 내보내기 · 편집 · 이 사이트로</b> 단추가 뜹니다.'));
+    g.body.appendChild(el('div','hint','설치: 이 저장소를 내려받아 크롬 <code>chrome://extensions</code> → 개발자 모드 켜기 → <b>압축해제된 확장 프로그램을 로드합니다</b> → 저장소 폴더를 고릅니다. 설치하면 이 사이트와 테마 · 캐릭터 · 설정이 서로 맞춰집니다.'));
+  }else if(!ENV.ext){
+    g.body.appendChild(el('div','ov-note','<span>확장앱과 연결됨 — 테마 · 캐릭터 · 설정이 서로 맞춰집니다</span>'));
+  }
+  g.body.appendChild(UI.fld('확장앱 켜기',UI.toggle(X.enabled,v=>{ X.enabled=v; Set_.save(); extNotify(); })));
+  g.body.appendChild(UI.fld('바로 내보내기 테마',UI.select([{v:'',l:'기본 테마 따라가기'}].concat(Themes.all().map(t=>({v:t.id,l:t.name}))),X.quickTheme,v=>{ X.quickTheme=v; Set_.save(); })));
+  g.body.appendChild(UI.fld('바로 내보내기 배율',UI.seg([[1,'1×'],[2,'2×'],[3,'3×']],X.quickScale,v=>{ X.quickScale=+v; Set_.save(); })));
+  g.body.appendChild(el('div','cp-lbl','긁었을 때 뜨는 단추'));
+  [['quick','바로 내보내기'],['edit','발췌 이미지 편집'],['site','발췌짤 사이트로']].forEach(function(b){
+    g.body.appendChild(UI.fld(b[1],UI.toggle(X.labels[b[0]]!==false,v=>{ X.labels[b[0]]=v; Set_.save(); })));
+  });
+  g.body.appendChild(UI.fld('사이트 주소',UI.text(X.siteUrl,v=>{ X.siteUrl=v.trim(); Set_.save(); extNotify(); },{ph:'https://…'}),{stack:true,hint:'‘발췌짤 사이트로’가 여는 주소입니다. 비우면 확장앱 안의 편집기를 엽니다.'}));
+  g.body.appendChild(el('div','cp-lbl','확장앱이 켜지는 AI 사이트'));
+  const list=el('div','blist');
+  X.sites.forEach(function(s,i){
+    const it=el('div','bitem'); it.appendChild(el('div','tx',esc(s)));
+    const x=el('button','btn ico sm','✕'); on(x,'click',()=>{ X.sites.splice(i,1); Set_.save(); extNotify(); paneSettings(); });
+    const a=el('div','act'); a.appendChild(x); it.appendChild(a); list.appendChild(it);
+  });
+  g.body.appendChild(list);
+  const add=el('div','row'); add.style.marginTop='6px';
+  const inp=el('input','tx'); inp.placeholder='예: https://example.ai 또는 https://*.example.ai/*';
+  add.appendChild(inp);
+  add.appendChild(UI.btn('더하기',async()=>{
+    let v=inp.value.trim(); if(!v) return;
+    if(!/^https?:\/\//.test(v)) v='https://'+v;
+    try{ const u=new URL(v.replace('*.','wild.')); if(!/\*$/.test(v)) v=u.origin.replace('wild.','*.')+'/*'; }catch(e){ toast('주소가 올바르지 않습니다','warn'); return; }
+    if(ENV.ext&&chrome.permissions){
+      const ok=await chrome.permissions.request({origins:[v]}).catch(()=>false);
+      if(!ok){ toast('권한을 받지 못했습니다','warn'); return; }
+    }
+    if(X.sites.indexOf(v)<0) X.sites.push(v);
+    Set_.save(); extNotify(); paneSettings();
+    if(!ENV.ext) toast('더했습니다 — 확장앱 관리 페이지에서 한 번 허용해야 켜집니다');
+  },'primary'));
+  g.body.appendChild(add);
+  return g;
+}
+function extNotify(){
+  Set_.save.flush&&Set_.save.flush();
+  if(ENV.ext&&chrome.runtime) setTimeout(()=>chrome.runtime.sendMessage({type:'sites-changed'}).catch(()=>{}),400);
+}

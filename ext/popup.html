@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>몽몽업</title>
+<style>
+  :root{--ink:#1d1d1f;--ink2:#57575c;--label:#86868b;--fill:rgba(120,120,128,.12);--fill2:rgba(120,120,128,.2);--accent:#0071e3;--bg:#fff}
+  @media (prefers-color-scheme:dark){:root{--ink:#f2f2f5;--ink2:#c4c4cc;--label:#8e8e97;--fill:rgba(142,142,152,.2);--fill2:rgba(142,142,152,.34);--accent:#0a84ff;--bg:#26262a}}
+  *{box-sizing:border-box}
+  body{margin:0;width:300px;padding:14px;background:var(--bg);color:var(--ink);font:13px/1.45 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+  h1{font-size:14px;margin:0 0 12px;display:flex;align-items:center;gap:8px}
+  h1 i{width:22px;height:22px;border-radius:7px;background:conic-gradient(from 200deg,#8bb6ff,#ffc2d6,#ffe69a,#9ee6cf,#8bb6ff)}
+  .row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:.5px solid var(--fill2)}
+  .tgl{width:40px;height:24px;border-radius:99px;background:var(--fill2);position:relative;border:0;cursor:pointer;flex:0 0 40px}
+  .tgl i{position:absolute;left:2px;top:2px;width:20px;height:20px;border-radius:99px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .15s}
+  .tgl.on{background:var(--accent)} .tgl.on i{transform:translateX(16px)}
+  .btn{display:block;width:100%;height:34px;margin-top:8px;border:0;border-radius:9px;background:var(--fill);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
+  .btn:hover{background:var(--fill2)} .btn.pri{background:var(--accent);color:#fff}
+  .hint{font-size:11.5px;color:var(--label);margin-top:6px;line-height:1.5}
+  .site{font-size:12px;color:var(--ink2);word-break:break-all}
+</style>
+</head>
+<body>
+<h1><i></i>몽몽업 · 발췌 이미지</h1>
+<div class="row"><span>확장앱 켜기</span><button class="tgl" id="en"><i></i></button></div>
+<div class="row"><span class="site" id="site">이 사이트</span><button class="tgl" id="here"><i></i></button></div>
+<div class="hint" id="hint">켜 둔 사이트에서 글을 긁으면 바로 내보내기 · 편집 · 사이트로 단추가 뜹니다. 어디서든 우클릭 메뉴도 됩니다.</div>
+<button class="btn pri" id="app">편집기 열기</button>
+<button class="btn" id="manage">관리 페이지 (테마 · AI 사이트)</button>
+<script src="popup.js"></script>
+</body>
+</html>
