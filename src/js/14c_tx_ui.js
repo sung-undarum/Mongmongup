@@ -24,7 +24,43 @@ const txGet=p=>getPath(TX.st,p);
 const txSetF=(p,v,live)=>{ TX.set(p,v,live); if(!live) txSums(); };
 function txSums(){ if(TX.tab==='clean'||TX.tab==='name'||TX.tab==='epub') txPane(TX.tab); }
 
+function txGrips(){
+  const root=document.documentElement;
+  try{ [['mm.txRail','--tx-rail'],['mm.txDocW','--tx-doc-w'],['mm.txH','--tx-h']].forEach(k=>{ const v=+localStorage.getItem(k[0]); if(v) root.style.setProperty(k[1],v+'px'); }); }catch(e){}
+  const grip=function(n,ax,base,cssVar,key,lo,hi,sign){
+    if(!n) return;
+    let st=null;
+    on(n,'pointerdown',function(e){ e.preventDefault(); e.stopPropagation(); n.setPointerCapture(e.pointerId); n.classList.add('drag'); st={p:ax==='x'?e.clientX:e.clientY,b:base()}; st.v=st.b; });
+    on(n,'pointermove',function(e){ if(!st) return; const d=(ax==='x'?e.clientX:e.clientY)-st.p; st.v=clamp(st.b+d*(sign||1),lo(),hi()); root.style.setProperty(cssVar,Math.round(st.v)+'px'); });
+    const up=function(){ if(!st) return; n.classList.remove('drag'); try{ localStorage.setItem(key,Math.round(st.v)); }catch(e){} st=null; };
+    on(n,'pointerup',up); on(n,'pointercancel',up);
+    on(n,'dblclick',function(){ root.style.removeProperty(cssVar); try{ localStorage.removeItem(key); }catch(e){} });
+  };
+  grip($('#txRszX'),'x',()=>$('#txRail').getBoundingClientRect().width,'--tx-rail','mm.txRail',()=>240,()=>Math.max(260,Math.min(680,innerWidth-360)));
+  /* 결과 폭: 가운데 정렬이라 손잡이를 끈 만큼의 두 배로 */
+  grip($('#txWGrip'),'x',()=>$('#txCard').getBoundingClientRect().width,'--tx-doc-w','mm.txDocW',()=>320,()=>Math.max(340,$('#txView').clientWidth-24),2);
+  grip($('#txRszY'),'y',()=>$('#txStage').getBoundingClientRect().height,'--tx-h','mm.txH',()=>260,()=>Math.max(280,innerHeight*1.8));
+  /* 원본 | 결과 나누기 (넓은 화면 = 왼쪽 폭, 폰 = 위 높이) */
+  try{ const v=+localStorage.getItem('mm.txSrcW'); if(v) root.style.setProperty('--tx-src-w',v+'px'); const v2=+localStorage.getItem('mm.txSrcH'); if(v2) root.style.setProperty('--tx-src-h',v2+'px'); }catch(e){}
+  const sg=$('#txSGrip');
+  if(sg){
+    let st=null;
+    const wide=()=>innerWidth>860;
+    on(sg,'pointerdown',function(e){ e.preventDefault(); sg.setPointerCapture(e.pointerId); sg.classList.add('drag'); const b=$('.tx-pane-src').getBoundingClientRect(); st={p:wide()?e.clientX:e.clientY,b:wide()?b.width:b.height,w:wide()}; st.v=st.b; });
+    on(sg,'pointermove',function(e){
+      if(!st) return;
+      const S2=$('#txSplit').getBoundingClientRect();
+      if(st.w){ st.v=clamp(st.b+e.clientX-st.p,220,Math.max(240,S2.width-300)); root.style.setProperty('--tx-src-w',Math.round(st.v)+'px'); }
+      else{ st.v=clamp(st.b+e.clientY-st.p,120,Math.max(140,S2.height-140)); root.style.setProperty('--tx-src-h',Math.round(st.v)+'px'); }
+    });
+    const up=function(){ if(!st) return; sg.classList.remove('drag'); try{ localStorage.setItem(st.w?'mm.txSrcW':'mm.txSrcH',Math.round(st.v)); }catch(e){} st=null; };
+    on(sg,'pointerup',up); on(sg,'pointercancel',up);
+    on(sg,'dblclick',function(){ ['--tx-src-w','--tx-src-h'].forEach(v=>root.style.removeProperty(v)); try{ localStorage.removeItem('mm.txSrcW'); localStorage.removeItem('mm.txSrcH'); }catch(e){} });
+  }
+}
 function txUi(){
+  txGrips();
+  txSrcWire(); txSrcPaint();
   if(!$('#txDocCss')){ const s=el('style'); s.id='txDocCss'; s.textContent=TX_DOC_CSS; document.head.appendChild(s); }
   $$('#txTabs button').forEach(b=>on(b,'click',()=>{ TX.tab=b.getAttribute('data-tab'); try{ localStorage.setItem('mm.txTab',TX.tab); }catch(e){} txTabs(); $('#txScroll').scrollTop=0; }));
   try{ TX.tab=localStorage.getItem('mm.txTab')||'in'; }catch(e){}
@@ -154,39 +190,15 @@ function txAddName(v,manual){
 function txPaneIn(){
   const p=$('#txIn'); p.innerHTML='';
   const g=UI.grp('원본');
-  g.body.appendChild(el('p','grp-d','AI 채팅 화면을 긁어 붙여넣거나(서식째), 백업 파일을 여세요. <b>MHT · HTML · Markdown · TXT</b> 를 읽습니다. 유저 · 캐릭터 응답과 지문 · 대사를 알아서 나눕니다.'));
-  const row=el('div','row wrap'); row.style.marginBottom='8px';
-  row.appendChild(UI.btn(ico('file')+'파일 열기',async()=>{ const f=await pickFile('.mht,.mhtml,.html,.htm,.md,.markdown,.txt,text/*'); if(f) txLoadFile(f); },'primary sm'));
-  row.appendChild(UI.btn(ico('paste')+'붙여넣기',async()=>{
-    try{
-      if(navigator.clipboard&&navigator.clipboard.read){
-        const items=await navigator.clipboard.read();
-        for(const it of items){ if(it.types.indexOf('text/html')>=0){ const h=await (await it.getType('text/html')).text(); txAppend(TXL.sanitizePastedHTML(h)); return; } }
-      }
-      const t=await navigator.clipboard.readText(); if(t) txAppend(esc(t).replace(/\n/g,'<br>'));
-    }catch(e){ toast('아래 칸을 누르고 Ctrl+V(길게 눌러 붙여넣기) 해 주세요','warn'); const b=$('#txSrc'); if(b) b.focus(); }
-  },'ghost sm'));
-  row.appendChild(UI.btn('비우기',async()=>{
-    if(TX.st.src.html&&!(await Modal.confirm('원본을 비울까요?','붙여넣은 글과 검토 선택을 지웁니다.','비우기'))) return;
-    TX.st.src={html:'',name:''}; TX.st.dec={dup:{},ooc:{},kw:{}}; TX.save(); txSrcPaint(); txRun();
-  },'ghost sm'));
+  g.body.appendChild(el('p','grp-d','가운데 <b>원본</b> 칸에 AI 채팅 화면을 긁어 붙여넣거나(서식째), 백업 파일을 여세요. <b>MHT · HTML · Markdown · TXT</b> 를 읽고, 유저 · 캐릭터 응답과 지문 · 대사를 알아서 나눕니다. 원본을 고치면 결과가 바로 따라 바뀝니다.'));
+  const row=el('div','row wrap'); row.style.marginBottom='4px';
+  row.appendChild(UI.btn(ico('file')+'파일 열기',txOpenFile,'primary sm'));
+  row.appendChild(UI.btn(ico('paste')+'붙여넣기',txPasteBtn,'ghost sm'));
+  row.appendChild(UI.btn('비우기',txClear,'ghost sm'));
   g.body.appendChild(row);
-  const box=el('div','tx-src'); box.id='txSrc'; box.contentEditable='true'; box.spellcheck=false;
-  box.setAttribute('data-ph','여기에 붙여넣기 — 채팅방을 통째로 긁어도 됩니다');
-  on(box,'paste',function(e){
-    const d=e.clipboardData; if(!d) return;
-    const h=d.getData('text/html'), t=d.getData('text/plain');
-    if(!h&&!t) return;
-    e.preventDefault();
-    txInsert(box,h?TXL.sanitizePastedHTML(h):esc(t).replace(/\n/g,'<br>'));
-    TX.st.dec={dup:{},ooc:{},kw:{}};
-    txSrcCommit();
-  });
-  on(box,'input',debounce(txSrcCommit,450));
-  g.body.appendChild(box);
-  const nm=el('div','hint tx-srcname'); g.body.appendChild(nm);
+  g.body.appendChild(el('div','hint tx-srcname'));
   p.appendChild(g);
-  txSrcPaint();
+  txSrcName();
 
   const gr=UI.grp('범위 자르기',{fold:true,key:'txRange'});
   gr.body.appendChild(el('p','grp-d','원본에서 이 글자로 시작해 이 글자로 끝나는 곳만 남깁니다. 비우면 처음 · 끝까지.'));
@@ -204,6 +216,42 @@ function txPaneIn(){
   gs.body.appendChild(el('div','hint','Markdown 은 유저 · 캐릭터 · 지문 · 대사 · 화자를 그대로 담아, 다시 불러와 이어 고칠 수 있습니다.'));
   p.appendChild(gs);
   txStatsPaint();
+}
+async function txOpenFile(){ const f=await pickFile('.mht,.mhtml,.html,.htm,.md,.markdown,.txt,text/*'); if(f) txLoadFile(f); }
+async function txPasteBtn(){
+  try{
+    if(navigator.clipboard&&navigator.clipboard.read){
+      const items=await navigator.clipboard.read();
+      for(const it of items){ if(it.types.indexOf('text/html')>=0){ const h=await (await it.getType('text/html')).text(); txAppend(TXL.sanitizePastedHTML(h)); return; } }
+    }
+    const t=await navigator.clipboard.readText(); if(t) txAppend(esc(t).replace(/\n/g,'<br>'));
+  }catch(e){ toast('원본 칸을 누르고 Ctrl+V(길게 눌러 붙여넣기) 해 주세요','warn'); const b=$('#txSrc'); if(b) b.focus(); }
+}
+async function txClear(){
+  if(TX.st.src.html&&!(await Modal.confirm('원본을 비울까요?','붙여넣은 글과 검토 선택을 지웁니다.','비우기'))) return;
+  TX.st.src={html:'',name:''}; TX.st.dec={dup:{},ooc:{},kw:{}}; TX.save(); txSrcPaint(); txRun();
+}
+/* 가운데 왼쪽 ‘원본’ 칸: 붙여넣기 · 고치기 → 오른쪽 결과가 바로 */
+function txSrcWire(){
+  const box=$('#txSrc'); if(!box||box._w) return; box._w=1;
+  on(box,'paste',function(e){
+    const d=e.clipboardData; if(!d) return;
+    const h=d.getData('text/html'), t=d.getData('text/plain');
+    if(!h&&!t) return;
+    e.preventDefault();
+    txInsert(box,h?TXL.sanitizePastedHTML(h):esc(t).replace(/\n/g,'<br>'));
+    TX.st.dec={dup:{},ooc:{},kw:{}};
+    txSrcCommit();
+  });
+  on(box,'input',debounce(txSrcCommit,180));
+  const bar=$('#txSrcBar'); bar.innerHTML='';
+  bar.appendChild(el('b','tx-pt','원본'));
+  bar.appendChild(el('span','tx-srcinfo',''));
+  const r=el('div','tx-bar-r');
+  r.appendChild(UI.btn(ico('file')+'<span class="tl">파일</span>',txOpenFile,'ghost sm'));
+  r.appendChild(UI.btn(ico('paste')+'<span class="tl">붙여넣기</span>',txPasteBtn,'ghost sm'));
+  r.appendChild(UI.btn('비우기',txClear,'ghost sm'));
+  bar.appendChild(r);
 }
 function txInsert(box,html){
   const sel=getSelection();
@@ -232,7 +280,11 @@ function txSrcPaint(){
   else{ b.contentEditable='true'; b.classList.remove('big'); b.innerHTML=h; }
   txSrcName();
 }
-function txSrcName(){ const n=$('.tx-srcname'); if(n) n.textContent=TX.st.src.name?'불러온 파일 · '+TX.st.src.name:''; }
+function txSrcName(){
+  const n=$('.tx-srcname'); if(n) n.textContent=TX.st.src.name?'불러온 파일 · '+TX.st.src.name:'';
+  const i=$('.tx-srcinfo');
+  if(i){ const len=TXL.htmlToPlainText(TX.st.src.html||'').length; i.textContent=(TX.st.src.name?TX.st.src.name+' · ':'')+(len?len.toLocaleString('ko-KR')+'자':''); }
+}
 function txStatsPaint(){
   const n=$('#txStats'); if(!n) return;
   const s=TX.res&&TX.res.stats; n.innerHTML='';
@@ -250,7 +302,7 @@ function txPaneClean(){
   const tg=(b,path,label,hint)=>b.appendChild(UI.fld(label,UI.toggle(!!txGet(path),v=>txSetF(path,v)),{hint:hint}));
   const basicN=['removeDetails','removeEmptyLines','removeCellEmptyLines','removeHTML','removeDecor','removeEmojiParagraphs','removeTables'].filter(k=>O[k]).length;
   txSec(p,'basic','basic','기본 정리',basicN?basicN+'개 켬':'모두 끔',function(b){
-    tg(b,'opt.removeDetails','접힘 토큰 지우기','<details> 접힘(상태창 등)을 지웁니다. 보호어가 든 줄은 남깁니다');
+    tg(b,'opt.removeDetails','접힘 토큰 지우기','&lt;details&gt; 접힘(상태창 등)을 지웁니다. 보호어가 든 줄은 남깁니다');
     tg(b,'opt.removeEmptyLines','빈 줄 모두 없애기','문단 사이를 한 줄 바꿈으로');
     tg(b,'opt.removeCellEmptyLines','응답 안 빈 줄만 없애기','같은 응답 안 문단은 붙이고, 응답 사이는 띄웁니다');
     tg(b,'opt.removeHTML','HTML 태그 지우기');
@@ -262,7 +314,7 @@ function txPaneClean(){
   txSec(p,'quote','quote','따옴표 · 들여쓰기','대사 따옴표 '+(QN[O.quoteStyle]||'')+' · 들여쓰기 '+on_(O.indentOutput),function(b){
     b.appendChild(UI.fld('대사 따옴표',UI.seg([['none','없음'],['straight','" "'],['doubleCurly','“ ”'],['singleCurly','‘ ’']],O.quoteStyle,v=>txSetF('opt.quoteStyle',v))));
     b.appendChild(UI.fld('이모지 줄',UI.seg([['none','붙임'],['only','이모지만 빼고'],['any','섞여도 빼고']],O.quoteSkipEmoji,v=>txSetF('opt.quoteSkipEmoji',v)),{hint:'이모지가 있는 줄에 따옴표를 붙일지'}));
-    tg(b,'opt.quoteSkipTags','HTML 태그 줄 빼고','<br> 같은 태그뿐인 줄은 빼고, 태그로 감싼 대사는 따옴표를 글자 쪽에');
+    tg(b,'opt.quoteSkipTags','HTML 태그 줄 빼고','&lt;br&gt; 같은 태그뿐인 줄은 빼고, 태그로 감싼 대사는 따옴표를 글자 쪽에');
     tg(b,'opt.quoteSkipSymbols','기호 섞인 줄 빼고','※ 안내 · 【상태창】 처럼 기호를 단 줄');
     tg(b,'opt.indentOutput','들여쓰기','문단 첫머리에 전각 빈칸');
   });

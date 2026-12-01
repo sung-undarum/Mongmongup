@@ -93,13 +93,24 @@
       <div data-pane="review" id="txReview" hidden></div>
       <div data-pane="epub" id="txEpub" hidden></div>
     </div>
+    <div class="rsz rsz-x" id="txRszX" title="끌어서 패널 폭 · 두 번 누르면 처음대로"><i></i></div>
   </aside>
   <section class="tx-stage" id="txStage">
-    <div class="tx-bar" id="txBar"></div>
-    <div class="tx-view" id="txView">
-      <div class="tx-empty" id="txEmpty"><b>정리할 채팅을 넣어 주세요</b><span>왼쪽 <b>입력</b>에 채팅방을 긁어 붙여넣거나, 백업 파일(MHT · HTML · Markdown · TXT)을 여세요. 유저 · 캐릭터 응답, 지문 · 대사를 나눠 정리합니다.</span></div>
-      <article class="tx-doc" id="txDoc" hidden></article>
+    <div class="tx-split" id="txSplit">
+      <div class="tx-pane tx-pane-src">
+        <div class="tx-bar tx-bar-src" id="txSrcBar"></div>
+        <div class="tx-srcwrap"><div class="tx-src" id="txSrc" contenteditable="true" spellcheck="false" data-ph="여기에 붙여넣기 — 채팅방을 통째로 긁거나(서식째) 글을 쓰면 오른쪽에 바로 정리됩니다"></div></div>
+      </div>
+      <div class="tx-sgrip" id="txSGrip" title="끌어서 나누기 · 두 번 누르면 반반"><i></i></div>
+      <div class="tx-pane tx-pane-out">
+        <div class="tx-bar" id="txBar"></div>
+        <div class="tx-view" id="txView">
+          <div class="tx-empty" id="txEmpty"><b>결과가 여기에 나옵니다</b><span>왼쪽 <b>원본</b>에 채팅방을 긁어 붙여넣거나, 백업 파일(MHT · HTML · Markdown · TXT)을 여세요. 원본을 고치면 바로 따라 바뀝니다.</span></div>
+          <div class="tx-card" id="txCard"><article class="tx-doc" id="txDoc" hidden></article><div class="tx-wgrip" id="txWGrip" title="끌어서 결과 폭 · 두 번 누르면 처음대로"><i></i></div></div>
+        </div>
+      </div>
     </div>
+    <div class="rsz rsz-y" id="txRszY" title="끌어서 높이 · 두 번 누르면 처음대로"><i></i></div>
   </section>
 </main>
 

@@ -48,6 +48,7 @@
 /* 문장 강조 (* # 기호) */
 .mm-page b,.mm-page strong{font-weight:700}
 .mm-page i,.mm-page em{font-style:italic}
+.mm-gloss{display:block;font-size:.86em;opacity:.62;margin-top:.28em;font-style:normal;font-weight:inherit;letter-spacing:-.01em}
 .mm-u{text-decoration:underline;text-underline-offset:.18em}
 .mm-s{text-decoration:line-through}
 .mm-wv{text-decoration:underline wavy;text-decoration-thickness:.06em;text-underline-offset:.22em}
@@ -166,6 +167,8 @@
 .mm-inl.you.av{padding-left:2.85em}
 .mm-inl.me .mm-inl-f,.mm-inl.you .mm-inl-f{max-width:72%}
 .mm-mbody .mm-inl{margin:.8em 0}
+.mm-flow>.mm-inl{margin:1em 0}
+.mm-flow>.mm-inl:first-child{margin-top:0}
 .mm-mbody .mm-inl img{border-radius:.55em}
 .mm-ct{font-size:.6em;color:var(--time-c);white-space:nowrap;line-height:1.2;font-variant-numeric:tabular-nums}
 .mm-csys{align-self:center;text-align:center;font-size:.74em;line-height:1.66;margin:1.15em auto .35em;padding:.85em 1.25em;border-radius:1.05em;text-wrap:pretty;

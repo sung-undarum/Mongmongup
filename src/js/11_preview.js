@@ -111,7 +111,7 @@ const Preview={
     if(S.ui.rgn){ this.rgnEdit(); return; }
     const busyEdit=S.ui.panel||S.ui.sel;
     /* 모서리 + : 사진 창 더하기 — ‘사진 추가’를 눌렀을 때만 */
-    if(!busyEdit&&S.ui.addPhoto){
+    if(!busyEdit&&S.ui.addPhoto&&!S.ui.addInl){
       [['top',pw/2,0],['bottom',pw/2,ph],['left',0,ph/2],['right',pw,ph/2]].forEach(function(e){
         const b=el('button','edge-add','+'); b.title={top:'위',bottom:'아래',left:'왼쪽',right:'오른쪽'}[e[0]]+'에 사진 창 더하기';
         const off=(innerWidth<=860?4:22)/Preview.scale;
@@ -136,53 +136,114 @@ const Preview={
       }
       on(b,'click',()=>choosePhoto(n.getAttribute('data-slot')?'slot:bg':n.getAttribute('data-panel')));
     });
-    if(!busyEdit&&S.ui.addPhoto&&(this.th.layout==='chat'||this.th.layout==='memo')) this.inlAdds(o);
+    if(!busyEdit&&S.ui.addPhoto){
+      if(S.ui.addInl) this.inlAdds(o); else this.inlStart(o,pw,ph);
+      this.inlBars(o);
+    }
     if(S.ui.panel) this.panelEdit();
     if(S.ui.sel) this.handles();
     if(S.ui.editTheme&&!S.ui.sel&&!S.ui.panel) this.boxDrag();
     this.overflow();
   },
   /* 카톡 · 메모: 글 · 대사 사이마다 ＋ (그 자리에 사진), 넣은 사진에는 ✕ · 폭 */
+  /* 사진 추가 첫 단계: 가운데 ‘＋ 문단 내 삽입’ */
+  inlStart:function(o,pw,ph){
+    const b=el('button','inl-start','<b>＋</b><span>문단 내 삽입</span>');
+    b.title='글 · 대사 사이에 사진 넣기';
+    o.appendChild(b);
+    b.style.left=(pw/2*Preview.scale-b.offsetWidth/2)+'px'; b.style.top=(ph/2*Preview.scale-b.offsetHeight/2)+'px';
+    on(b,'click',()=>{ S.ui.addInl=true; Preview.overlays(); toast('문단 사이 ＋ 가로줄을 누르면 그 자리에 사진이 들어갑니다'); });
+  },
+  /* 둘째 단계: 문단 · 대사 사이마다 ＋ 가로줄 */
   inlAdds:function(o){
-    const pg=this.page, sc=Preview.scale, last=S.page>=S.pages-1;
-    const rows=[];
-    $$('.mm-msgs>[data-k],.mm-msgs>[data-inl],.mm-mbody>[data-k],.mm-mbody>[data-inl]',pg).forEach(function(n){
-      const r=Preview.rectOf(n), k=n.getAttribute('data-k'), id=n.getAttribute('data-inl');
-      const p=rows[rows.length-1];
-      if(k&&p&&p.k===k){ p.b=Math.max(p.b,r.y+r.h); return; }   /* 한 메모의 여러 줄은 한 덩어리 */
-      rows.push({k:k,id:id,t:r.y,b:r.y+r.h,x:r.x,w:r.w});
-    });
-    if(!rows.length) return;
+    const pg=this.page, sc=Preview.scale, lastPg=S.page>=S.pages-1;
     const inl=S.doc.inl||[], byId=id=>inl.find(x=>x.id===id);
-    const cx=rows.reduce((a,r)=>a+r.x+r.w/2,0)/rows.length;
-    const slot=function(y,spec,title){
-      const b=el('button','inl-add','+'); b.title=title;
-      b.style.left=(cx*sc-12)+'px'; b.style.top=(y*sc-12)+'px';
-      on(b,'click',()=>addInline(spec));
-      o.appendChild(b);
+    const groups=[], gi=new Map();
+    $$('.mm-flow>[data-k]:not(.mm-memo),.mm-flow>[data-inl],.mm-msgs>[data-k],.mm-msgs>[data-inl],.mm-mbody>[data-k],.mm-mbody>[data-inl]',pg).forEach(function(n){
+      const host=n.parentNode;
+      if(!gi.has(host)){ const c=Preview.rectOf(host); gi.set(host,groups.length); groups.push({x:c.x,w:c.w,rows:[]}); }
+      const G=groups[gi.get(host)], r=Preview.rectOf(n), k=n.getAttribute('data-k'), id=n.getAttribute('data-inl');
+      const p=G.rows[G.rows.length-1];
+      if(k&&p&&p.k===k){ p.b=Math.max(p.b,r.y+r.h); return; }   /* 한 문단(메모)의 여러 줄은 한 덩어리 */
+      G.rows.push({k:k,id:id,t:r.y,b:r.y+r.h});
+    });
+    const before=r=>{ if(r.k) return {at:r.k,pos:'before',first:false}; const x=byId(r.id); return x?{at:x.at,pos:x.pos||'before',beforeId:x.id}:null; };
+    const after=r=>{ if(r.k) return {at:r.k,pos:'after',first:false}; const x=byId(r.id); return x?{at:x.at,pos:x.pos||'before',afterId:x.id}:null; };
+    const gap=function(G,y,spec,title){
+      if(!spec) return;
+      const g=el('button','inl-gap','<i></i><b>+</b>'); g.title=title;
+      g.style.left=(G.x*sc)+'px'; g.style.width=(G.w*sc)+'px'; g.style.top=(y*sc-11)+'px';
+      on(g,'click',()=>addInline(spec));
+      o.appendChild(g);
     };
-    if(S.page===0) slot(rows[0].t-8,{at:'@top'},'맨 위에 사진');
-    for(let i=0;i<rows.length-1;i++){
-      const a=rows[i], c=rows[i+1], y=(a.b+c.t)/2;
-      let spec;
-      if(c.k) spec={at:c.k,pos:'before',first:false};
-      else if(a.k) spec={at:a.k,pos:'after',first:true};
-      else{ const x=byId(c.id); spec=x?{at:x.at,pos:x.pos||'before',beforeId:x.id}:null; }
-      if(spec) slot(y,spec,'여기에 사진');
-    }
-    if(last) slot(rows[rows.length-1].b+8,{at:'@end'},'맨 아래에 사진');
-    /* 넣은 사진: 빼기 · 폭 */
+    groups.forEach(function(G,i){
+      const R=G.rows; if(!R.length) return;
+      gap(G,R[0].t-6,i===0&&S.page===0?{at:'@top'}:before(R[0]),'여기에 사진');
+      for(let j=0;j<R.length-1;j++){
+        const a=R[j], c=R[j+1];
+        let spec;
+        if(c.k) spec={at:c.k,pos:'before',first:false};
+        else if(a.k) spec={at:a.k,pos:'after',first:true};
+        else spec=before(c);
+        gap(G,(a.b+c.t)/2,spec,'여기에 사진');
+      }
+      gap(G,R[R.length-1].b+6,i===groups.length-1&&lastPg?{at:'@end'}:after(R[R.length-1]),'여기에 사진');
+    });
+  },
+  /* 넣은 사진: 폭 · 빼기 · 원래 비율 / 아래 손잡이로 높이(잘라 보이기) · 사진을 끌어 보일 곳 */
+  inlBars:function(o){
+    const pg=this.page, sc=Preview.scale, inl=S.doc.inl||[];
     $$('[data-inl]',pg).forEach(function(n){
-      const id=n.getAttribute('data-inl'), x=byId(id); if(!x) return;
-      const im=$('.mm-inl-f',n)||n, r=Preview.rectOf(im);
+      const id=n.getAttribute('data-inl'), x=inl.find(v=>v.id===id); if(!x) return;
+      const im=$('img',n), f=$('.mm-inl-f',n)||n, r=Preview.rectOf(f);
+      const set=fn=>change(d=>{ const y=(d.inl||[]).find(v=>v.id===id); if(y) fn(y); });
       const bar=el('div','inl-bar');
       const wb=el('button',null,(x.w||100)+'%'); wb.title='폭 바꾸기';
-      on(wb,'click',()=>{ const W=[100,75,50,35], i=W.indexOf(x.w||100); change(d=>{ const y=(d.inl||[]).find(v=>v.id===id); if(y) y.w=W[(i+1)%W.length]; }); });
+      on(wb,'click',()=>{ const W=[100,75,50,35], i=W.indexOf(x.w||100); set(y=>{ y.w=W[(i+1)%W.length]; }); });
+      bar.appendChild(wb);
+      if(+x.h>0){ const rb=el('button',null,'원래 비율'); rb.title='자르지 않고 사진 비율대로'; on(rb,'click',()=>set(y=>{ delete y.h; delete y.oy; })); bar.appendChild(rb); }
       const xb=el('button',null,'✕'); xb.title='사진 빼기';
       on(xb,'click',()=>{ change(d=>{ d.inl=(d.inl||[]).filter(v=>v.id!==id); }); toast('사진을 뺐습니다'); });
-      bar.appendChild(wb); bar.appendChild(xb);
+      bar.appendChild(xb);
       bar.style.left=((r.x+r.w)*sc-6)+'px'; bar.style.top=(r.y*sc+6)+'px';
       o.appendChild(bar);
+      if(!im) return;
+      const nat=im.naturalWidth?im.naturalHeight/im.naturalWidth:(r.h/Math.max(1,r.w));
+      /* 아래 손잡이: 위아래로 끌어 높이 */
+      const hh=el('div','inl-hh','<i></i>'); hh.title='끌어서 높이 (위아래를 잘라 보입니다)';
+      hh.style.left=((r.x+r.w/2)*sc-22)+'px'; hh.style.top=((r.y+r.h)*sc-9)+'px';
+      o.appendChild(hh);
+      on(hh,'pointerdown',function(e){
+        e.preventDefault(); e.stopPropagation(); hh.setPointerCapture(e.pointerId);
+        const y0=e.clientY, h0=r.h/Math.max(1,r.w); let h=h0;
+        const mv=function(ev){
+          h=clamp(h0+(ev.clientY-y0)/sc/Math.max(1,r.w),.12,3);
+          im.style.aspectRatio=String(1/h); im.style.objectFit='cover'; if(!im.style.objectPosition) im.style.objectPosition='50% '+(x.oy==null?50:x.oy)+'%';
+          hh.style.top=((r.y+r.w*h)*sc-9)+'px';
+        };
+        const up=function(){
+          hh.removeEventListener('pointermove',mv); hh.removeEventListener('pointerup',up); hh.removeEventListener('pointercancel',up);
+          if(Math.abs(h-h0)<.005) return;
+          set(y=>{ if(Math.abs(h-nat)<.02){ delete y.h; delete y.oy; } else y.h=Math.round(h*1000)/1000; });
+        };
+        hh.addEventListener('pointermove',mv); hh.addEventListener('pointerup',up); hh.addEventListener('pointercancel',up);
+      });
+      /* 잘라 보일 때: 사진을 위아래로 끌어 보일 곳 */
+      if(+x.h>0&&nat>(+x.h)+.01){
+        const pan=el('div','inl-pan'); pan.title='끌어서 보일 곳 고르기';
+        pan.style.left=(r.x*sc)+'px'; pan.style.top=(r.y*sc)+'px'; pan.style.width=(r.w*sc)+'px'; pan.style.height=(r.h*sc)+'px';
+        o.insertBefore(pan,o.firstChild);
+        on(pan,'pointerdown',function(e){
+          e.preventDefault(); pan.setPointerCapture(e.pointerId);
+          const y0=e.clientY, oy0=x.oy==null?50:+x.oy, range=(nat-(+x.h))*r.w*sc; let oy=oy0;
+          const mv=function(ev){ oy=clamp(oy0-(ev.clientY-y0)/Math.max(1,range)*100,0,100); im.style.objectPosition='50% '+oy+'%'; };
+          const up=function(){
+            pan.removeEventListener('pointermove',mv); pan.removeEventListener('pointerup',up); pan.removeEventListener('pointercancel',up);
+            if(Math.abs(oy-oy0)>.5) set(y=>{ y.oy=Math.round(oy*10)/10; });
+          };
+          pan.addEventListener('pointermove',mv); pan.addEventListener('pointerup',up); pan.addEventListener('pointercancel',up);
+        });
+      }
     });
   },
   overflow:function(){
@@ -534,7 +595,7 @@ const Preview={
     tb('cut','나누기',()=>{ S.ui.split=true; S.ui.mark=null; S.ui.sel=null; S.ui.panel=null; document.body.classList.remove('marking'); scheduleRender(); },false,'이미지 나누기');
     if((S.doc.breaks||[]).length) tb('merge','합치기',()=>{ change(d=>{ d.breaks=[]; }); S.page=0; toast('한 장으로 합쳤습니다'); },false,'나눈 장 모두 합치기');
     tb('stk','스티커',()=>addSticker());
-    tb('img','사진 추가',()=>{ S.ui.addPhoto=!S.ui.addPhoto; S.ui.pageEdit=false; const ly=TH().layout; if(S.ui.addPhoto) toast(ly==='chat'||ly==='memo'?'글 · 대사 사이 ＋ 는 그 자리에 사진, 가장자리 ＋ 는 사진 창이 들어갑니다':'위 · 아래 · 왼쪽 · 오른쪽 ＋ 를 누르면 그쪽에 사진 창이 들어갑니다'); Preview.overlays(); Preview.under(); },S.ui.addPhoto,'가장자리에 사진 창 더하기');
+    tb('img','사진 추가',()=>{ S.ui.addPhoto=!S.ui.addPhoto; S.ui.addInl=false; S.ui.pageEdit=false; if(S.ui.addPhoto) toast('가장자리 ＋ 는 사진 창, 가운데 ‘＋ 문단 내 삽입’은 글 사이에 사진'); Preview.overlays(); Preview.under(); },S.ui.addPhoto,'사진 창 · 글 사이 사진 더하기');
     sep();
     [['del','삭제'],['mask','가리기'],['hl','형광펜']].forEach(m=>tb(m[0],m[1],()=>setMarkTool(S.ui.mark===m[0]?null:m[0]),S.ui.mark===m[0]));
     sep();
@@ -657,10 +718,11 @@ async function addInline(spec){
     d.inl=d.inl||[];
     let i=-1;
     if(spec.beforeId) i=d.inl.findIndex(v=>v.id===spec.beforeId);
+    else if(spec.afterId){ i=d.inl.findIndex(v=>v.id===spec.afterId); if(i>=0) i++; }
     else if(spec.first) i=d.inl.findIndex(v=>v.at===it.at&&(v.pos||'before')===it.pos);
-    if(i>=0) d.inl.splice(i,0,it); else d.inl.push(it);
+    if(i>=0&&i<d.inl.length) d.inl.splice(i,0,it); else d.inl.push(it);
   });
-  toast('사진을 넣었습니다 — ‘사진 추가’ 중에는 사진 옆 % 로 폭을, ✕ 로 빼기');
+  toast('사진을 넣었습니다 — 아래 손잡이로 높이, 사진 옆 % 로 폭, ✕ 로 빼기');
 }
 async function addPanel(side){
   const asset=await PhotoPick.open({kind:'photos',crop:'new',title:{top:'위',bottom:'아래',left:'왼쪽',right:'오른쪽'}[side]+'에 사진 창 더하기'});

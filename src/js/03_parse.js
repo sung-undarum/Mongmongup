@@ -130,8 +130,10 @@ function lineKind(segs,explicit){
 /* ---------- 화자 ---------- */
 const NOT_A_NAME=/[.,!?…"'“”‘’()[\]{}<>/\\~]|\d{1,2}\s*$|^(주의|참고|경고|팁|메모|시간|장소|날짜|상태|tip|note|ps|p\.s)$/i;
 /* 이름 + 구분 기호 + 대사:  하킴 | "…"  /  이름: 대사  /  @이름 » 대사  /  **이름** ｜ 대사 */
-const SEP_CH='|｜:：/／>›»▶▷►→~∥·•⋮–—\\-';
-const SEP_RE=new RegExp('^\\s*@?\\**\\s*([^\\s"“”\'‘’「」『』(\\[<#*'+SEP_CH+'][^"“”\'‘’「『\\n*'+SEP_CH+']{0,15}?)\\s*\\**\\s*(\\|\\||>>|->|-{1,2}|[|｜:：/／>›»▶▷►→~∥·•⋮–—])\\s*\\**\\s*(\\S[\\s\\S]*)$');
+const SEP_CH='|｜:：/／>›»▶▷►→~∥·•⋮–—Ιǀ│┃∣¦ㅣ\\-';
+const SEP_RE=new RegExp('^\\s*@?\\**\\s*([^\\s"“”\'‘’「」『』(\\[<#*'+SEP_CH+'][^"“”\'‘’「『\\n*'+SEP_CH+']{0,15}?)\\s*\\**\\s*(\\|\\||>>|->|-{1,2}|[|｜:：/／>›»▶▷►→~∥·•⋮–—Ιǀ│┃∣¦ㅣ])\\s*\\**\\s*(\\S[\\s\\S]*)$');
+/* 막대 모양 글자는 모두 | 로 본다 (그리스 Ι · 세로줄 · 한글 ㅣ 등) */
+const BAR_LIKE=/^[|｜Ιǀ│┃∣¦ㅣ]$/;
 function okName(nm){
   nm=String(nm||'').trim();
   return nm.length>=1&&nm.length<=14&&nm.split(/\s+/).length<=2&&!NOT_A_NAME.test(nm)&&!/^https?$/i.test(nm)&&!/^\d+$/.test(nm);
@@ -146,6 +148,9 @@ function learnSeps(lines){
     s.n++; if(/^[“"「『‘'«]/.test(m[3])) s.q++; s.names[nm]=(s.names[nm]||0)+1;
   });
   const ok=new Set([':','：']);
+  /* 막대 모양끼리는 같은 기호로 센다 */
+  const bar=Object.keys(st).filter(k=>BAR_LIKE.test(k));
+  if(bar.length>1){ const B={n:0,q:0,names:{}}; bar.forEach(k=>{ const s=st[k]; B.n+=s.n; B.q+=s.q; Object.keys(s.names).forEach(nm=>{ B.names[nm]=(B.names[nm]||0)+s.names[nm]; }); }); bar.forEach(k=>{ st[k]=B; }); }
   Object.keys(st).forEach(function(sep){
     const s=st[sep], c=Object.keys(s.names).map(k=>s.names[k]);
     if(s.q>=1||(s.n>=2&&(c.some(x=>x>=2)||c.length>=2))) ok.add(sep);
@@ -165,6 +170,9 @@ function speakerOf0(line,known,seps){
   if(m&&!NOT_A_NAME.test(m[1].trim())) return {who:m[1].trim(),rest:m[2]};
   m=SEP_RE.exec(line);
   if(m&&okName(m[1])&&(seps||new Set([':','：'])).has(m[2])) return {who:m[1].trim(),rest:m[3]};
+  /* 이름 I "대사" — 알파벳 I · l 을 막대 삼아 쓴 경우 (이름이 한글이고 바로 따옴표가 올 때만) */
+  m=/^\s*([가-힣][^\s"“”'‘’「」『』]{0,13}(?:\s[가-힣][^\s"“”'‘’「」『』]{0,9})?)\s+[Il]\s+([“"「『][\s\S]*)$/.exec(line);
+  if(m&&okName(m[1])) return {who:m[1].trim(),rest:m[2]};
   /* [이름] 대사 */
   m=/^\s*[\[【]\s*([^\]】\n]{1,14}?)\s*[\]】]\s*(\S[\s\S]*)$/.exec(line);
   if(m&&!NOT_A_NAME.test(m[1])&&!/ooc/i.test(m[1])) return {who:m[1].trim(),rest:m[2]};
@@ -175,6 +183,33 @@ function speakerOf0(line,known,seps){
   }
   return null;
 }
+/* 외국어 대사 · 한국어 뜻풀이 가르기 */
+function scriptMix(t){
+  t=String(t||'').replace(/<[^>]+>/g,'');
+  const ko=(t.match(/[가-힣]/g)||[]).length;
+  const fo=(t.match(/[A-Za-zÀ-ÖØ-öø-ÿĀ-ž\u0400-\u04FF\u3040-\u30FF\u4E00-\u9FFF]/g)||[]).length;
+  return {ko:ko,fo:fo,foreign:fo>=3&&ko/(ko+fo)<.15,korean:ko>=2&&ko/(ko+fo)>.5};
+}
+/* 외국어 대사 바로 뒤의 한국어 줄이 그 뜻인가: 괄호 · 따옴표로 감쌌거나, 짧고 지문처럼 ‘~다.’로 끝나지 않을 때 */
+function glossOf(prevText,line){
+  const t=String(line||'').trim(); if(!t) return null;
+  const m=/^[(（\[『「"“'‘]([\s\S]+)[)）\]』」"”'’]$/.exec(t);
+  const inner=m?m[1].trim():t;
+  const k=scriptMix(inner); if(!k.korean) return null;
+  if(m) return inner;
+  const plen=String(prevText||'').replace(/<[^>]+>/g,'').length;
+  if(/다[.。…]*["”]?\s*$/.test(inner)) return null;
+  if(inner.length>Math.max(60,plen*1.8)) return null;
+  return inner;
+}
+/* 이름만 있는 짧은 줄 (다음 줄이 ‘: 대사’ 처럼 기호로 시작할 때 화자로 본다) */
+function nameLine(L){
+  const t=String(L||'').trim();
+  if(!t||t.length>20||/[.,!?…"'“”‘’「」『』()\[\]<>:：|｜]/.test(t)) return '';
+  if(t.split(/\s+/).length>4) return '';
+  return t;
+}
+const LEAD_SEP=/^\s*[:：|｜Ιǀ│┃∣¦ㅣ»›]\s*/;
 /* a line that only names who speaks next (rofan export label, ■ 이름, **이름**) */
 function labelOf(line,known){
   let m=/^\s*(?:[▪▫■□●•◆◇▶▸➤]︎?\s*)\**\s*([^*\n]{1,16}?)\s*\**\s*$/.exec(line);
@@ -422,7 +457,8 @@ function parseTextDoc(src,opt,known){
   const lines=src.split('\n');
   const seps=learnSeps(lines);
   const blocks=[];
-  let gap=false,label='';
+  let gap=false,label='',once='';
+  const nextLine=i=>{ for(let j=i+1;j<lines.length;j++){ if(lines[j].trim()) return lines[j]; } return ''; };
   for(let i=0;i<lines.length;i++){
     const L=lines[i];
     if(!L.trim()){ gap=blocks.length>0; continue; }
@@ -441,10 +477,23 @@ function parseTextDoc(src,opt,known){
     if(m&&opt.md!=='raw'){ blocks.push({type:'hd',kind:'x',text:m[2],lv:m[1].length,gap:gap}); gap=false; continue; }
     const lb=labelOf(L,known);
     if(lb){ label=lb; continue; }
+    /* 이름만 있는 줄 다음 줄이 ‘: 대사’ — 그 한 줄의 화자 */
+    const nl=nameLine(L);
+    if(nl&&LEAD_SEP.test(nextLine(i))&&!LEAD_SEP.test(L)){ once=nl; continue; }
     let who='',text=L,explicit=false;
-    const sp=speakerOf(L,known,seps);
-    if(sp){ who=sp.who; text=sp.rest; explicit=true; }
-    else if(label) who=label;
+    if(once&&LEAD_SEP.test(L)){ who=once; text=L.replace(LEAD_SEP,''); explicit=true; once=''; }
+    else{
+      once='';
+      const sp=speakerOf(L,known,seps);
+      if(sp){ who=sp.who; text=sp.rest; explicit=true; }
+      else if(label) who=label;
+    }
+    /* 외국어 대사 바로 뒤 한국어 뜻풀이는 그 대사에 붙인다 */
+    const pb=blocks[blocks.length-1];
+    if(pb&&pb.type==='p'&&pb.kind==='d'&&!pb.gloss&&!explicit&&scriptMix(pb.text).foreign){
+      const g=glossOf(pb.text,L);
+      if(g){ pb.gloss=g; gap=false; continue; }
+    }
     let segs=segment(text,mode,opt);
     /* '이름: 대사' 처럼 화자가 분명한데 따옴표가 없으면 그 줄은 대사다 */
     if(explicit&&mode!=='none'&&!segs.some(g=>g.k==='d'||g.k==='t')&&!/^\s*\*[^*]/.test(text)) segs=segs.map(g=>({k:'d',s:g.s}));

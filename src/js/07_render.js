@@ -56,6 +56,18 @@ function autoMe(ctx){
   ctx._me=ctx.P.me||'';
   return ctx._me;
 }
+function hslOf(c){
+  const C=parseColor(c), r=C.r/255, g=C.g/255, b=C.b/255, mx=Math.max(r,g,b), mn=Math.min(r,g,b), l=(mx+mn)/2, d=mx-mn;
+  let h=0, s=0;
+  if(d){ s=d/(1-Math.abs(2*l-1)); h=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4; h*=60; if(h<0) h+=360; }
+  return {h:h,s:s,l:l};
+}
+function hslHex(h,s,l){
+  s=clamp(s,0,1); l=clamp(l,0,1);
+  const c=(1-Math.abs(2*l-1))*s, x=c*(1-Math.abs((h/60)%2-1)), m=l-c/2;
+  const t=h<60?[c,x,0]:h<120?[x,c,0]:h<180?[0,c,x]:h<240?[0,x,c]:h<300?[x,0,c]:[c,0,x];
+  return toHex({r:(t[0]+m)*255,g:(t[1]+m)*255,b:(t[2]+m)*255,a:1});
+}
 /* 색을 정하지 않은 화자에게 나오는 순서대로 맑은 색 (바탕이 어두우면 밝게) */
 const FRESH=['#3B82F6','#F26B5B','#12A88A','#8B5CF6','#E39A12','#E0518F','#2BA3C7','#6D8F2E'];
 function freshTint(ctx,name){
@@ -190,14 +202,15 @@ function segParts(g,th){
   return null;
 }
 function lineHtml(b,th){
-  if(!b.segs) return inlineHtml(b.text||'',th.md);
+  const gl=b.gloss?'<span class="mm-gloss">'+inlineHtml(b.gloss,th.md)+'</span>':'';
+  if(!b.segs) return inlineHtml(b.text||'',th.md)+gl;
   const cls={d:'mm-d',n:'mm-n',t:'mm-t'}, md=th.md;
   const q=c=>c?'<span class="mm-q">'+esc(c)+'</span>':'';
   return b.segs.map(function(g){
     const p=segParts(g,th);
     const h=p?inlineHtml(p[0],md)+q(p[1])+inlineHtml(p[2],md)+q(p[3])+inlineHtml(p[4],md):inlineHtml(g.s,md);
     return cls[g.k]?'<span class="'+cls[g.k]+'">'+h+'</span>':h;
-  }).join('');
+  }).join('')+gl;
 }
 /* 예전 표시(따옴표까지 센 자리)를 따옴표 뺀 자리로 — 그 문서의 테마로 그렸을 때 기준 */
 function markQuoteFix(doc){
@@ -299,8 +312,24 @@ function inlPhotos(ctx,at,pos){
 function inlEl(x,ctx,side){
   const w=el('div','mm-inl'+(side?' '+side:'')); w.setAttribute('data-inl',x.id);
   const im=el('img'); im.alt=''; im.src=Assets.url(x.asset);
+  /* 높이를 정해 두면 글상자 폭을 채운 채 위아래를 잘라 보인다 (h = 높이 ÷ 폭) */
+  if(+x.h>0){ im.style.aspectRatio=String(1/(+x.h)); im.style.objectFit='cover'; im.style.objectPosition='50% '+(x.oy==null?50:+x.oy)+'%'; }
   const f=el('div','mm-inl-f'); f.style.width=(x.w||100)+'%'; f.appendChild(im); w.appendChild(f);
   return w;
+}
+/* 카톡 · 메모 밖의 테마: 글 흐름 안 문단 앞뒤에 끼운다 */
+function inlInto(flow,ctx,first,last){
+  const L=ctx.doc.inl||[]; if(!L.length) return;
+  const rows=Array.prototype.filter.call(flow.children,n=>n.getAttribute&&n.getAttribute('data-k'));
+  const firstOf={}, lastOf={};
+  rows.forEach(n=>{ const k=n.getAttribute('data-k'); if(!firstOf[k]) firstOf[k]=n; lastOf[k]=n; });
+  Object.keys(firstOf).forEach(function(k){
+    inlPhotos(ctx,k,'before').forEach(x=>flow.insertBefore(inlEl(x,ctx),firstOf[k]));
+    let ref=lastOf[k];
+    inlPhotos(ctx,k,'after').forEach(x=>{ const n=inlEl(x,ctx); ref.parentNode.insertBefore(n,ref.nextSibling); ref=n; });
+  });
+  if(first&&ctx.pi===0){ const top=inlPhotos(ctx,'@top'); for(let i=top.length-1;i>=0;i--) flow.insertBefore(inlEl(top[i],ctx),flow.firstChild); }
+  if(last&&ctx.pi===ctx.last) inlPhotos(ctx,'@end').forEach(x=>flow.appendChild(inlEl(x,ctx)));
 }
 const LAYOUT={
   prose:function(blocks,ctx,flow){
@@ -725,6 +754,7 @@ function buildPage(blocks,ctx,pi,total){
     if(bi===0&&regionHalo) flow.style.textShadow='0 0 .18em '+withAlpha(regionHalo,.9)+',0 0 .5em '+withAlpha(regionHalo,.7);   /* 양쪽 맞춤은 글자 단위로 끊어야 띄어쓰기가 벌어지지 않는다 */
     ctx.pi=pi; ctx.last=total-1;
     (LAYOUT[th.layout]||LAYOUT.prose)(parts[bi]||[],ctx,flow);
+    if(th.layout!=='chat'&&th.layout!=='memo') inlInto(flow,ctx,bi===0,bi===(two?1:0));
     box.appendChild(flow);
     boxes.appendChild(box);
   });
@@ -839,7 +869,12 @@ function setVars(page,th){
     v['--m-stat']=pgDark?'#FFFFFF':'#0B0D10'; v['--m-home']=pgDark?'rgba(255,255,255,.24)':'rgba(0,0,0,.24)'; v['--m-cb']=withAlpha(M.sub,.6);
   }
   v['--page-bg']=pageBgColor(th);
-  if(th.layout==='ooc'){ const bb=String(th.dlg.bubBg||'#f2f3f5').slice(0,7), pg=pageBgColor(th), dkp=lum(pg)<.4; v['--note-bg']=mix(bb,pg,.55); v['--note-bd']=mix(bb,dkp?'#ffffff':'#000000',.13); }
+  if(th.layout==='ooc'){
+    /* 지문 상자: 말풍선 색과 같은 색조(色相)로 — 바탕은 훨씬 옅게, 왼쪽 줄은 같은 색조로 조금 진하게 */
+    const bb=String(th.dlg.bubBg||'#f2f3f5').slice(0,7), pg=pageBgColor(th), dkp=lum(pg)<.4, H=hslOf(bb);
+    if(dkp){ v['--note-bg']=mix(bb,pg,.78); v['--note-bd']=hslHex(H.h,H.s,Math.min(.82,H.l+.16)); }
+    else{ v['--note-bg']=mix(hslHex(H.h,Math.min(1,H.s*1.1),1-(1-H.l)*.32),pg,.15); v['--note-bd']=hslHex(H.h,Math.max(H.s,.1),Math.max(.62,H.l-.13)); }
+  }
   const T=th.term||{}; v['--term-bar']=T.barBg||'#c4c4cc'; v['--term-barc']=T.barC||'#0b0ba8'; v['--term-frame']=T.frameC||'#e6e6f2';
   Object.keys(v).forEach(k=>page.style.setProperty(k,String(v[k])));
 }

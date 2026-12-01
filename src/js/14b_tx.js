@@ -58,6 +58,26 @@ function txParse(){
   TX._pk=sig; TX._parsed=P;
   return P;
 }
+/* 응답 구분(유저/캐릭터 표시)이 없는 글: 우리 파서로 지문 · 대사 · 화자 · 뜻풀이를 읽는다 */
+function txStructured(P){ return !!(P&&P.blocks&&P.blocks.some(b=>b.owner&&b.ownerWeak===false)); }
+function txPlainChunks(){
+  const html=TX.st.src.html||''; if(!html.trim()) return [];
+  const known=txKnown();
+  const k=TX._pk+'|'+known.map(x=>x.name).join(',');
+  if(TX._plainK===k) return TX._plain;
+  const R=parseDoc(htmlToMarked(html),{fmt:'text',mode:'auto',split:'line',thought:true,guess:false,known:known});
+  const out=[]; let n=0;
+  const push=(kind,text,who)=>out.push({id:'q'+(n++),kind:kind,text:text,owner:'',color:'',fromTable:false,fromDetails:false,blockId:'plain',who:who||''});
+  R.blocks.forEach(function(b){
+    if(b.type==='hr'){ push('normal',b.text||'───'); return; }
+    if(b.type==='html'){ const t=TXL.htmlToPlainText(b.html||'').trim(); if(t) push('normal',t); return; }
+    const t=(b.segs?b.segs.map(g=>g.s).join(''):(b.text||'')).trim(); if(!t) return;
+    push(b.kind==='n'?'scene':'normal',t,b.kind!=='n'&&b.who&&!b.guess?b.who:'');
+    if(b.gloss) push('gloss',b.gloss);
+  });
+  TX._plainK=k; TX._plain=out;
+  return out;
+}
 /* 화면 대신 옵션 · 결정을 넘기고 */
 function txPrep(){
   const O=TX.st.opt, X=TXL.O;
@@ -88,11 +108,11 @@ function txRender(chunks,o){
       else return;
     }
     if(O.removeDecor&&!prot){ if(TXL.isDecorOnlyParagraph(t,keep)) return; t=TXL.removeDecorLines(t,keep); if(!t) return; }
-    let kind=c.kind==='scene'?'scene':'normal';
+    let kind=c.kind==='scene'?'scene':c.kind==='gloss'?'gloss':'normal';
     if(kind==='normal'&&TXL.isDecorOnlyParagraph(t,keep)) kind='decor';
-    if(prot) kind=kind==='scene'?'scene':'keep';
+    if(prot&&kind!=='gloss') kind=kind==='scene'?'scene':'keep';
     if(kind==='scene'||kind==='keep') t=TXL.normalizeBlankLinesInsideCell(t);
-    out.push({id:c.id,key:txKey(c.text),blockId:c.blockId,owner:c.owner||'',kind:kind,text:t,who:'',whoSrc:'',pre:''});
+    out.push({id:c.id,key:txKey(c.text),blockId:c.blockId,owner:c.owner||'',kind:kind,text:t,who:c.who||'',whoSrc:c.who?'prefix':'',pre:''});
   });
   return out;
 }
@@ -135,10 +155,20 @@ function txSpeakers(items){
   });
   let pend='', lastScene=null, lastBlock='';
   const out=[];
+  let prevDlg=null;
   items.forEach(function(it){
-    if(it.blockId!==lastBlock){ pend=''; lastScene=null; lastBlock=it.blockId; }
+    if(it.blockId!==lastBlock){ pend=''; lastScene=null; lastBlock=it.blockId; prevDlg=null; }
+    /* 외국어 대사 바로 뒤 한국어 뜻풀이 */
+    if(it.kind!=='gloss'&&prevDlg&&(it.kind==='normal'||it.kind==='scene')&&scriptMix(prevDlg.text).foreign){
+      const g=glossOf(prevDlg.text,it.text);
+      if(g){ it.kind='gloss'; it.text=g; }
+    }
+    if(it.kind==='gloss'){ prevDlg=null; out.push(it); return; }
+    prevDlg=null;
     if(it.kind==='scene'){ lastScene=it; out.push(it); return; }
     if(it.kind!=='normal'){ out.push(it); return; }
+    prevDlg=it;
+    if(it.who){ found[it.who]=(found[it.who]||0)+1; pend=''; out.push(it); return; }   /* 우리 파서가 이미 찾은 화자 */
     /* 이름만 있는 줄: 다음 대사의 화자 */
     const first=it.text.split('\n')[0], restLines=it.text.split('\n').slice(1).join('\n').trim();
     const lb=labelOf(first,known);
@@ -171,9 +201,12 @@ function txSpeakers(items){
 function txAssign(items){
   const sp=TX.st.sp, ov=sp.ovr||{}, story=sp.mode==='story';
   const off=new Set((sp.names||[]).filter(n=>n.off).map(n=>n.name));
+  let prev=null;
   items.forEach(function(it){
     const o=ov[it.key];
     it.role=it.owner==='user'?'user':'char';
+    if(it.kind==='gloss'){ it.spk=prev?prev.spk:''; prev=it; return; }   /* 뜻풀이는 앞 대사의 화자 */
+    prev=it;
     if(it.kind==='scene'||it.kind==='decor'||it.kind==='keep'){ it.spk=it.kind==='scene'?'@narr':''; }
     else if(it.owner==='user') it.spk=txUserName();
     else if(it.who&&!off.has(it.who)) it.spk=it.who;
@@ -195,7 +228,8 @@ function txRun(){
   const st=TX.st;
   txPrep();
   const P=txParse();
-  let chunks=P.chunks.slice(), blocks=P.blocks.slice();
+  const structured=txStructured(P);
+  let chunks=structured?P.chunks.slice():txPlainChunks(), blocks=structured?P.blocks.slice():[];
   if((st.range.start||'').trim()||(st.range.end||'').trim()){
     chunks=TXL.sliceChunksByStartEnd(chunks,st.range.start,st.range.end);
     const ids=new Set(chunks.map(c=>c.blockId)); blocks=blocks.filter(b=>ids.has(b.id));
@@ -258,6 +292,7 @@ function txGroups(target){
     let last=null;
     g.paras.forEach(function(p,i){
       p.lab=''; p.labRole='';
+      if(p.kind==='gloss'){ p.show=p.out; return; }   /* 뜻풀이: 이름표 없이 앞 대사에 붙는다 */
       if(!lab){ p.show=(p.pre||'')+p.out; return; }
       let who=p.spk, role=g.owner==='user'?'user':'char';
       if(who==='@narr'){ if(story&&sp.narr.label&&g.owner!=='user'){ who=sp.narr.name||'나레이션'; role='narr'; } else who=''; }
@@ -287,9 +322,11 @@ function txOut(target){
   const sp=TX.st.sp, O=TX.st.opt, groups=txGroups(target), inline=sp.style==='inline';
   const tight=O.removeEmptyLines, cell=O.removeCellEmptyLines;
   const blocks=groups.map(function(g){
-    const ps=g.paras.map(function(p){
-      if(!p.lab) return p.show;
-      return inline?txLabelText(p.lab)+': '+p.show:txLabelText(p.lab)+'\n'+p.show;
+    const ps=[];
+    g.paras.forEach(function(p){
+      if(p.kind==='gloss'&&ps.length){ ps[ps.length-1]+='\n'+p.show; return; }   /* 뜻풀이는 대사 바로 아래 줄 */
+      if(!p.lab){ ps.push(p.show); return; }
+      ps.push(inline?txLabelText(p.lab)+': '+p.show:txLabelText(p.lab)+'\n'+p.show);
     });
     return ps.join(tight||cell||g.input?'\n':'\n\n');
   });
@@ -317,7 +354,7 @@ function txParaHtml(p,o){
   let body=txInline(p.show);
   if(paint==='line'&&p.kind==='normal'&&p.spk&&p.spk!=='@narr'&&TX.st.sp.on&&(o.target==='preview'||txLabelsOn(o.target))) body='<span style="color:'+txColor(p.spk,p.owner==='user'?'user':'char')+'">'+body+'</span>';
   const lab=p.lab?'<b class="lab"'+(paint!=='none'?' style="color:'+col+'"':'')+'>'+esc(txLabelText(p.lab))+(inline?':':'')+'</b>':'';
-  const cls='p '+(p.kind==='scene'||p.asNarr?'scene':p.kind==='normal'?'dlg':'etc');
+  const cls='p '+(p.kind==='scene'||p.asNarr?'scene':p.kind==='normal'?'dlg':p.kind==='gloss'?'gloss':'etc');
   const da=o.target==='preview'?' data-k="'+p.key+'"'+(p.ovr?' data-ov="1"':'')+(p.whoSrc==='guess'?' data-guess="1"':''):'';
   if(!lab) return '<p class="'+cls+'"'+da+'>'+body+'</p>';
   return inline?'<p class="'+cls+'"'+da+'>'+lab+' '+body+'</p>':'<div class="lb"'+(paint!=='none'?' style="color:'+col+'"':'')+'>'+esc(txLabelText(p.lab))+'</div><p class="'+cls+'"'+da+'>'+body+'</p>';
@@ -566,3 +603,4 @@ function txLoadText(raw,name){
   TX.save(); txSrcPaint(); txRun();
   toast('불러왔습니다 — '+(TX.res?TX.res.items.length:0)+'문단');
 }
+
