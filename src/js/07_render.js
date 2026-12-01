@@ -753,6 +753,8 @@ function buildPage(blocks,ctx,pi,total){
       if(bx.ah==='left') box.style.left=x+'px'; else if(bx.ah==='right') box.style.right=(-x)+'px'; else { box.style.left='50%'; tx='calc(-50% + '+x+'px)'; }
       if(bx.av==='top') box.style.top=y+'px'; else if(bx.av==='bottom') box.style.bottom=(-y)+'px'; else { box.style.top='50%'; ty='calc(-50% + '+y+'px)'; }
       box.style.transform='translate('+tx+','+ty+')';
+      /* 꾹 눌러 옮길 수 있는 글상자 — 손으로 옮긴 자리(doc.rgnT[테마][장])는 그린 뒤 placeManual() 이 놓는다 */
+      if(bi===0&&!canvasFill){ box.setAttribute('data-mv','1'); page._boxP={w:P.w,h:P.h,pad:P.pad}; page._boxMan=rgnOf(doc,th.id)[pi]||null; }
     }else{
       if(w) box.style.width=w+'px';
       box.style.maxWidth='100%';
@@ -877,7 +879,7 @@ function setVars(page,th){
     v['--'+p[0]+'-c']=p[1].color||(p[0]==='tht'?(th.nar.color||t.color):t.color);
     v['--'+p[0]+'-w']=+p[1].w&&fontVarRange(t.font)?+p[1].w:p[1].bold?700:'inherit';   /* 가변 글꼴이면 굵기 슬라이더(w), 아니면 굵게 켜기 */ v['--'+p[0]+'-i']=p[1].italic?'italic':'normal'; v['--'+p[0]+'-o']=p[1].op==null?1:p[1].op;
   });
-  v['--av']=sp.size+'px'; v['--av-r']=sp.shape==='circle'?'50%':sp.shape==='round'?'28%':'6px'; v['--av-gap']=sp.gap+'px';
+  v['--av']=sp.size+'px'; v['--av-r']=sp.shape==='circle'?'50%':sp.shape==='round'?'28%':'6px'; v['--av-gap']=Math.max(4,Math.round((+sp.gap||0)*f*10)/10)+'px';   /* 프사 ↔ 이름 · 대사: 행간을 따라 같은 비율로 (테마 기본 행간 기준) */
   v['--nm-fs']=sp.nameSize+'px'; v['--nm-w']=sp.nameW||700; v['--nm-gap']=(sp.nameGap||0)+'px'; v['--nm-c']=sp.nameColor==='char'?t.color:sp.nameColor;
   v['--cgap']='calc(var(--pgap) * .45)';
   v['--bub-bg']=th.dlg.bubBg; v['--bub-c']=th.dlg.bubC||'inherit'; v['--bub-r']=th.dlg.bubR+'px'; v['--bub-bw']=(th.dlg.bubBw||0)+'px'; v['--bub-bc']=th.dlg.bubBc;

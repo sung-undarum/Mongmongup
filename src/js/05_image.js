@@ -297,7 +297,19 @@ function darkIn(g,x0,y0,x1,y1){ const C=g.cols+1, I=g.I; return I[y1*C+x1]-I[y0*
 function offIn(n,root){ let x=0,y=0; while(n&&n!==root){ x+=n.offsetLeft; y+=n.offsetTop; n=n.offsetParent; } return {x:x,y:y}; }
 /* 글상자 크기를 실제로 재서, 덮는 자리가 가장 어두운(판화 2: 더 넓은 쪽 명도) 곳에 둔다.
    손으로 옮긴 자리(doc.rgn)가 있으면 그대로 */
+/* 다른 테마의 글상자: 손으로 옮긴 자리(장 기준 비율 x · y · 폭)가 있으면 그 자리에 */
+function placeManual(page){
+  if(typeof Preview!=='undefined'&&Preview._rgnSt&&Preview.page===page) return;
+  const box=page.querySelector('.mm-box[data-mv]'), M=page._boxMan, P=page._boxP; if(!box||!M||!P) return;
+  const host=box.offsetParent||page, co=offIn(host,page);
+  if(+M.w) box.style.width=clamp(Math.round(M.w*P.w),120,P.w)+'px';
+  const bw=box.offsetWidth, bh=box.offsetHeight;
+  const L=clamp((+M.x||0)*P.w,0,Math.max(0,P.w-bw)), T=clamp((+M.y||0)*P.h,0,Math.max(0,P.h-bh));
+  box.style.right='auto'; box.style.bottom='auto'; box.style.transform='none';
+  box.style.left=(L-co.x)+'px'; box.style.top=(T-co.y)+'px';
+}
 function placeRegion(page){
+  placeManual(page);
   if(typeof Preview!=='undefined'&&Preview._rgnSt&&Preview.page===page) return;
   const box=page.querySelector('.mm-box[data-rgn]'); if(!box) return;
   const R=page._rgn, P=page._rgnP; if(!R||!R.grid||!P) return;

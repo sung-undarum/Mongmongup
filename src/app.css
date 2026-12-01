@@ -407,6 +407,12 @@ body.marking .pagehost .mm-hl,body.marking .pagehost .mm-mask,body.marking .page
 .ccard .ed svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .ccard:hover .ed{background:var(--fill)}
 .citem.open{grid-column:1/-1}
+/* 글상자 옮기기: 가장자리 · 가운데에 붙을 때 안내선 */
+.snap-g{position:absolute;pointer-events:none;z-index:6;background:#f0a020}
+.snap-g.v{top:0;bottom:0;width:1px;margin-left:-.5px}
+.snap-g.h{left:0;right:0;height:1px;margin-top:-.5px}
+.snap-g[hidden]{display:none}
+.rgn-bar .seg button{height:26px;padding:0 6px}
 .citem .cside{display:flex;flex-direction:column;gap:4px;flex:0 0 auto}
 .citem .cside svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .citem{display:flex;gap:9px;align-items:center;padding:8px;border-radius:10px;background:var(--panel-solid);box-shadow:var(--shadow-1)}
