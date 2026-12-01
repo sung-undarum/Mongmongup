@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.1323 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.1359 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='20261201.1323';
+const VERSION='20261201.1359';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -105,7 +105,9 @@ const ICONS={
   ar:'<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>',
   aj:'<path d="M4 6h16M4 10h16M4 14h16M4 18h16"/>',
   pen:'<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
+  grip:'<circle cx="9" cy="6" r="1.3"/><circle cx="15" cy="6" r="1.3"/><circle cx="9" cy="12" r="1.3"/><circle cx="15" cy="12" r="1.3"/><circle cx="9" cy="18" r="1.3"/><circle cx="15" cy="18" r="1.3"/>',
   up:'<path d="M6 15l6-6 6 6"/>',
+  search:'<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
   /* 놓는 자리: 가로 좌 · 중 · 우 / 세로 상 · 중 · 하 */
   xl:'<path d="M4 4v16"/><rect x="7.5" y="8" width="9" height="8" rx="1.5"/>',
   xc:'<path d="M12 3.5v4.5M12 16v4.5"/><rect x="7.5" y="8" width="9" height="8" rx="1.5"/>',
@@ -784,8 +786,8 @@ function nameSepLine(L){ const m=NAME_SEP_LINE.exec(String(L||'')); return m&&ok
 /* ---------- 예시로 배운 읽는 방법 ----------
    예시 한 덩어리(화자 이름부터 대사 끝까지, 해석이 있으면 해석까지)와 그 화자 이름 → 규칙
    {id, head:'inline'|'line', pre, post, gloss:null|{pre,post}|{ko:true}, name, ex}
-   · inline : 이름 + 꾸밈 + 대사가 한 줄      【프로메테우스】 "…"  /  프로메테우스 » "…"
-   · line   : 이름(+꾸밈)만 한 줄, 다음 줄이 대사   ⟪프로메테우스⟫ ↵ "…"
+   · inline : 이름 + 꾸밈 + 대사가 한 줄      【엘리오】 "…"  /  엘리오 » "…"
+   · line   : 이름(+꾸밈)만 한 줄, 다음 줄이 대사   ⟪엘리오⟫ ↵ "…"
    · gloss  : 대사 뒤 해석 줄의 꼴 — 앞뒤 꾸밈((…) · → …)이 있으면 그것, 없으면 외국어 대사 뒤 한국어 줄
    별표(**)는 꾸밈으로 보지 않는다(텍스트 발췌는 굵게 표시를 먼저 걷는다) */
 const RULE_OPEN=/^[“"「『‘'«(（\[]/;
@@ -1081,6 +1083,23 @@ function memoWhenLabel(w){
 }
 
 /* ---------- 본체 ---------- */
+/* 앱에서 긁어 오며 줄이 합쳐진 채팅 · 메모: 한 줄에 머리(<보낸 사람 / 발신시간 … >)와 내용이 붙어 있으면 머리를 제 줄로 떼어 낸다.
+   <b> 같은 꾸밈 태그는 머리가 아니라 그대로 둔다 */
+function splitHeads(raw){
+  if(raw.indexOf('<')<0) return raw;
+  return raw.split('\n').map(function(L){
+    if(L.indexOf('<')<0||headInner(L)!=null) return L;
+    const re=/<[^<>\n]*>/g, parts=[]; let m, last=0;
+    while((m=re.exec(L))){
+      const h=m[0]; if(!(chatHead(h)||memoHead(h))) continue;
+      const before=L.slice(last,m.index).trim(); if(before) parts.push(before);
+      parts.push(h); last=m.index+h.length;
+    }
+    if(!parts.length) return L;
+    const rest=L.slice(last).trim(); if(rest) parts.push(rest);
+    return parts.join('\n');
+  }).join('\n');
+}
 function detectFmt(raw){
   if(/data-rofan-export|class=["']rofan-block/.test(raw)) return 'rofan';
   const lines=raw.split('\n');
@@ -1104,6 +1123,7 @@ function makeKeys(blocks){
 function parseDoc(raw,opt){
   opt=opt||{};
   raw=String(raw||'').replace(/\r\n?/g,'\n').replace(/ /g,' ');
+  if(opt.fmt!=='html') raw=splitHeads(raw);
   let fmt=opt.fmt&&opt.fmt!=='auto'?opt.fmt:detectFmt(raw);
   const known=opt.known||[];
   if(fmt==='rofan'){ raw=htmlToMarked(raw); fmt='text'; }
@@ -1250,7 +1270,13 @@ function parseChatDoc(src,opt){
       blocks.push({type:'chat',kind:'d',who:g.who,to:g.to,time:g.time,mis:bi===0?g.mis:'',text:t,room:rooms[key].i,roomNames:rooms[key].names});
     });
   });
-  let me='',best=-1; Object.keys(seen).forEach(k=>{ if(seen[k]>best){ best=seen[k]; me=k; } });
+  /* 나(오른쪽): 가장 많이 받은 사람 — 1:1 에서 상대(캐릭터)가 보내고 내가 받는 꼴이 흔하다.
+     같으면 첫 메시지를 받은 사람, 받는 사람이 없는 글이면 가장 자주 나온 사람 */
+  const recv={}; groups.forEach(g=>{ (g.tos.length?g.tos:[g.to]).filter(Boolean).forEach(n=>{ if(n!==g.who) recv[n]=(recv[n]||0)+1; }); });
+  let me='',best=-1;
+  const first=groups.length?((groups[0].tos.length?groups[0].tos:[groups[0].to]).filter(Boolean)[0]||''):'';
+  Object.keys(recv).forEach(k=>{ if(recv[k]>best||(recv[k]===best&&k===first)){ best=recv[k]; me=k; } });
+  if(!me){ best=-1; Object.keys(seen).forEach(k=>{ if(seen[k]>best){ best=seen[k]; me=k; } }); }
   pre.forEach((t,i)=>blocks.splice(i,0,{type:'chat',kind:'n',who:'',text:t,room:0,sys:true}));
   return {fmt:'chat',mode:'quote',blocks:makeKeys(blocks),names:Object.keys(seen),me:me};
 }
@@ -2418,12 +2444,15 @@ function whoInfo(name,ctx){
   if(!name) return null;
   if(ctx.who[name]) return ctx.who[name];
   const c=Chars.find(name);
+  /* 다른 이름으로 나온 화자: ‘다른 이름 그대로 사용’(기본)이면 글에 적힌 그 이름 그대로, 끄면 프로필 이름으로 (프사 · 색은 프로필 것) */
+  const al=c&&c.keepAlias!==false?(c.aliases||[]).find(a=>norm(a)===norm(name)):null;
+  const disp=c?(al?String(al).trim():c.name):name;
   /* 색을 따로 안 정한 캐릭터는 차분한 회색 (바탕이 어두우면 밝은 회색) — 예전에 자동으로 붙던 색도 '안 정함'으로 본다 */
   const auto=!c||!c.color||TINTS.indexOf(c.color)>=0;
-  const info={name:c?c.name:name,raw:name,char:c,color:auto?(ctx.th.sp.autoTint?freshTint(ctx,c?c.name:name):neutralInk(ctx.th)):c.color,
+  const info={name:disp,raw:name,char:c,color:auto?(ctx.th.sp.autoTint?freshTint(ctx,c?c.name:name):neutralInk(ctx.th)):c.color,
     av:c&&c.avatar?Assets.url(c.avatar):''};
   info.missing=!info.av;
-  info.hideAv=(ctx.doc.noAv||[]).indexOf(info.name)>=0;
+  info.hideAv=(ctx.doc.noAv||[]).indexOf(info.name)>=0||!!(c&&(ctx.doc.noAv||[]).indexOf(c.name)>=0);
   info.me=!!((c&&c.role==='user')||(ctx.doc.chatMe&&norm(ctx.doc.chatMe)===norm(name))||
     (!ctx.doc.chatMe&&!Chars.hasUser()&&autoMe(ctx)===name));
   ctx.who[name]=info;
@@ -2807,7 +2836,8 @@ const LAYOUT={
       blocks.forEach(function(b){ if(b.who&&!whoInfo(b.who,ctx).me&&names.indexOf(whoInfo(b.who,ctx).name)<0) names.push(whoInfo(b.who,ctx).name); });
       const room=blocks.find(b=>b.roomNames);
       const cnt=room?(room.roomNames.length>2?room.roomNames.length:0):(names.length>=3?names.length+1:0);
-      const title=C.title||names.join(', ')||ctx.doc.title||'채팅';
+      /* 방 이름: 정해 둔 이름 → 1:1 이면 상대 캐릭터 이름 → 여럿이면 글 제목(없으면 이름들) */
+      const title=C.title||(names.length===1?names[0]:(String(ctx.doc.title||'').trim()||names.join(', ')))||'채팅';
       const t=el('div','mm-top'); t.innerHTML='<span class="bk">‹</span><b>'+esc(title)+(cnt?'<em>'+cnt+'</em>':'')+'</b><span class="ham"><i></i><i></i><i></i></span>';
       ph.appendChild(t);
     }
@@ -4121,7 +4151,8 @@ const Preview={
     const doc=S.doc;
     const bb=$('#bgBar'); if(bb&&bb.hidden===!!doc.raw.trim()) bgBar();
     else if(bb&&!bb.hidden){ const rs=$('.reset',bb), m=themeTouched(doc,doc.theme); if(!!rs!==m) bgBar(); }
-    const dragging=this.drag&&this.page&&this.wrap&&this.wrap.parentNode===host;
+    /* 끄는 중(사진 창 · 테마 글상자)일 때만 장만 바꿔 끼운다 — 글 옮기기 중에는 손잡이도 새 장에 맞춰 다시 만든다 */
+    const dragging=this.drag&&!S.ui.rgn&&this.page&&this.wrap&&this.wrap.parentNode===host;
     if(!dragging){ host.innerHTML=''; this.page=null; }
     if(!doc.raw.trim()){ host.innerHTML=''; this.page=null; this.drag=null; this.empty(host); this.under(); return; }
     let th=TH();
@@ -4249,6 +4280,8 @@ const Preview={
   place:function(n,x,y,w,h){ const s=this.scale; n.style.left=(x*s)+'px'; n.style.top=(y*s)+'px'; if(w!=null) n.style.width=(w*s)+'px'; if(h!=null) n.style.height=(h*s)+'px'; },
   overlays:function(){
     const o=this.ovl; if(!o||!this.page) return;
+    /* 글상자를 끌거나 폭을 바꾸는 손가락이 아직 닿아 있으면 그 손잡이를 다시 만들지 않는다 (끊기지 않게) */
+    if(S.ui.rgn&&(this._rz||this._rgnSt)&&o.querySelector('.rgn-edit')) return;
     o.innerHTML='';
     const pw=this.page.offsetWidth, ph=this.page.offsetHeight;
     if(S.ui.guide||S.ui.editTheme&&S.ui.guide!==false&&S.ui.guideAuto) this.guides();
@@ -4371,7 +4404,7 @@ const Preview={
     /* 폰: 사진 손잡이 상자 조금 아래 (스크롤하면 따라간다) */
     const hh=$('.inl-hh',o);
     bar._anchor=()=>{ const a=box.getBoundingClientRect(), b=hh?hh.getBoundingClientRect():a; return {left:a.left,right:a.right,top:a.top,bottom:Math.max(a.bottom,b.bottom),width:a.width}; };
-    clampBar(bar);
+    clampBar(bar); barGrip(bar,'inl:'+id);
   },
   /* 높이 손잡이 · 보일 곳 끌기 (사진 하나) */
   inlHandles:function(o,n,x){
@@ -4547,7 +4580,7 @@ const Preview={
     const ph=page.offsetHeight*s;
     bar.style.left=((page.offsetWidth*s-bar.offsetWidth)/2)+'px';
     bar.style.top=(ph-bar.offsetHeight-14)+'px';
-    clampBar(bar);
+    clampBar(bar); barGrip(bar,'page');
   },
   /* 글상자 옮기기 — 꾹 / 두 번 눌러서 (판화: 반대 명도로 옮기면 글자도 반전 · 다른 테마: 높이가 정해진 장의 글상자).
      끌면 가장자리(여백 안쪽) · 가운데에 붙고, 막대에서 가로 좌 · 중 · 우 / 세로 상 · 중 · 하로 맞추거나 원래 자리로 */
@@ -4571,12 +4604,14 @@ const Preview={
     const box=el('div','pnl-edit rgn-edit'); this.place(box,r.x,r.y,r.w,r.h); o.appendChild(box);
     const sync=function(){ const q=self.rectOf(n); self.place(box,q.x,q.y,q.w,q.h); };
     const save=function(){
-      const q=self.rectOf(n);
+      /* 그새 장이 다시 그려졌으면 옛 상자는 크기가 0 — 그대로 저장하면 왼쪽 위 좁은 칸이 된다 */
+      if(!n.isConnected||self.page!==page) return;
+      const q=self.rectOf(n); if(!(q.w>1&&q.h>1)) return;
       change(d=>{ d.rgnT=d.rgnT||{}; const rr=d.rgnT[d.theme]=d.rgnT[d.theme]||{}; rr[S.page]={x:round(clamp(q.x/P.w,0,1),4),y:round(clamp(q.y/P.h,0,1),4),w:round(clamp(q.w/P.w,.1,1),4)}; });
     };
     /* 끄는 중인 상태는 Preview 에 둔다 — 그리는 도중 이 막대가 다시 만들어져도 이어지게 */
     const D=this.rgnDrag={
-      start:function(cx,cy){ const q=self.rectOf(n); self._rgnSt={x:cx,y:cy,l:q.x,t:q.y,bl:parseFloat(n.style.left)||0,bt:parseFloat(n.style.top)||0}; },
+      start:function(cx,cy){ const q=self.rectOf(n); self._rgnSt={x:cx,y:cy,l:q.x,t:q.y,bl:parseFloat(n.style.left)||0,bt:parseFloat(n.style.top)||0,moved:false}; },
       move:function(cx,cy){
         const st=self._rgnSt; if(!st) return;
         /* 장 안에서만 — 장보다 큰 상자는 위 · 왼쪽 끝에 붙인 채로 (예전엔 범위가 뒤집혀 아래로 끌면 위로 튀었다) */
@@ -4590,9 +4625,11 @@ const Preview={
         const sx=XS.find(a=>Math.abs(L-a[0])<tol); if(sx){ dx=sx[0]-st.l; gx=sx[1]; }
         const sy=YS.find(a=>Math.abs(T-a[0])<tol); if(sy){ dy=sy[0]-st.t; gy=sy[1]; }
         guide(gx,gy);
+        if(Math.abs(dx)+Math.abs(dy)>.5) st.moved=true;
         n.style.left=(st.bl+dx)+'px'; n.style.top=(st.bt+dy)+'px'; inkRegion(page); sync();
       },
-      end:function(){ if(!self._rgnSt) return; self._rgnSt=null; guide(null,null); save(); },
+      /* 움직였을 때만 저장 — 꾹 눌러 열기만 해도 ‘옮긴 자리’가 생기지 않게 */
+      end:function(){ const st=self._rgnSt; if(!st) return; self._rgnSt=null; guide(null,null); if(st.moved) save(); },
       live:function(){ return !!self._rgnSt; }
     };
     on(box,'pointerdown',function(e){ if(e.target!==box) return; e.stopPropagation(); box.setPointerCapture(e.pointerId); D.start(e.clientX,e.clientY); });
@@ -4601,9 +4638,11 @@ const Preview={
     /* 폭: 오른쪽 끝 */
     const rz=el('div','rz'); rz.style.cssText='width:12px;height:60px;top:50%;margin-top:-30px;right:-7px;cursor:ew-resize'; box.appendChild(rz);
     let rs=null;
-    on(rz,'pointerdown',e=>{ e.stopPropagation(); rz.setPointerCapture(e.pointerId); rs={x:e.clientX,w:n.offsetWidth}; });
-    on(rz,'pointermove',e=>{ if(!rs) return; const q=self.rectOf(n); n.style.width=clamp(Math.round(rs.w+(e.clientX-rs.x)/s),160,Math.round(P.w-q.x))+'px'; inkRegion(page); sync(); });
-    const rend=()=>{ if(!rs) return; rs=null; save(); };
+    self._rz=false;
+    on(rz,'pointerdown',e=>{ e.stopPropagation(); e.preventDefault(); rz.setPointerCapture(e.pointerId); rs={x:e.clientX,w:n.offsetWidth,moved:false}; self._rz=true; });
+    /* 폭 끌기는 글상자 옮기기와 섞이지 않게 (위로 올리지 않는다) */
+    on(rz,'pointermove',e=>{ if(!rs) return; e.stopPropagation(); const q=self.rectOf(n); const v=clamp(Math.round(rs.w+(e.clientX-rs.x)/s),160,Math.max(160,Math.round(P.w-q.x))); if(Math.abs(v-rs.w)>.5) rs.moved=true; n.style.width=v+'px'; inkRegion(page); sync(); });
+    const rend=e=>{ if(e) e.stopPropagation(); if(!rs) return; const m=rs.moved; rs=null; self._rz=false; if(m) save(); };
     on(rz,'pointerup',rend); on(rz,'pointercancel',rend);
     /* 막대: 가로 · 세로 맞추기, 원래 자리 */
     const bar=el('div','pnl-bar rgn-bar');
@@ -4626,7 +4665,7 @@ const Preview={
     const ph=page.offsetHeight*s, below=r.y*s+r.h*s+10, above=r.y*s-bar.offsetHeight-10;
     bar.style.left=((page.offsetWidth*s-bar.offsetWidth)/2)+'px';
     bar.style.top=(below+bar.offsetHeight<ph?below:above>=6?above:ph+10)+'px';
-    clampBar(bar);
+    clampBar(bar); barGrip(bar,'rgn:'+S.page);
   },
   /* 사진 창 고치기: 꾹 / 두 번 눌러서 */
   panelEdit:function(){
@@ -4673,7 +4712,9 @@ const Preview={
         const sign=(side==='left'||side==='top')?1:-1;
         P.set({size:clamp(round(rs.v+sign*d/s/pw*100,1),8,85)},true);
       });
-      on(rz,'pointerup',()=>{ rs=null; Hist.commit(); Preview.drag=null; scheduleRender(); });
+      /* 폰에서 손가락이 끊겨도(pointercancel) 끄는 상태가 남지 않게 */
+      const rzEnd=()=>{ if(!rs) return; rs=null; Hist.commit(); Preview.drag=null; scheduleRender(); };
+      on(rz,'pointerup',rzEnd); on(rz,'pointercancel',rzEnd);
     }
     function follow(){
       const m=id==='slot:bg'?$('[data-slot="bg"]',Preview.page):$$('[data-panel]',Preview.page).find(x=>x.getAttribute('data-panel')===id);
@@ -4706,7 +4747,7 @@ const Preview={
     o.appendChild(bar);
     const bw=bar.offsetWidth;
     bar.style.left=((r.x+r.w/2)*s-bw/2)+'px'; bar.style.top=((r.y+r.h)*s+8)+'px';
-    clampBar(bar);
+    clampBar(bar); barGrip(bar,'pnl:'+id);
     function btn(t,fn){ const b=el('button',null,esc(t)); on(b,'click',fn); return b; }
   },
   /* 스티커 손잡이 상자 */
@@ -4901,8 +4942,43 @@ function panelRef(id){
   };
 }
 /* 손잡이 막대는 미리보기 안에서만 — 폭이 모자라면 줄을 바꾼다 */
+/* 고치기 막대: 왼쪽 손잡이(⋮⋮)나 빈 곳을 끌면 막대를 옮기고, 손잡이를 누르면 접어 치운다(다시 누르면 펼침).
+   옮긴 자리 · 접힘은 같은 것을 고치는 동안 남는다 (다른 사진 · 글상자를 열면 처음 자리) */
+function barPlace(bar,x,y){
+  bar.style.position='fixed'; bar.style.maxWidth=Math.max(160,innerWidth-16)+'px';
+  const w=bar.offsetWidth, h=bar.offsetHeight;
+  bar.style.left=Math.round(clamp(x,4,Math.max(4,innerWidth-w-4)))+'px';
+  bar.style.top=Math.round(clamp(y,4,Math.max(4,innerHeight-h-4)))+'px';
+}
+function barGrip(bar,key){
+  const g=el('span','bar-grip',ico('grip',14)); g.title='끌어서 막대 옮기기 · 누르면 접기/펼치기'; g.setAttribute('aria-label','막대 옮기기 · 접기');
+  bar.insertBefore(g,bar.firstChild);
+  const B=S.ui.barPos&&S.ui.barPos.key===key?S.ui.barPos:null;
+  if(B&&B.min) bar.classList.add('min');
+  if(B&&B.x!=null){ bar._moved=true; barPlace(bar,B.x,B.y); }
+  on(bar,'pointerdown',function(e){
+    if(e.target!==bar&&!e.target.closest('.bar-grip,.pnl-hint')) return;
+    e.preventDefault(); e.stopPropagation();
+    try{ bar.setPointerCapture(e.pointerId); }catch(_){}
+    const r=bar.getBoundingClientRect(), st={x:e.clientX,y:e.clientY,l:r.left,t:r.top,moved:false,grip:!!e.target.closest('.bar-grip')};
+    const mv=ev=>{ const dx=ev.clientX-st.x, dy=ev.clientY-st.y; if(!st.moved&&Math.hypot(dx,dy)<5) return; st.moved=true; bar.classList.add('dragging'); bar._moved=true; barPlace(bar,st.l+dx,st.t+dy); };
+    const up=ev=>{
+      bar.removeEventListener('pointermove',mv); bar.removeEventListener('pointerup',up); bar.removeEventListener('pointercancel',up);
+      bar.classList.remove('dragging');
+      const cur=S.ui.barPos&&S.ui.barPos.key===key?S.ui.barPos:{key:key};
+      if(st.moved){ const q=bar.getBoundingClientRect(); cur.x=q.left; cur.y=q.top; }
+      else if(ev.type==='pointerup'&&st.grip){   /* 잡은 채라 놓을 때의 대상은 막대 — 누른 곳으로 판단 */
+        cur.min=!cur.min; bar.classList.toggle('min',cur.min);
+        if(bar._moved){ const q=bar.getBoundingClientRect(); barPlace(bar,q.left,q.top); }
+      }
+      S.ui.barPos=cur;
+    };
+    bar.addEventListener('pointermove',mv); bar.addEventListener('pointerup',up); bar.addEventListener('pointercancel',up);
+  });
+}
 function clampBar(bar){
   const o=Preview.ovl; if(!o) return;
+  if(bar._moved) return;   /* 손으로 옮긴 막대는 그 자리 그대로 */
   const W=parseFloat(o.style.width)||o.offsetWidth, H=parseFloat(o.style.height)||o.offsetHeight;
   if(innerWidth<=860){
     /* 폰: 다른 막대와 절대 겹치지 않게 — 오른쪽 기둥(도구함 · 되돌리기 · 배율)의 왼쪽까지만, 위 배경 줄 아래로.
@@ -4986,7 +5062,7 @@ function openProfile(name,raw){
   raw=raw||name;
   const th=TH();
   const c=Chars.find(raw)||Chars.find(name);
-  const d={name:c?c.name:name,aliases:c?(c.aliases||[]).slice():[],color:c&&c.color&&TINTS.indexOf(c.color)<0?c.color:'',avatar:c?c.avatar||'':'',avatarSrc:c?c.avatarSrc||'':'',role:c?c.role||'char':'char',shape:c?c.shape||'':''};
+  const d={keepAlias:c?c.keepAlias!==false:true,name:c?c.name:name,aliases:c?(c.aliases||[]).slice():[],color:c&&c.color&&TINTS.indexOf(c.color)<0?c.color:'',avatar:c?c.avatar||'':'',avatarSrc:c?c.avatarSrc||'':'',role:c?c.role||'char':'char',shape:c?c.shape||'':''};
   let hide=(S.doc.noAv||[]).indexOf(name)>=0;
   const body=el('div','prof');
   const top=el('div','prof-top');
@@ -5008,8 +5084,23 @@ function openProfile(name,raw){
   const rm=UI.btn('사진 빼기',()=>{ d.avatar=''; d.avatarSrc=''; paint(); },'ghost');
   btns.appendChild(ch); btns.appendChild(fx); btns.appendChild(rm);
   top.appendChild(av); top.appendChild(btns); body.appendChild(top);
+  /* 새 이름이면: 기존 프로필과 연동 — 검색해서 고른 프로필의 다른 이름으로 (프사 · 색은 그 프로필, 이름은 그대로) */
+  let M=null;
+  if(!c&&Chars.list().length){
+    const lk=el('div','prof-link');
+    lk.appendChild(UI.btn(ico('search')+'기존 프로필과 연동',async()=>{
+      const t=await pickProfile('',''); if(!t) return;
+      await linkNames(t,[raw,name]);
+      if(M) M.close();
+      PCache.k=''; refreshPanes(['settings','content']); scheduleRender();
+      toast('‘'+name+'’ 를 ‘'+t.name+'’ 프로필과 연동했습니다');
+    },'ghost'));
+    lk.appendChild(el('span','hint','이미 만든 프로필이 있으면 검색해서 이어 쓰기'));
+    body.appendChild(lk);
+  }
   body.appendChild(UI.fld('이름',UI.text(d.name,v=>{ d.name=v.trim()||name; paint(); },{live:true})));
   body.appendChild(UI.fld('다른 이름',UI.text(d.aliases.join(', '),v=>{ d.aliases=v.split(/[,，]/).map(x=>x.trim()).filter(Boolean); },{ph:'쉼표로 — 이 이름들도 같은 프로필',live:true})));
+  body.appendChild(UI.fld('다른 이름 그대로 사용',UI.toggle(d.keepAlias,v=>{ d.keepAlias=v; }),{hint:'켜면 글에 다른 이름으로 나와도 그 이름 그대로(프사 · 색만 이 프로필), 끄면 프로필 이름으로'}));
   body.appendChild(UI.fld('이름 색',UI.color(d.color,v=>{ d.color=v; paint(); },{allowEmpty:true}),{hint:'비우면 차분한 회색'}));
   body.appendChild(UI.fld('프사 모양',UI.seg([['','테마대로'],['circle','동그라미'],['round','둥근 네모'],['square','네모']],d.shape,v=>{ d.shape=v; paint(); }),{stack:true}));
   body.appendChild(UI.fld('역할',UI.seg([['char','캐릭터'],['user','나']],d.role,v=>{ d.role=v; })));
@@ -5025,11 +5116,11 @@ function openProfile(name,raw){
   }
   body.appendChild(el('div','hint','저장하면 이 이름이 나올 때마다 같은 프로필이 들어갑니다. 설정 → 캐릭터 · 프로필에서도 고칠 수 있어요.'));
   paint();
-  Modal.open({title:name+' 프로필',body:body,cls:'small',buttons:[
+  M=Modal.open({title:name+' 프로필',body:body,cls:'small',buttons:[
     {t:'취소'},
     {t:'저장',pri:true,fn:function(){
       const rec=c||{id:'c'+uid(6),ct:Date.now()};
-      rec.name=d.name; rec.color=d.color; rec.avatar=d.avatar; rec.avatarSrc=d.avatarSrc||''; rec.role=d.role; rec.shape=d.shape;
+      rec.name=d.name; rec.keepAlias=d.keepAlias; rec.color=d.color; rec.avatar=d.avatar; rec.avatarSrc=d.avatarSrc||''; rec.role=d.role; rec.shape=d.shape;
       const al=d.aliases.slice();
       [raw,name].forEach(n=>{ if(n&&norm(n)!==norm(d.name)&&!al.some(a=>norm(a)===norm(n))) al.push(n); });
       rec.aliases=al;
@@ -5383,7 +5474,7 @@ function openRgnEdit(){
   /* 테마 편집 중에는 (판화가 아니면) 테마의 글상자 끌기를 쓴다 */
   if(S.ui.editTheme&&!$('.mm-box[data-rgn]',Preview.page)) return;
   const was=S.ui.rgn;
-  S.ui.rgn=true; S.ui.pageEdit=false; S.ui.sel=null; S.ui.panel=null; S.ui.addPhoto=false;
+  S.ui.rgn=true; S.ui.pageEdit=false; S.ui.sel=null; S.ui.panel=null; S.ui.addPhoto=false; Preview.drag=null;
   if(navigator.vibrate) try{ navigator.vibrate(12); }catch(e){}
   if(!was&&innerWidth<=860) toast('끌어서 옮기기 · 오른쪽 끝 손잡이로 폭');
   refreshInspector(); Preview.overlays(); Preview.under();
@@ -5486,8 +5577,8 @@ function paneContent(){
 function learnBox(){
   const w=el('div','learn');
   w.appendChild(el('div','hint','<b>예시로 배우기</b> — 대사 한 덩어리를 화자 이름부터 끝까지(해석이 있으면 해석까지) 그대로 붙여넣고 화자를 적으세요. 같은 꼴을 그 자리의 이름으로 나눕니다.'));
-  const ex=UI.text('',()=>{},{area:true,rows:3,ph:'예) 【프로메테우스】 "Paradise."\n(낙원.)'}); ex.id='learnEx';
-  const who=UI.text('',()=>{},{ph:'이 예시의 화자 (예: 프로메테우스)'}); who.id='learnWho';
+  const ex=UI.text('',()=>{},{area:true,rows:3,ph:'예) 【엘리오】 "À demain."\n(내일 봐.)'}); ex.id='learnEx';
+  const who=UI.text('',()=>{},{ph:'이 예시의 화자 (예: 엘리오)'}); who.id='learnWho';
   const out=el('div','learn-out'); out.id='learnOut';
   const row=el('div','src-acts');
   row.appendChild(UI.btn('배우기',()=>{
@@ -6069,7 +6160,7 @@ function paneStyle(){
     b.appendChild(row);
     UI.form([{p:'chat.status',l:'상태 표시줄',t:'toggle'},{p:'chat.top',l:'대화방 이름 줄',t:'toggle'},{p:'chat.input',l:'입력 칸',t:'toggle'},{p:'chat.time',l:'보낸 시각',t:'toggle'}],ovGet,ovSet,b);
     more('chat',b,[
-      {p:'chat.title',l:'방 이름',t:'text',ph:'비우면 상대 이름'},{p:'chat.date',l:'날짜 띠',t:'text',ph:'예: 2026년 12월 1일 화요일'},{p:'chat.clock',l:'시계',t:'text'},
+      {p:'chat.title',l:'방 이름',t:'text',ph:'비우면 상대 이름 (여럿이면 제목)'},{p:'chat.date',l:'날짜 띠',t:'text',ph:'예: 2026년 12월 1일 화요일'},{p:'chat.clock',l:'시계',t:'text'},
       {p:'chat.meBg',l:'내 말풍선',t:'color'},{p:'chat.meC',l:'내 글자',t:'color'},{p:'chat.youBg',l:'상대 말풍선',t:'color'},{p:'chat.youC',l:'상대 글자',t:'color'},
       {p:'bg.color',l:'바탕',t:'color'},{p:'chat.barBg',l:'윗줄 바탕',t:'color'},{p:'chat.r',l:'말풍선 둥글기',t:'slider',min:0,max:1.6,step:.05,u:'em'}
     ]);
@@ -6177,6 +6268,42 @@ function paneStyle(){
   if(sc) sc.scrollTop=keep;
 }
 
+/* 기존 프로필 찾기: 이름 · 다른 이름으로 검색해 하나 고른다 (exceptId 는 목록에서 뺌) */
+function pickProfile(exceptId,q0){
+  return new Promise(function(res){
+    let done=false;
+    const body=el('div','pp');
+    const q=el('input','tx pp-q'); q.type='search'; q.placeholder='이름 · 다른 이름으로 찾기'; q.value=q0||'';
+    const list=el('div','pp-list');
+    const draw=function(){
+      list.innerHTML='';
+      const k=norm(q.value);
+      const L=Chars.list().filter(c=>c.id!==exceptId&&(!k||[c.name].concat(c.aliases||[]).some(n=>norm(n).indexOf(k)>=0)));
+      if(!L.length){ list.appendChild(el('div','hint',k?'찾는 프로필이 없습니다':'프로필이 없습니다')); return; }
+      L.forEach(function(c){
+        const b=el('button','pp-it');
+        const av=el('span','av'); av.style.background=c.color||tintFor(c.name);
+        if(c.avatar&&Assets.url(c.avatar)) av.innerHTML='<img alt="" src="'+Assets.url(c.avatar)+'">'; else av.textContent=initials(c.name||'?');
+        b.appendChild(av);
+        const tx=el('span','tx2'); tx.appendChild(el('b',null,esc(c.name||'이름 없음')));
+        if((c.aliases||[]).length) tx.appendChild(el('small',null,esc(c.aliases.join(', '))));
+        b.appendChild(tx);
+        on(b,'click',()=>{ done=true; M.close(); res(c); });
+        list.appendChild(b);
+      });
+    };
+    on(q,'input',draw);
+    body.appendChild(q); body.appendChild(list);
+    const M=Modal.open({title:'기존 프로필과 연동',body:body,cls:'small',buttons:[{t:'취소'}],onClose:()=>{ if(!done) res(null); }});
+    draw(); setTimeout(()=>{ try{ q.focus(); }catch(e){} },60);
+  });
+}
+/* 이름들을 그 프로필의 다른 이름으로 더한다 */
+async function linkNames(t,names){
+  const al=(t.aliases||[]).slice();
+  names.forEach(function(n){ n=String(n||'').trim(); if(n&&norm(n)!==norm(t.name)&&!al.some(a=>norm(a)===norm(n))) al.push(n); });
+  t.aliases=al; await Chars.save(t); return t;
+}
 /* ---------- 설정 ---------- */
 let charOpen=null;   /* 설정 → 캐릭터: 펼쳐 고치는 카드 */
 function paneSettings(){
@@ -6227,7 +6354,26 @@ function paneSettings(){
     r.appendChild(el('span','sp'));
     r.appendChild(UI.color(c.color&&TINTS.indexOf(c.color)<0?c.color:'',v=>{ c.color=v; Chars.save(c); scheduleRender(); },{allowEmpty:true}));
     mid.appendChild(r);
-    const r2=el('div','row'); r2.appendChild(el('span','lbl-s','모양')); r2.appendChild(el('span','sp')); r2.appendChild(shp); mid.appendChild(r2);
+    /* ‘모양’ 자리: 다른 이름 그대로 사용 (기본 켬) — 글에 다른 이름으로 나와도 그 이름 그대로, 프사 · 색만 이 프로필 */
+    const r2=el('div','row wrap');
+    const kc=el('label','chk'); const cb=el('input'); cb.type='checkbox'; cb.checked=c.keepAlias!==false;
+    on(cb,'change',()=>{ c.keepAlias=cb.checked; Chars.save(c); PCache.k=''; scheduleRender(); });
+    kc.appendChild(cb); kc.appendChild(el('span',null,'다른 이름 그대로 사용'));
+    kc.title='켜면 글에 다른 이름(예: 별명)으로 나와도 그 이름 그대로 씁니다. 끄면 프로필 이름으로 바꿔 씁니다.';
+    r2.appendChild(kc); r2.appendChild(el('span','sp')); r2.appendChild(shp); mid.appendChild(r2);
+    /* 기존 프로필과 연동: 이 카드의 이름들을 다른 프로필의 다른 이름으로 합친다 */
+    if(Chars.list().length>1){
+      const r3=el('div','row');
+      r3.appendChild(UI.btn('기존 프로필과 연동',async()=>{
+        const names=[c.name].concat(c.aliases||[]).filter(n=>n&&n!=='새 캐릭터');
+        const t=await pickProfile(c.id,''); if(!t) return;
+        if(!names.length){ toast('이 카드에 이름을 먼저 적어 주세요','warn'); return; }
+        if(!(await Modal.confirm('기존 프로필과 연동','‘'+names.join(', ')+'’ 를 ‘'+t.name+'’ 의 다른 이름으로 합칩니다. 이 카드는 없어지고 ‘'+t.name+'’ 의 프사 · 색을 씁니다.','연동'))) return;
+        await linkNames(t,names); await Chars.remove(c.id); charOpen=t.id;
+        PCache.k=''; paneSettings(); scheduleRender(); toast('‘'+t.name+'’ 프로필과 연동했습니다');
+      },'ghost sm'));
+      mid.appendChild(r3);
+    }
     it.appendChild(mid);
     const side=el('div','cside');
     const fold=el('button','btn ico',ico('up',15)); fold.title='접기'; fold.setAttribute('aria-label','접기');
@@ -10236,6 +10382,34 @@ function injectRenderCss(){
   if($('#mm-render')) return;
   const s=el('style'); s.id='mm-render'; s.textContent=RENDER_CSS; document.head.appendChild(s);
 }
+/* 폰: 아래 칸(내용 · 테마 · 꾸미기 · 설정)에서 글을 쓰는 동안 키보드가 떠 있으면
+   미리보기 · 즐겨찾기 줄을 위에 붙여 두지 않는다 — 윗줄만 남기고 전체가 키보드 위로 올라가고, 스크롤로 미리보기도 본다.
+   키보드는 보이는 칸(visualViewport)이 가장 컸을 때보다 줄었는지로 안다 (웹뷰가 창째 줄어드는 앱도 같게) */
+function kbWatch(){
+  const FIELD='input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=button]):not([type=file]):not([type=color]),textarea,[contenteditable="true"]';
+  const vv=window.visualViewport;
+  const inRail=n=>!!(n&&n.matches&&n.matches(FIELD)&&n.closest('.rail'));
+  let base=vv?vv.height:innerHeight, t=0;
+  const kbUp=()=>!vv||vv.height<base-120;
+  const sync=function(){
+    const field=inRail(document.activeElement);
+    if(vv&&!field) base=vv.height;   /* 글을 안 쓸 때의 높이가 기준 (화면을 돌리면 다시 잰다) */
+    const on=innerWidth<=860&&field&&kbUp();
+    if(document.body.classList.contains('kb-open')!==on){
+      document.body.classList.toggle('kb-open',on);
+      if(typeof Preview!=='undefined'&&Preview.page) requestAnimationFrame(()=>Preview.zbPlace());
+    }
+    if(on){
+      const a=document.activeElement, r=a.getBoundingClientRect();
+      const H=vv?vv.offsetTop+vv.height:innerHeight, top=($('.topbar')||{offsetHeight:48}).offsetHeight;
+      if(r.bottom>H-10||r.top<top+6) a.scrollIntoView({block:'center'});
+    }
+  };
+  const soon=d=>{ clearTimeout(t); t=setTimeout(sync,d); };
+  on(document,'focusin',()=>soon(60));
+  on(document,'focusout',()=>soon(150));
+  if(vv) on(vv,'resize',()=>soon(60));
+}
 async function boot(){
   Store.init();
   injectRenderCss();
@@ -10317,7 +10491,7 @@ function wire(){
     if(html&&/<(em|i)\b/i.test(html)&&!/\*[^*\n]+\*/.test(text)) text=htmlToMarked(html);
     if(text.trim()){ e.preventDefault(); loadText(text); toast('붙여넣었습니다'); }
   });
-  wireStage();
+  wireStage(); kbWatch();
   wireGrips();
   if(!ENV.offscreen) Mode.wire();
   if(ENV.popup) wirePopup();

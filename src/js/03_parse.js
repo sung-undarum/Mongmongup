@@ -218,8 +218,8 @@ function nameSepLine(L){ const m=NAME_SEP_LINE.exec(String(L||'')); return m&&ok
 /* ---------- 예시로 배운 읽는 방법 ----------
    예시 한 덩어리(화자 이름부터 대사 끝까지, 해석이 있으면 해석까지)와 그 화자 이름 → 규칙
    {id, head:'inline'|'line', pre, post, gloss:null|{pre,post}|{ko:true}, name, ex}
-   · inline : 이름 + 꾸밈 + 대사가 한 줄      【프로메테우스】 "…"  /  프로메테우스 » "…"
-   · line   : 이름(+꾸밈)만 한 줄, 다음 줄이 대사   ⟪프로메테우스⟫ ↵ "…"
+   · inline : 이름 + 꾸밈 + 대사가 한 줄      【엘리오】 "…"  /  엘리오 » "…"
+   · line   : 이름(+꾸밈)만 한 줄, 다음 줄이 대사   ⟪엘리오⟫ ↵ "…"
    · gloss  : 대사 뒤 해석 줄의 꼴 — 앞뒤 꾸밈((…) · → …)이 있으면 그것, 없으면 외국어 대사 뒤 한국어 줄
    별표(**)는 꾸밈으로 보지 않는다(텍스트 발췌는 굵게 표시를 먼저 걷는다) */
 const RULE_OPEN=/^[“"「『‘'«(（\[]/;
@@ -515,6 +515,23 @@ function memoWhenLabel(w){
 }
 
 /* ---------- 본체 ---------- */
+/* 앱에서 긁어 오며 줄이 합쳐진 채팅 · 메모: 한 줄에 머리(<보낸 사람 / 발신시간 … >)와 내용이 붙어 있으면 머리를 제 줄로 떼어 낸다.
+   <b> 같은 꾸밈 태그는 머리가 아니라 그대로 둔다 */
+function splitHeads(raw){
+  if(raw.indexOf('<')<0) return raw;
+  return raw.split('\n').map(function(L){
+    if(L.indexOf('<')<0||headInner(L)!=null) return L;
+    const re=/<[^<>\n]*>/g, parts=[]; let m, last=0;
+    while((m=re.exec(L))){
+      const h=m[0]; if(!(chatHead(h)||memoHead(h))) continue;
+      const before=L.slice(last,m.index).trim(); if(before) parts.push(before);
+      parts.push(h); last=m.index+h.length;
+    }
+    if(!parts.length) return L;
+    const rest=L.slice(last).trim(); if(rest) parts.push(rest);
+    return parts.join('\n');
+  }).join('\n');
+}
 function detectFmt(raw){
   if(/data-rofan-export|class=["']rofan-block/.test(raw)) return 'rofan';
   const lines=raw.split('\n');
@@ -538,6 +555,7 @@ function makeKeys(blocks){
 function parseDoc(raw,opt){
   opt=opt||{};
   raw=String(raw||'').replace(/\r\n?/g,'\n').replace(/ /g,' ');
+  if(opt.fmt!=='html') raw=splitHeads(raw);
   let fmt=opt.fmt&&opt.fmt!=='auto'?opt.fmt:detectFmt(raw);
   const known=opt.known||[];
   if(fmt==='rofan'){ raw=htmlToMarked(raw); fmt='text'; }
@@ -684,7 +702,13 @@ function parseChatDoc(src,opt){
       blocks.push({type:'chat',kind:'d',who:g.who,to:g.to,time:g.time,mis:bi===0?g.mis:'',text:t,room:rooms[key].i,roomNames:rooms[key].names});
     });
   });
-  let me='',best=-1; Object.keys(seen).forEach(k=>{ if(seen[k]>best){ best=seen[k]; me=k; } });
+  /* 나(오른쪽): 가장 많이 받은 사람 — 1:1 에서 상대(캐릭터)가 보내고 내가 받는 꼴이 흔하다.
+     같으면 첫 메시지를 받은 사람, 받는 사람이 없는 글이면 가장 자주 나온 사람 */
+  const recv={}; groups.forEach(g=>{ (g.tos.length?g.tos:[g.to]).filter(Boolean).forEach(n=>{ if(n!==g.who) recv[n]=(recv[n]||0)+1; }); });
+  let me='',best=-1;
+  const first=groups.length?((groups[0].tos.length?groups[0].tos:[groups[0].to]).filter(Boolean)[0]||''):'';
+  Object.keys(recv).forEach(k=>{ if(recv[k]>best||(recv[k]===best&&k===first)){ best=recv[k]; me=k; } });
+  if(!me){ best=-1; Object.keys(seen).forEach(k=>{ if(seen[k]>best){ best=seen[k]; me=k; } }); }
   pre.forEach((t,i)=>blocks.splice(i,0,{type:'chat',kind:'n',who:'',text:t,room:0,sys:true}));
   return {fmt:'chat',mode:'quote',blocks:makeKeys(blocks),names:Object.keys(seen),me:me};
 }
