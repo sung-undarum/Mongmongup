@@ -231,6 +231,11 @@ const Preview={
       onChange:v=>set(y=>{ if(v>0) y.r=v; else delete y.r; })}));
     const ws=UI.seg([[100,'100%'],[75,'75%'],[50,'50%'],[35,'35%']],+x.w||100,v=>set(y=>{ y.w=+v; }));
     ws.title='폭'; bar.appendChild(ws);
+    /* 폭 기준: 글 칸 / 글상자 배경까지 (글상자에 배경이 있을 때) */
+    if(n.hasAttribute('data-bleed')){
+      const bs=UI.seg([['text','글 칸'],['bg','배경까지']],x.bleed?'bg':'text',v=>set(y=>{ if(v==='bg') y.bleed=true; else delete y.bleed; }));
+      bs.title='폭을 글 칸에 맞출지, 글상자 배경 가장자리까지 채울지'; bs.classList.add('inl-bleed'); bar.appendChild(bs);
+    }
     if(+x.h>0){ const rb=el('button',null,'원래 비율'); rb.title='자르지 않고 사진 비율대로'; on(rb,'click',()=>set(y=>{ delete y.h; delete y.oy; })); bar.appendChild(rb); }
     const xb=el('button',null,'빼기'); on(xb,'click',()=>{ S.ui.inl=null; change(d=>{ d.inl=(d.inl||[]).filter(v=>v.id!==id); }); toast('사진을 뺐습니다'); }); bar.appendChild(xb);
     const done=el('button','pri','완료'); on(done,'click',()=>{ S.ui.inl=null; scheduleRender(); }); bar.appendChild(done);

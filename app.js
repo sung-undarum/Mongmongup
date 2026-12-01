@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.0854 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.0858 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='20261201.0854';
+const VERSION='20261201.0858';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -2548,8 +2548,13 @@ function nowMemoLabel(){
 function inlPhotos(ctx,at,pos){
   return (ctx.doc.inl||[]).filter(x=>x&&x.asset&&x.at===at&&(at==='@top'||at==='@end'||(x.pos||'before')===pos));
 }
-function inlEl(x,ctx,side){
+/* bleed: 글상자 배경 가장자리까지의 거리 {l,r} — 있으면 ‘배경까지’ 채우기를 고를 수 있다 */
+function inlEl(x,ctx,side,bleed){
   const w=el('div','mm-inl'+(side?' '+side:'')); w.setAttribute('data-inl',x.id);
+  if(bleed&&(bleed.l>0||bleed.r>0)){
+    w.setAttribute('data-bleed','1');
+    if(x.bleed){ w.style.marginLeft=(-bleed.l)+'px'; w.style.marginRight=(-bleed.r)+'px'; }
+  }
   const im=el('img'); im.alt=''; im.src=Assets.url(x.asset);
   /* 높이를 정해 두면 글상자 폭을 채운 채 위아래를 잘라 보인다 (h = 높이 ÷ 폭) */
   if(+x.h>0){ im.style.aspectRatio=String(1/(+x.h)); im.style.objectFit='cover'; im.style.objectPosition='50% '+(x.oy==null?50:+x.oy)+'%'; }
@@ -2558,18 +2563,19 @@ function inlEl(x,ctx,side){
   return w;
 }
 /* 카톡 · 메모 밖의 테마: 글 흐름 안 문단 앞뒤에 끼운다 */
-function inlInto(flow,ctx,first,last){
+function inlInto(flow,ctx,first,last,bleed){
   const L=ctx.doc.inl||[]; if(!L.length) return;
+  const mk=x=>inlEl(x,ctx,"",bleed);
   const rows=Array.prototype.filter.call(flow.children,n=>n.getAttribute&&n.getAttribute('data-k'));
   const firstOf={}, lastOf={};
   rows.forEach(n=>{ const k=n.getAttribute('data-k'); if(!firstOf[k]) firstOf[k]=n; lastOf[k]=n; });
   Object.keys(firstOf).forEach(function(k){
-    inlPhotos(ctx,k,'before').forEach(x=>flow.insertBefore(inlEl(x,ctx),firstOf[k]));
+    inlPhotos(ctx,k,'before').forEach(x=>flow.insertBefore(mk(x),firstOf[k]));
     let ref=lastOf[k];
-    inlPhotos(ctx,k,'after').forEach(x=>{ const n=inlEl(x,ctx); ref.parentNode.insertBefore(n,ref.nextSibling); ref=n; });
+    inlPhotos(ctx,k,'after').forEach(x=>{ const n=mk(x); ref.parentNode.insertBefore(n,ref.nextSibling); ref=n; });
   });
-  if(first&&ctx.pi===0){ const top=inlPhotos(ctx,'@top'); for(let i=top.length-1;i>=0;i--) flow.insertBefore(inlEl(top[i],ctx),flow.firstChild); }
-  if(last&&ctx.pi===ctx.last) inlPhotos(ctx,'@end').forEach(x=>flow.appendChild(inlEl(x,ctx)));
+  if(first&&ctx.pi===0){ const top=inlPhotos(ctx,'@top'); for(let i=top.length-1;i>=0;i--) flow.insertBefore(mk(top[i]),flow.firstChild); }
+  if(last&&ctx.pi===ctx.last) inlPhotos(ctx,'@end').forEach(x=>flow.appendChild(mk(x)));
 }
 const LAYOUT={
   prose:function(blocks,ctx,flow){
@@ -2997,7 +3003,12 @@ function buildPage(blocks,ctx,pi,total){
     if(bi===0&&regionHalo) flow.style.textShadow='0 0 .18em '+withAlpha(regionHalo,.9)+',0 0 .5em '+withAlpha(regionHalo,.7);   /* 양쪽 맞춤은 글자 단위로 끊어야 띄어쓰기가 벌어지지 않는다 */
     ctx.pi=pi; ctx.last=total-1;
     (LAYOUT[th.layout]||LAYOUT.prose)(parts[bi]||[],ctx,flow);
-    if(th.layout!=='chat'&&th.layout!=='memo') inlInto(flow,ctx,bi===0,bi===(two?1:0));
+    /* 글상자 배경 가장자리까지의 거리 (배경이 없으면 null) */
+    let bleed=null;
+    if(ovBox) bleed={l:pad.l+ins,r:pad.r+ins};
+    else if(bx.fill&&bx.fill.on&&!(bi===0&&canvasFill)) bleed={l:pad.l,r:pad.r};
+    else if(bi===0&&canvasFill){ const m=+FB.inset||0; bleed={l:Math.max(0,cp.l-m),r:Math.max(0,cp.r-m)}; }
+    if(th.layout!=='chat'&&th.layout!=='memo') inlInto(flow,ctx,bi===0,bi===(two?1:0),bleed);
     box.appendChild(flow);
     boxes.appendChild(box);
   });
@@ -4167,6 +4178,11 @@ const Preview={
       onChange:v=>set(y=>{ if(v>0) y.r=v; else delete y.r; })}));
     const ws=UI.seg([[100,'100%'],[75,'75%'],[50,'50%'],[35,'35%']],+x.w||100,v=>set(y=>{ y.w=+v; }));
     ws.title='폭'; bar.appendChild(ws);
+    /* 폭 기준: 글 칸 / 글상자 배경까지 (글상자에 배경이 있을 때) */
+    if(n.hasAttribute('data-bleed')){
+      const bs=UI.seg([['text','글 칸'],['bg','배경까지']],x.bleed?'bg':'text',v=>set(y=>{ if(v==='bg') y.bleed=true; else delete y.bleed; }));
+      bs.title='폭을 글 칸에 맞출지, 글상자 배경 가장자리까지 채울지'; bs.classList.add('inl-bleed'); bar.appendChild(bs);
+    }
     if(+x.h>0){ const rb=el('button',null,'원래 비율'); rb.title='자르지 않고 사진 비율대로'; on(rb,'click',()=>set(y=>{ delete y.h; delete y.oy; })); bar.appendChild(rb); }
     const xb=el('button',null,'빼기'); on(xb,'click',()=>{ S.ui.inl=null; change(d=>{ d.inl=(d.inl||[]).filter(v=>v.id!==id); }); toast('사진을 뺐습니다'); }); bar.appendChild(xb);
     const done=el('button','pri','완료'); on(done,'click',()=>{ S.ui.inl=null; scheduleRender(); }); bar.appendChild(done);
