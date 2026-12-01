@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.1359 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.1400 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='20261201.1359';
+const VERSION='20261201.1400';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -2449,7 +2449,7 @@ function whoInfo(name,ctx){
   const disp=c?(al?String(al).trim():c.name):name;
   /* 색을 따로 안 정한 캐릭터는 차분한 회색 (바탕이 어두우면 밝은 회색) — 예전에 자동으로 붙던 색도 '안 정함'으로 본다 */
   const auto=!c||!c.color||TINTS.indexOf(c.color)>=0;
-  const info={name:disp,raw:name,char:c,color:auto?(ctx.th.sp.autoTint?freshTint(ctx,c?c.name:name):neutralInk(ctx.th)):c.color,
+  const info={name:disp,raw:name,char:c,auto:auto,color:auto?(ctx.th.sp.autoTint?freshTint(ctx,c?c.name:name):neutralInk(ctx.th)):c.color,
     av:c&&c.avatar?Assets.url(c.avatar):''};
   info.missing=!info.av;
   info.hideAv=(ctx.doc.noAv||[]).indexOf(info.name)>=0||!!(c&&(ctx.doc.noAv||[]).indexOf(c.name)>=0);
@@ -2862,7 +2862,10 @@ const LAYOUT={
       n=blkEl(b,'mm-cr'+(me?' me':'')+(cont?' cont':''));
       if(!me&&th.sp.avatar&&info){ const av=avatarEl(info,ctx); if(av){ if(cont) av.classList.add('hide'); n.appendChild(av); } }
       const cc=el('div','mm-cc');
-      if(!me&&!cont&&info&&th.sp.name){ const nm=el('div','mm-cn'); nm.textContent=info.name; nm.setAttribute('data-who',info.name); cc.appendChild(nm); }
+      if(!me&&!cont&&info&&th.sp.name){ const nm=el('div','mm-cn'); nm.textContent=info.name; nm.setAttribute('data-who',info.name);
+        /* 이름 색: ‘한 색’ 이면 그 색, ‘캐릭터 색’ 이면 프로필에서 고른 색(안 고른 캐릭터는 채팅 색 조합의 이름 색) */
+        const nc=th.sp.nameColor==='char'?(info.auto?'':info.color):th.sp.nameColor; if(nc) nm.style.color=nc;
+        cc.appendChild(nm); }
       const cl=el('div','mm-cl');
       const bub=el('div','mm-cb'+(cont?'':' tail')); bub.appendChild(textEl(b,th,'span')); cl.appendChild(bub);
       if(C.time&&last&&b.time){ const tm=el('span','mm-ct'); tm.textContent=b.time; cl.appendChild(tm); }
@@ -3300,10 +3303,13 @@ function setVars(page,th){
   const rd=(fg,bg,min)=>{ try{ return contrast(fg,bg)>=min?fg:inkOn(bg); }catch(e){ return fg; } };
   const rdSoft=(fg,bg,min)=>{ try{ return contrast(fg,bg)>=min?fg:mix(inkOn(bg),bg,.38); }catch(e){ return fg; } };
   if(th.layout==='chat'){
+    /* 채팅 화면에 실제로 깔리는 것은 페이지 바탕이다 — 바탕만 바꾸면 채팅 색 조합의 bg 는 예전 색 그대로라, 이름 · 시각이 바탕에 묻혔다
+       (남색 바탕에 남색 이름). 단색 바탕이면 그 색에 맞춰 읽히는지 본다 */
+    const B=th.bg&&th.bg.type==='solid'&&th.bg.color?th.bg.color:C.bg;
     v['--bar-bg']=C.barBg; v['--bar-c']=rd(C.barC,C.barBg,4.5); v['--me-bg']=C.meBg; v['--me-c']=rd(C.meC,C.meBg,4.5); v['--you-bg']=C.youBg; v['--you-c']=rd(C.youC,C.youBg,4.5);
-    v['--name-c']=rdSoft(C.nameC,C.bg,3); v['--time-c']=rdSoft(C.timeC,C.bg,2.2); v['--date-bg']=C.dateBg; v['--date-c']=rd(C.dateC,C.dateBg,3); v['--input-bg']=C.inputBg;
+    v['--name-c']=rdSoft(C.nameC,B,3); v['--time-c']=rdSoft(C.timeC,B,2.2); v['--date-bg']=C.dateBg; v['--date-c']=rd(C.dateC,C.dateBg,3); v['--input-bg']=C.inputBg;
     v['--chat-r']=C.r+'em'; v['--chat-av-r']=sp.shape==='circle'?'50%':sp.shape==='square'?'6px':(C.avR||'38%');
-    const darkChat=lum(C.bg)<.35;
+    const darkChat=lum(B)<.35;
     v['--sys-bg']=darkChat?'rgba(255,255,255,.09)':'rgba(255,255,255,.66)'; v['--sys-c']=darkChat?'#e5e5ea':mix(C.barC,'#000000',.15);
   }
   if(th.layout==='memo'){
