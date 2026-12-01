@@ -341,6 +341,13 @@ function bgBar(){
         pill.appendChild(el('span','lbl','시작'));
         pill.appendChild(UI.slider({min:0,max:90,step:1,value:th.ovl.gfrom==null?25:th.ovl.gfrom,unit:'%',noSteps:true,onInput:v=>setOv('ovl.gfrom',v,true),onChange:v=>setOv('ovl.gfrom',v)}));
       }
+      if(hasFill&&th.ovl.mode==='full'){
+        const r3=el('div','bg-row');
+        r3.appendChild(el('span','lbl','글상자도 덮기'));
+        r3.appendChild(UI.toggle(ovlOverBox(th),v=>{ setOv('ovl.overBox',v); bgBar(); }));
+        r3.appendChild(el('span','hint','켜면 글상자 바탕도 같은 만큼 물들어 판화 두 색이 그대로 (글자는 그 위)'));
+        pill.appendChild(r3);
+      }
       pill.appendChild(el('span','lbl',fade?'끝 진하기':'진하기'));
       pill.appendChild(UI.slider({min:0,max:1,step:.01,value:th.ovl.op,noSteps:true,onInput:v=>setOv('ovl.op',v,true),onChange:v=>setOv('ovl.op',v)}));
     }

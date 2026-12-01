@@ -657,6 +657,7 @@ function buildPage(blocks,ctx,pi,total){
     fl.style.left=fl.style.top=fl.style.right=fl.style.bottom=m+'px';
     fl.style.background=withAlpha(fc,FB.op==null?.88:FB.op); fl.style.borderRadius=(+FB.radius||0)+'px';
     if(+FB.bw) fl.style.boxShadow='inset 0 0 0 '+FB.bw+'px '+(FB.bc||'#000');
+    if(ovlOverBox(th)){ const fo=el('div','mm-ly mm-fill-ovl'); ovlFill(fo,th.ovl); fo.style.borderRadius='inherit'; ovlAlign(fo,P,m,m); fl.appendChild(fo); }
     page.appendChild(fl);
   }
   /* 뒤 그림 (아스키아트) — 글 뒤에 옅게 */
@@ -726,6 +727,8 @@ function buildPage(blocks,ctx,pi,total){
       const f=el('div','mm-fill'); f.style.background=withAlpha(fc,F.op==null?.88:F.op); f.style.borderRadius=(+F.radius||0)+'px';
       if(+F.bw) f.style.boxShadow='inset 0 0 0 '+F.bw+'px '+(F.bc||'#000');
       box.appendChild(f);
+      /* 전체 오버레이를 글상자 바탕 위에도 (글자 밑) — 사진과 같은 만큼 물들어 계조가 유지된다 */
+      if(ovlOverBox(th)){ const fo=el('div','mm-fill mm-fill-ovl'); ovlFill(fo,th.ovl); fo.style.borderRadius=(+F.radius||0)+'px'; box.appendChild(fo); }
     }
     const w=+bx.w||0;
     if(fixed&&bi===0&&th.box.auto==='region'&&!canvasFill){
@@ -819,6 +822,10 @@ function buildPage(blocks,ctx,pi,total){
   applyMarks(page,ctx);
   return page;
 }
+/* 전체 오버레이가 글상자 바탕까지 덮는가 — 판화(두 색 계조)는 기본으로 덮어 두 색을 지킨다 */
+function ovlOverBox(th){ return !!(th.ovl&&th.ovl.on&&th.ovl.mode==='full'&&(th.ovl.overBox!=null?th.ovl.overBox:/thresh|duo/.test((th.bg.photo||{}).filter||''))); }
+/* 글상자 안에 까는 오버레이: 그라데이션이면 장 전체 기준으로 맞춘다 (x,y = 장 안에서 그 상자 자리) */
+function ovlAlign(n,P,x,y){ if(!n||!n.style.backgroundImage||n.style.backgroundImage==='none') return; n.style.backgroundSize=P.w+'px '+P.h+'px'; n.style.backgroundPosition=(-Math.round(x))+'px '+(-Math.round(y))+'px'; n.style.backgroundRepeat='no-repeat'; }
 /* 오버레이 칠: 단색 / 투명 → 색 그라데이션(fade) / 자유 그라데이션(grad, 테마 편집) */
 const OVL_DIR={down:180,up:0,right:90,left:270};
 function ovlFill(n,o){

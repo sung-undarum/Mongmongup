@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.0848 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.0851 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='20261201.0848';
+const VERSION='20261201.0851';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -1924,6 +1924,9 @@ function placeRegion(page){
 /* 판화 1: 글상자가 덮은 자리의 명도로 글자색 · 번짐을 정한다 (옮기면 바로 바뀜) */
 function inkRegion(page){
   const box=page.querySelector('.mm-box[data-rgn]'); if(!box) return;
+  /* 글상자 위 오버레이가 그라데이션이면 놓인 자리에 맞춰 장 기준으로 */
+  const fo=box.querySelector('.mm-fill-ovl'), P0=page._rgnP;
+  if(fo&&P0){ const q=offIn(box,page); ovlAlign(fo,P0,q.x,q.y); }
   const R=page._rgn, P=page._rgnP; if(!R||!R.grid||!P||(!P.ink&&!P.boxAuto)) return;
   const g=R.grid, cw=P.w/g.cols, ch=P.h/g.rows, o=offIn(box,page);
   const x0=clamp(Math.floor(o.x/cw),0,g.cols-1), y0=clamp(Math.floor(o.y/ch),0,g.rows-1);
@@ -2891,6 +2894,7 @@ function buildPage(blocks,ctx,pi,total){
     fl.style.left=fl.style.top=fl.style.right=fl.style.bottom=m+'px';
     fl.style.background=withAlpha(fc,FB.op==null?.88:FB.op); fl.style.borderRadius=(+FB.radius||0)+'px';
     if(+FB.bw) fl.style.boxShadow='inset 0 0 0 '+FB.bw+'px '+(FB.bc||'#000');
+    if(ovlOverBox(th)){ const fo=el('div','mm-ly mm-fill-ovl'); ovlFill(fo,th.ovl); fo.style.borderRadius='inherit'; ovlAlign(fo,P,m,m); fl.appendChild(fo); }
     page.appendChild(fl);
   }
   /* 뒤 그림 (아스키아트) — 글 뒤에 옅게 */
@@ -2960,6 +2964,8 @@ function buildPage(blocks,ctx,pi,total){
       const f=el('div','mm-fill'); f.style.background=withAlpha(fc,F.op==null?.88:F.op); f.style.borderRadius=(+F.radius||0)+'px';
       if(+F.bw) f.style.boxShadow='inset 0 0 0 '+F.bw+'px '+(F.bc||'#000');
       box.appendChild(f);
+      /* 전체 오버레이를 글상자 바탕 위에도 (글자 밑) — 사진과 같은 만큼 물들어 계조가 유지된다 */
+      if(ovlOverBox(th)){ const fo=el('div','mm-fill mm-fill-ovl'); ovlFill(fo,th.ovl); fo.style.borderRadius=(+F.radius||0)+'px'; box.appendChild(fo); }
     }
     const w=+bx.w||0;
     if(fixed&&bi===0&&th.box.auto==='region'&&!canvasFill){
@@ -3053,6 +3059,10 @@ function buildPage(blocks,ctx,pi,total){
   applyMarks(page,ctx);
   return page;
 }
+/* 전체 오버레이가 글상자 바탕까지 덮는가 — 판화(두 색 계조)는 기본으로 덮어 두 색을 지킨다 */
+function ovlOverBox(th){ return !!(th.ovl&&th.ovl.on&&th.ovl.mode==='full'&&(th.ovl.overBox!=null?th.ovl.overBox:/thresh|duo/.test((th.bg.photo||{}).filter||''))); }
+/* 글상자 안에 까는 오버레이: 그라데이션이면 장 전체 기준으로 맞춘다 (x,y = 장 안에서 그 상자 자리) */
+function ovlAlign(n,P,x,y){ if(!n||!n.style.backgroundImage||n.style.backgroundImage==='none') return; n.style.backgroundSize=P.w+'px '+P.h+'px'; n.style.backgroundPosition=(-Math.round(x))+'px '+(-Math.round(y))+'px'; n.style.backgroundRepeat='no-repeat'; }
 /* 오버레이 칠: 단색 / 투명 → 색 그라데이션(fade) / 자유 그라데이션(grad, 테마 편집) */
 const OVL_DIR={down:180,up:0,right:90,left:270};
 function ovlFill(n,o){
@@ -5440,6 +5450,13 @@ function bgBar(){
         pill.appendChild(r2);
         pill.appendChild(el('span','lbl','시작'));
         pill.appendChild(UI.slider({min:0,max:90,step:1,value:th.ovl.gfrom==null?25:th.ovl.gfrom,unit:'%',noSteps:true,onInput:v=>setOv('ovl.gfrom',v,true),onChange:v=>setOv('ovl.gfrom',v)}));
+      }
+      if(hasFill&&th.ovl.mode==='full'){
+        const r3=el('div','bg-row');
+        r3.appendChild(el('span','lbl','글상자도 덮기'));
+        r3.appendChild(UI.toggle(ovlOverBox(th),v=>{ setOv('ovl.overBox',v); bgBar(); }));
+        r3.appendChild(el('span','hint','켜면 글상자 바탕도 같은 만큼 물들어 판화 두 색이 그대로 (글자는 그 위)'));
+        pill.appendChild(r3);
       }
       pill.appendChild(el('span','lbl',fade?'끝 진하기':'진하기'));
       pill.appendChild(UI.slider({min:0,max:1,step:.01,value:th.ovl.op,noSteps:true,onInput:v=>setOv('ovl.op',v,true),onChange:v=>setOv('ovl.op',v)}));

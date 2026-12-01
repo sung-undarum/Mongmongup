@@ -286,6 +286,9 @@ function placeRegion(page){
 /* 판화 1: 글상자가 덮은 자리의 명도로 글자색 · 번짐을 정한다 (옮기면 바로 바뀜) */
 function inkRegion(page){
   const box=page.querySelector('.mm-box[data-rgn]'); if(!box) return;
+  /* 글상자 위 오버레이가 그라데이션이면 놓인 자리에 맞춰 장 기준으로 */
+  const fo=box.querySelector('.mm-fill-ovl'), P0=page._rgnP;
+  if(fo&&P0){ const q=offIn(box,page); ovlAlign(fo,P0,q.x,q.y); }
   const R=page._rgn, P=page._rgnP; if(!R||!R.grid||!P||(!P.ink&&!P.boxAuto)) return;
   const g=R.grid, cw=P.w/g.cols, ch=P.h/g.rows, o=offIn(box,page);
   const x0=clamp(Math.floor(o.x/cw),0,g.cols-1), y0=clamp(Math.floor(o.y/ch),0,g.rows-1);
