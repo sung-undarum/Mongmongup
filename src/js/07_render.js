@@ -986,9 +986,61 @@ function makeCtx(doc,th,opt){
   return {doc:doc,th:th,opt:opt||{},P:r.P,blocks:r.blocks,who:{}};
 }
 /* opt: {one (분리 무시), only (그 장만), markEdit, noMissing} */
+/* 장 크기에 맞춰 글 키우기 · 자동 높이 여백
+   - 높이가 정해진 장(1:1 · 4:5 …)에 글이 적어 캔버스에 비해 글자가 작아 보이면, 글자 크기를 따로 바꾸지 않은 한
+     글 · 프사 · 이름 · 제목을 같은 배율로 키워 장의 70% 남짓을 채운다 (최대 1.5배). 캔버스를 줄인 것과 같게 보이지만 해상도는 그대로.
+   - 높이가 글에 맞춰지는 장은 바깥 여백을 15% 넓힌다 (여백을 따로 바꾸지 않았을 때) */
+const FIT_FILL=.7, FIT_MAX=1.5;
+function fitZoom(th,z){
+  if(!(z>1.001)) return th;
+  const r=v=>Math.round(v*z*10)/10, t=th.text, sp=th.sp;
+  return merge(th,{text:{size:r(+t.size||30)},sp:{size:r(+sp.size||0),nameSize:r(+sp.nameSize||0),gap:r(+sp.gap||0),nameGap:r(+sp.nameGap||0)},
+    title:{size:r(+th.title.size||0),gap:r(+th.title.gap||0)},sign:{size:r(+th.sign.size||0)},_fitZ:z});
+}
+function fitTheme(doc,th,opt){
+  const ov=(typeof Themes!=='undefined'&&Themes.ov&&Themes.ov[doc.theme])||{}, P=th.page;
+  /* 자동 높이: 여백 15% 넓게 */
+  if(!(P.h>0)){
+    if(!(ov.page&&ov.page.pad)&&th.layout!=='chat'&&th.layout!=='memo'){
+      const p=P.pad||{t:0,r:0,b:0,l:0}, k=1.15;
+      th=merge(th,{page:{pad:{t:Math.round(p.t*k),r:Math.round(p.r*k),b:Math.round(p.b*k),l:Math.round(p.l*k)}}});
+    }
+    return th;
+  }
+  if(P.fit===false||th.layout==='chat'||th.layout==='memo'||(ov.text&&ov.text.size!=null)||opt.noFit) return th;
+  if(typeof document==='undefined'||!document.body) return th;
+  /* 재기: 장마다 글상자가 쓸 수 있는 높이에서 얼마나 차는지 */
+  const measure=function(T){
+    const ctx=makeCtx(doc,T,opt), groups=pageGroups(ctx.blocks,doc,opt.one);
+    const host=exportHost(); let worst=0;
+    try{
+      groups.forEach(function(g,i){
+        if(opt.only!=null&&opt.only!==i) return;
+        const pg=buildPage(g,ctx,opt.one?0:i,groups.length); host.appendChild(pg);
+        const bx=pg.querySelector('.mm-boxes'), avail=bx?bx.clientHeight:0;
+        let need=0; $$('.mm-box',pg).forEach(n=>{ need=Math.max(need,n.offsetHeight); });
+        if(avail>40&&need>0) worst=Math.max(worst,need/avail);
+        pg.remove();
+      });
+    }finally{ if(host.parentNode) host.parentNode.removeChild(host); }
+    return worst;
+  };
+  const f1=measure(th);
+  if(!(f1>0)||f1>=FIT_FILL) return th;
+  let z=Math.min(FIT_MAX,Math.sqrt(FIT_FILL/f1)), T=fitZoom(th,z);
+  /* 다시 재서 맞춘다 (프사 줄 · 이름 줄처럼 글과 같이 늘지 않는 것이 있어 한 번에 안 맞는다) — 넘치면 줄이고, 모자라면 조금 더 */
+  for(let i=0;i<2;i++){
+    const f=measure(T); if(!(f>0)) break;
+    if(f>.92){ z=Math.max(1,z*Math.sqrt(.82/f)); T=fitZoom(th,z); break; }
+    if(f>=FIT_FILL-.06||z>=FIT_MAX) break;
+    z=Math.min(FIT_MAX,z*Math.sqrt(FIT_FILL/f)); T=fitZoom(th,z);
+  }
+  return T;
+}
 function renderDoc(doc,th,opt){
   opt=opt||{};
   th=autoTone(doc,th);
+  th=fitTheme(doc,th,opt);
   const ctx=makeCtx(doc,th,opt);
   const groups=pageGroups(ctx.blocks,doc,opt.one);
   const pages=[];

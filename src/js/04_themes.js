@@ -4,7 +4,7 @@
    ============================================================ */
 const T0={
   v:1, name:'', layout:'prose',
-  page:{w:1080,h:0,pad:{t:90,r:90,b:90,l:90}},
+  page:{w:1080,h:0,pad:{t:90,r:90,b:90,l:90},fit:true},
   bg:{type:'solid',color:'#ffffff',
     grad:{kind:'linear',angle:180,a:'#ffffff',b:'#e8e8ee',mid:'',cx:50,cy:35,stops:null},
     pat:{kind:'dots',fg:'#000000',bg:'#ffffff',size:12,gap:36,angle:0,op:.12},
