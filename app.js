@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.0751 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.0801 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='20261201.0751';
+const VERSION='20261201.0801';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -8440,7 +8440,12 @@ function txParse(){
   return P;
 }
 /* 응답 구분(유저/캐릭터 표시)이 없는 글: 우리 파서로 지문 · 대사 · 화자 · 뜻풀이를 읽는다 */
-function txStructured(P){ return !!(P&&P.blocks&&P.blocks.some(b=>b.owner&&b.ownerWeak===false)); }
+function txStructured(P){
+  if(!P||!P.blocks||!P.blocks.length) return false;
+  const os=new Set(P.blocks.map(b=>b.owner).filter(Boolean));
+  if(os.has('user')&&os.has('character')) return true;   /* 유저 · 캐릭터 응답이 둘 다 있으면 */
+  return /data-(owner|role|author|message-author-role)\s*=|rofan-block/i.test(TX.st.src.html||'');   /* 누가 보낸 말인지 표시가 있으면 */
+}
 function txPlainChunks(){
   const html=TX.st.src.html||''; if(!html.trim()) return [];
   const known=txKnown();
@@ -8606,8 +8611,8 @@ function txAssign(items){
     if(it.kind==='gloss'){ it.spk=prev?prev.spk:''; prev=it; return; }   /* 뜻풀이는 앞 대사의 화자 */
     prev=it;
     if(it.kind==='scene'||it.kind==='decor'||it.kind==='keep'){ it.spk=it.kind==='scene'?'@narr':''; }
-    else if(it.owner==='user') it.spk=txUserName();
-    else if(it.who&&!off.has(it.who)) it.spk=it.who;
+    else if(it.who&&!off.has(it.who)) it.spk=it.who;            /* 이름: 대사 · [이름] · ■ 이름 — 유저 응답도 같은 규칙 */
+    else if(it.owner==='user') it.spk=txUserName();              /* 유저 응답의 이름 없는 대사는 유저 이름 */
     else it.spk=story?'':txCharName();
     if(it.who&&off.has(it.who)&&it.pre){ it.text=it.pre+it.text; it.pre=''; }   /* 끈 이름은 앞 글자 그대로 */
     if(o){
@@ -8693,7 +8698,8 @@ function txGroups(target){
       if(p.kind==='gloss'){ p.show=p.out; return; }   /* 뜻풀이: 이름표 없이 앞 대사에 붙는다 */
       if(!lab){ p.show=(p.pre||'')+p.out; return; }
       let who=p.spk, role=g.owner==='user'?'user':'char';
-      if(who==='@narr'){ if(story&&sp.narr.label&&g.owner!=='user'){ who=sp.narr.name||'나레이션'; role='narr'; } else who=''; }
+      if(who==='@narr'){ if(story&&sp.narr.label){ who=sp.narr.name||'나레이션'; role='narr'; } else who=''; }
+      else if(who) role=who===txUserName()?'user':'char';   /* 색은 말한 사람 기준 */
       if(!story){
         /* 1:1 — 응답마다 한 번, 응답 주인 이름. 다른 이름이 붙은 대사만 따로 */
         const own=g.owner==='user'?txUserName():txCharName();
@@ -8702,10 +8708,8 @@ function txGroups(target){
           if(i===0){ p.lab=own; p.labRole=role; }
           if(p.kind==='normal'&&who&&who!==own&&p.whoSrc){ p.inl=who; }
         }
-      }else if(g.owner==='user'&&g.input){
-        if(sp.style==='inline'){ if(p.kind==='normal'&&!p.asNarr) { p.lab=txUserName(); p.labRole='user'; } }
-        else if(i===0){ p.lab=txUserName(); p.labRole='user'; }
       }else{
+        /* 스토리챗: 유저 응답 · 캐릭터 응답 모두 같은 문법 — 화자가 바뀔 때마다(위에 따로) / 대사마다(대사 앞에) */
         if(sp.style==='inline'){ if(who&&(p.kind==='normal'||role==='narr')){ p.lab=who; p.labRole=role; } }
         else{ if(who&&who!==last){ p.lab=who; p.labRole=role; } last=who||null; }
       }
