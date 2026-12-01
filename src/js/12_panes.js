@@ -727,6 +727,7 @@ function paneStyle(){
 }
 
 /* ---------- 설정 ---------- */
+let charOpen=null;   /* 설정 → 캐릭터: 펼쳐 고치는 카드 */
 function paneSettings(){
   const p=$('#paneSettings'); if(!p) return;
   const keep=$('#railScroll').scrollTop;
@@ -734,9 +735,23 @@ function paneSettings(){
   /* 캐릭터 */
   const g=UI.grp('캐릭터 · 프로필<span class="sp"></span>');
   g.body.appendChild(el('p','grp-d','이름(또는 다른 이름)이 글에 화자로 나오면 이 사진과 색이 자동으로 들어갑니다. <b>나</b>로 정하면 채팅 · 스레드에서 오른쪽에 섭니다.'));
+  /* 프로필 카드 2열: 프사 + 이름(그 색으로) — 오른쪽 끝 수정 단추를 누르면 그 카드만 펼쳐 고친다 */
   const list=el('div','clist');
   Chars.list().forEach(function(c){
-    const it=el('div','citem');
+    const avOf=n=>{ n.style.background=c.color||tintFor(c.name); if(c.avatar&&Assets.url(c.avatar)) n.innerHTML='<img alt="" src="'+Assets.url(c.avatar)+'">'; else n.textContent=initials(c.name||'?'); if(c.shape) n.style.borderRadius=({circle:'50%',round:'28%',square:'7px'})[c.shape]; };
+    if(charOpen!==c.id){
+      const cd=el('div','ccard'); cd.setAttribute('data-c',c.id);
+      const av=el('span','av'); avOf(av); cd.appendChild(av);
+      const nm=el('span','nm',esc(c.name||'이름 없음')); nm.style.color=c.color||tintFor(c.name);
+      cd.appendChild(nm);
+      if(c.role==='user') cd.appendChild(el('span','me','나'));
+      const ed=el('button','ed',ico('pen',15)); ed.title='수정'; ed.setAttribute('aria-label',(c.name||'캐릭터')+' 수정');
+      cd.appendChild(ed);
+      on(cd,'click',()=>{ charOpen=c.id; paneSettings(); const n=$('#paneSettings .citem.open'); if(n) n.scrollIntoView({block:'nearest',behavior:'smooth'}); });
+      list.appendChild(cd);
+      return;
+    }
+    const it=el('div','citem open'); it.setAttribute('data-c',c.id);
     const av=el('button','av'); av.style.background=c.color||tintFor(c.name);
     if(c.avatar&&Assets.url(c.avatar)) av.innerHTML='<img alt="" src="'+Assets.url(c.avatar)+'">'; else av.textContent=initials(c.name||'?');
     av.title='프로필 사진 바꾸기';
@@ -756,14 +771,18 @@ function paneSettings(){
     mid.appendChild(r);
     const r2=el('div','row'); r2.appendChild(el('span','lbl-s','모양')); r2.appendChild(el('span','sp')); r2.appendChild(shp); mid.appendChild(r2);
     it.appendChild(mid);
+    const side=el('div','cside');
+    const fold=el('button','btn ico',ico('up',15)); fold.title='접기'; fold.setAttribute('aria-label','접기');
+    on(fold,'click',()=>{ charOpen=null; paneSettings(); });
     const x=el('button','btn ico','✕'); x.title='지우기';
-    on(x,'click',async()=>{ if(await Modal.confirm('캐릭터 지우기',(c.name||'이 캐릭터')+'를 지웁니다.','지우기')){ await Chars.remove(c.id); paneSettings(); scheduleRender(); } });
-    it.appendChild(x);
+    on(x,'click',async()=>{ if(await Modal.confirm('캐릭터 지우기',(c.name||'이 캐릭터')+'를 지웁니다.','지우기')){ await Chars.remove(c.id); if(charOpen===c.id) charOpen=null; paneSettings(); scheduleRender(); } });
+    side.appendChild(fold); side.appendChild(x);
+    it.appendChild(side);
     list.appendChild(it);
   });
   g.body.appendChild(list);
   const add=el('div','row'); add.style.marginTop='8px';
-  add.appendChild(UI.btn('＋ 캐릭터 더하기',()=>{ Chars.add({name:'새 캐릭터'}); paneSettings(); },'ghost'));
+  add.appendChild(UI.btn('＋ 캐릭터 더하기',()=>{ const c=Chars.add({name:'새 캐릭터'}); charOpen=c.id; paneSettings(); },'ghost'));
   const names=parseFor(S.doc).names.filter(n=>!Chars.find(n));
   if(names.length) add.appendChild(UI.btn('글에 나온 이름 '+names.length+'명 등록',()=>{ names.forEach(n=>Chars.add({name:n})); paneSettings(); scheduleRender(); toast(names.length+'명을 등록했습니다'); },'ghost'));
   g.body.appendChild(add);
