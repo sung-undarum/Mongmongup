@@ -11,11 +11,11 @@ function fontKeys(th){ return [th.text.font,th.sp.nameFont,th.title.font,th.sign
 async function prepareAssets(doc,th){
   const jobs=[];
   if(th.bg.type==='photo'){
-    const ph=(doc.photos||{}).bg, f=Object.assign({},th.bg.photo,ph&&ph.filter?{filter:ph.filter}:{});
+    const ph=docPhoto(doc,th.id,'bg'), f=Object.assign({},th.bg.photo,ph.filter?{filter:ph.filter}:{});
     if(ph&&ph.asset) jobs.push(Photo.make(ph.asset,f));
     else if(th.sampleImg) jobs.push(Photo.sampleUrlReady(th.sampleImg,f));
   }
-  (th.panels||[]).forEach(p=>{ const ph=(doc.photos||{})[p.slot], f=Object.assign({},T0.bg.photo,{filter:(ph&&ph.filter)||p.filter||'none'});
+  (th.panels||[]).forEach(p=>{ const ph=docPhoto(doc,th.id,p.slot), f=Object.assign({},T0.bg.photo,{filter:ph.filter||p.filter||'none'});
     if(ph&&ph.asset) jobs.push(Photo.make(ph.asset,f)); else if(th.sampleImg) jobs.push(Photo.sampleUrlReady(th.sampleImg,f)); });
   (doc.panels||[]).forEach(p=>{ if(p.asset) jobs.push(Photo.make(p.asset,Object.assign({},T0.bg.photo,{filter:p.filter||'none'}))); });
   (doc.stickers||[]).forEach(s=>jobs.push(Stk.ready(s)));

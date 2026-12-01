@@ -7,6 +7,7 @@ const Preview={
     const host=$('#pageHost'); if(!host) return;
     const doc=S.doc;
     const bb=$('#bgBar'); if(bb&&bb.hidden===!!doc.raw.trim()) bgBar();
+    else if(bb&&!bb.hidden){ const rs=$('.reset',bb), m=themeTouched(doc,doc.theme); if(!!rs!==m) bgBar(); }
     const dragging=this.drag&&this.page&&this.wrap&&this.wrap.parentNode===host;
     if(!dragging){ host.innerHTML=''; this.page=null; }
     if(!doc.raw.trim()){ host.innerHTML=''; this.page=null; this.drag=null; this.empty(host); this.under(); return; }
@@ -241,7 +242,7 @@ const Preview={
     const sync=function(){ const q=self.rectOf(n); self.place(box,q.x,q.y,q.w,q.h); };
     const save=function(){
       const q=self.rectOf(n);
-      change(d=>{ d.rgn=d.rgn||{}; d.rgn[S.page]={x:round(q.x/P.w,4),y:round(q.y/P.h,4),w:round(q.w/P.w,4)}; });
+      change(d=>{ d.rgnT=d.rgnT||{}; const rr=d.rgnT[d.theme]=d.rgnT[d.theme]||{}; rr[S.page]={x:round(q.x/P.w,4),y:round(q.y/P.h,4),w:round(q.w/P.w,4)}; });
     };
     /* 끄는 중인 상태는 Preview 에 둔다 — 그리는 도중 이 막대가 다시 만들어져도 이어지게 */
     const D=this.rgnDrag={
@@ -267,7 +268,7 @@ const Preview={
     /* 막대 */
     const bar=el('div','pnl-bar');
     bar.appendChild(el('span','pnl-hint','끌어서 옮기기 · 오른쪽 끝으로 폭'));
-    if(P.manual){ const a=el('button',null,'자동 자리'); on(a,'click',()=>change(d=>{ if(d.rgn) delete d.rgn[S.page]; })); bar.appendChild(a); }
+    if(P.manual){ const a=el('button',null,'자동 자리'); on(a,'click',()=>change(d=>{ const rr=(d.rgnT||{})[d.theme]; if(rr) delete rr[S.page]; })); bar.appendChild(a); }
     const done=el('button','pri','완료'); on(done,'click',()=>{ S.ui.rgn=false; self.rgnDrag=null; self._rgnSt=null; scheduleRender(); }); bar.appendChild(done);
     o.appendChild(bar);
     const ph=page.offsetHeight*s, top=r.y*s+r.h*s+10;
@@ -332,7 +333,11 @@ const Preview={
     if(isBg) bar.appendChild(btn('화면 비율',()=>{ S.ui.panel=null; openPageEdit(); }));
     if(side){
       const v=P.get();
-      bar.appendChild(btn((v.fade&&v.fade!=='none')?'그라데이션 끄기':'그라데이션 넣기',()=>{ P.set({fade:(P.get().fade&&P.get().fade!=='none')?'none':'end'}); }));
+      /* 테마 사진 창은 테마의 그라데이션이 기본 */
+      const baseP=/^slot:/.test(id)?((TH().panels||[]).find(q=>q.slot===id.slice(5))||{}):{};
+      const fadeNow=()=>P.get().fade||baseP.fade;
+      const fOn=fadeNow()&&fadeNow()!=='none';
+      bar.appendChild(btn(fOn?'그라데이션 끄기':'그라데이션 넣기',()=>{ P.set({fade:fOn?'none':'end'}); }));
     }
     /* 흑백: 테마의 사진 효과(판화 계조 · 흑백)를 끄고 켠다 — 다시 누르면 테마 효과로 돌아감 */
     const thN=TH(), baseF=isBg?(thN.bg.photo.filter||'none'):/^slot:/.test(id)?(((thN.panels||[]).find(q=>q.slot===id.slice(5))||{}).filter||'none'):'none';
@@ -515,8 +520,12 @@ function panelRef(id){
   if(id==='slot:bg'||/^slot:/.test(id)){
     const slot=id.slice(5);
     return {
-      get:()=>Object.assign({},(S.doc.photos||{})[slot]||{}),
-      set:(o,live)=>change(d=>{ d.photos=d.photos||{}; d.photos[slot]=Object.assign({},d.photos[slot]||{},o); },{hist:!live})
+      get:()=>docPhoto(S.doc,S.doc.theme,slot),
+      set:(o,live)=>change(d=>{
+        o=Object.assign({},o);
+        if('asset' in o){ d.mainPhoto=o.asset||''; delete o.asset; }
+        if(Object.keys(o).length){ d.photoAdj=d.photoAdj||{}; const k=photoAdjKey(d.theme,slot); d.photoAdj[k]=Object.assign({},d.photoAdj[k]||{},o); }
+      },{hist:!live})
     };
   }
   return {
@@ -542,10 +551,14 @@ function panelSide(id){
   const p=(S.doc.panels||[]).find(x=>x.id===id); return p?p.side:null;
 }
 /* 테마 사진 칸: 테마 패널 크기를 문서에서 바꾸면 doc.photos 쪽에 size 를 둔다 */
+/* 사진 테마들이 함께 쓰는 사진을 바꾼다 — 새 사진이면 테마마다 맞춰 둔 위치 · 배율은 지우고 흑백 · 폭 · 그라데이션은 둔다 */
+function setMainPhoto(asset){
+  change(d=>{ d.mainPhoto=asset||''; const A=d.photoAdj||{}; Object.keys(A).forEach(k=>{ ['ox','oy','zoom','dx','dy'].forEach(x=>{ delete A[k][x]; }); }); });
+}
 async function choosePhoto(id){
   const asset=await PhotoPick.open({kind:'photos',crop:'new',title:'사진 고르기'});
   if(!asset) return;
-  panelRef(id).set({asset:asset,ox:50,oy:50,zoom:1});
+  if(/^slot:/.test(id)) setMainPhoto(asset); else panelRef(id).set({asset:asset,ox:50,oy:50,zoom:1,dx:0,dy:0});
   toast('사진을 넣었습니다 — 사진을 꾹(두 번) 누르면 위치 · 폭을 고칩니다');
 }
 async function addPanel(side){
@@ -632,13 +645,23 @@ async function changePhoto(){
   if(slots.length>1){ slot=await Modal.choice('어느 사진을 바꿀까요?','',slots.map(s=>({t:s==='bg'?'배경 사진':'사진 창',v:s}))); if(!slot) return; }
   const asset=await PhotoPick.open({kind:'photos',crop:'new',title:th.name+' — 사진 변경'});
   if(!asset) return;
-  panelRef('slot:'+slot).set({asset:asset,ox:50,oy:50,zoom:1});
+  setMainPhoto(asset);
   bgBar();
-  toast('사진을 바꿨습니다 — 사진을 꾹(두 번) 누르면 자르는 위치를 고칩니다');
+  toast('사진을 바꿨습니다 — 사진이 들어가는 테마 모두에 들어갑니다. 위치 · 배율 · 흑백은 테마마다 따로 맞춥니다');
 }
-function resetPhoto(slots){
-  change(d=>{ (slots||[]).forEach(s=>{ if(d.photos&&d.photos[s]){ delete d.photos[s].asset; d.photos[s].ox=50; d.photos[s].oy=50; d.photos[s].zoom=1; } }); });
+function resetPhoto(){
+  setMainPhoto('');
   bgBar(); toast('기본 사진으로 되돌렸습니다');
+}
+/* 이 테마를 처음대로: 꾸밈 · 사진 위치 · 배율 · 흑백 · 판화 글 자리 — 넣은 사진은 그대로 */
+async function resetTheme(){
+  const id=S.doc.theme;
+  if(!(await Modal.confirm('기본 설정으로','이 테마에서 바꾼 꾸밈 · 사진 위치와 배율 · 흑백 · 글 자리를 처음대로 되돌립니다. 넣어 둔 사진은 그대로 둡니다.','되돌리기'))) return;
+  Themes.resetOv(id);
+  change(d=>{ const A=d.photoAdj||{}; Object.keys(A).forEach(k=>{ if(k.indexOf(id+'/')===0) delete A[k]; }); if(d.rgnT) delete d.rgnT[id]; });
+  S.ui.panel=null; S.ui.rgn=false;
+  Hist.commit(); refreshAll(); favBar();
+  toast('기본 설정으로 되돌렸습니다');
 }
 async function changeAvatar(name){
   const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,title:name+' 프로필 사진'});

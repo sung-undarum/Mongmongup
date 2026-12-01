@@ -474,6 +474,8 @@ html.dark .toast{background:rgba(240,240,245,.95);color:#1b1b1d}
 .bgdot.pic i{display:grid;place-items:center;background:var(--fill);box-shadow:none}
 .bgdot.pic svg{width:14px;height:14px}
 .bgdot.txt{padding:0 12px}
+.bgdot.reset{color:var(--accent)}
+.bgdot.reset i{background:color-mix(in srgb,var(--accent) 14%,transparent)}
 .bgc.auto{box-shadow:inset 0 0 0 .5px rgba(0,0,0,.25)}
 .pagehost [data-who]{cursor:pointer}
 .citem .lbl-s{font-size:11.5px;color:var(--label);white-space:nowrap;flex:0 0 auto}

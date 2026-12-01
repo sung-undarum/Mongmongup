@@ -215,16 +215,15 @@ function bgBar(){
     const pb=el('button','bgdot pic','<i>'+ico('img')+'</i><span>사진 변경</span>');
     on(pb,'click',()=>changePhoto());
     b.appendChild(pb);
-    const used=slots.filter(sl=>((S.doc.photos||{})[sl]||{}).asset);
-    if(used.length&&th.sampleImg){ const rb=el('button','bgdot txt','기본 사진'); rb.title='테마의 기본 사진으로 되돌리기'; on(rb,'click',()=>resetPhoto(used)); b.appendChild(rb); }
+    if(S.doc.mainPhoto&&th.sampleImg){ const rb=el('button','bgdot txt','기본 사진'); rb.title='테마의 기본 사진으로 되돌리기 (사진 테마 모두)'; on(rb,'click',()=>resetPhoto()); b.appendChild(rb); }
   }
   /* 사진 창(테마 것 · 더한 것)이 있으면: 그라데이션 얹기 켜고 끄기 */
-  const pans=(th.panels||[]).map(p=>({fade:(((S.doc.photos||{})[p.slot]||{}).fade)||p.fade})).concat((S.doc.panels||[]).map(p=>({fade:p.fade})));
+  const pans=(th.panels||[]).map(p=>({fade:docPhoto(S.doc,S.doc.theme,p.slot).fade||p.fade})).concat((S.doc.panels||[]).map(p=>({fade:p.fade})));
   if(pans.length){
     const onF=pans.every(p=>p.fade&&p.fade!=='none');
     b.appendChild(tgl('그라데이션',onF,()=>{
       const v=onF?'none':'end';
-      change(d=>{ d.photos=d.photos||{}; (th.panels||[]).forEach(p=>{ d.photos[p.slot]=Object.assign({},d.photos[p.slot]||{},{fade:v}); }); (d.panels||[]).forEach(p=>{ p.fade=v; if(v!=='none'&&!p.fadeSize) p.fadeSize=45; }); });
+      change(d=>{ d.photoAdj=d.photoAdj||{}; (th.panels||[]).forEach(p=>{ const k=photoAdjKey(d.theme,p.slot); d.photoAdj[k]=Object.assign({},d.photoAdj[k]||{},{fade:v}); }); (d.panels||[]).forEach(p=>{ p.fade=v; if(v!=='none'&&!p.fadeSize) p.fadeSize=45; }); });
       bgBar();
     },'사진 창 안쪽 가장자리를 바탕으로 번지게'));
   }
@@ -232,6 +231,11 @@ function bgBar(){
   const T=th.term||{};
   if(T.on||T.frame||T.win) b.appendChild(tgl('테두리',!!T.win,()=>{ setOv('term.win',!T.win); bgBar(); },'옛 창틀 켜고 끄기'));
   else if(S.doc.theme==='frame'||th.frame.on) b.appendChild(tgl('테두리',!!th.frame.on,()=>{ setOv('frame.on',!th.frame.on); bgBar(); },'테두리 선 켜고 끄기'));
+  /* 이 테마에서 바꾼 게 있으면: 기본 설정 (사진은 그대로) */
+  if(themeTouched(S.doc,S.doc.theme)){
+    const rs=el('button','bgdot pic reset','<i>'+ico('reset')+'</i><span>기본 설정</span>');
+    rs.title='이 테마를 처음대로 (넣은 사진은 그대로)'; on(rs,'click',()=>resetTheme()); b.appendChild(rs);
+  }
   function tgl(label,v,fn,title){ const t=el('button','bgdot tg'+(v?' on':''),'<span class="sw"></span><span>'+label+'</span>'); t.title=title||label; t.setAttribute('role','switch'); t.setAttribute('aria-checked',!!v); on(t,'click',fn); return t; }
   if(!S.ui.bgOpen) return;
   const pill=el('div','bgpill');
@@ -325,12 +329,12 @@ const QUOTE_FIELDS=[
   {p:'dlg.quote',l:'따옴표 모양',t:'seg',opts:[['curly','“ ”'],['straight','" "'],['corner','「 」'],['dcorner','『 』']],if:g=>g('@qmode')==='add'}
 ];
 function refreshOvNote(){
-  $$('.ov-note').forEach(n=>{ n.hidden=!Themes.hasOv(S.doc.theme); });
+  $$('#paneStyle .ov-note').forEach(n=>{ n.hidden=!themeTouched(S.doc,S.doc.theme); });
 }
 function ovNote(){
   const n=el('div','ov-note','<span>이 테마에서 바꾼 값이 기억되어 있습니다</span><span class="sp"></span>');
-  const b=el('button',null,'기본값으로'); on(b,'click',async()=>{ if(!(await Modal.confirm('기본값으로 되돌리기','이 테마에서 바꾼 값을 모두 지웁니다.','되돌리기'))) return; Themes.resetOv(S.doc.theme); Hist.commit(); refreshAll(); });
-  n.appendChild(b); n.hidden=!Themes.hasOv(S.doc.theme);
+  const b=el('button',null,'기본 설정으로'); on(b,'click',()=>resetTheme());
+  n.appendChild(b); n.hidden=!themeTouched(S.doc,S.doc.theme);
   return n;
 }
 const DIST_PRESETS=[
