@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.0828 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.0837 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='20261201.0828';
+const VERSION='20261201.0837';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -3983,6 +3983,29 @@ const Preview={
     host.style.width=Math.round(pw*s)+'px'; host.style.height=Math.round(ph*s)+'px';
     this.ovl.style.width=host.style.width; this.ovl.style.height=host.style.height;
     this.zoomUi();
+    this.zbPlace();
+  },
+  /* 넓은 화면의 배율 막대: 미리보기 장 바로 아래 (보이는 칸 안으로, 도구함과 겹치지 않게) */
+  zbPlace:function(){
+    const zb=this._zb||(this._zb=$('#zoomBar')), stg=$('#stage'), host=$('#pageHost');
+    if(!zb||!stg||!host||zb.parentNode!==stg||zb.hidden) return;
+    const sr=stg.getBoundingClientRect(), hr=host.getBoundingClientRect(), vp=$('#viewport').getBoundingClientRect();
+    const dock=$('#toolDock'), dr=dock&&dock.offsetHeight?dock.getBoundingClientRect():null;
+    let top=hr.bottom-sr.top+10;
+    /* 미리보기 아래 화자 칩 줄과 겹치면 그 줄 아래로 */
+    const ub=$('#underbar'), zl=sr.right-12-zb.offsetWidth;
+    if(ub&&ub.children.length){
+      let T=1e9,Rr=-1e9,B=-1e9;
+      Array.prototype.forEach.call(ub.querySelectorAll('*'),function(n){
+        if(n.children.length) return;
+        const q=n.getBoundingClientRect(); if(!q.width||!q.height) return;
+        T=Math.min(T,q.top); Rr=Math.max(Rr,q.right); B=Math.max(B,q.bottom);
+      });
+      if(Rr>zl-6&&B>sr.top+top-2&&T<sr.top+top+zb.offsetHeight+2) top=B-sr.top+8;
+    }
+    const minTop=dr?dr.bottom-sr.top+8:8, maxTop=Math.min(vp.bottom,sr.bottom)-sr.top-zb.offsetHeight-8;
+    top=Math.max(minTop,Math.min(top,maxTop));
+    zb.style.top=Math.round(top)+'px';
   },
   /* 배율: 슬라이더 · − + · 맞춤 (넓은 화면은 왼쪽 아래, 폰은 미리보기 아래) */
   zoomUi:function(){
@@ -4493,10 +4516,16 @@ const Preview={
     this._under(u);
     /* 알약 줄 높이가 바뀌면 미리보기 크기를 다시 맞춘다 */
     if(this.page&&u.offsetHeight!==h0){ this.fit(); this.overlays(); }
+    this.zbPlace();
   },
   _under:function(u){
-    const zb=this._zb||(this._zb=$('#zoomBar')), rc=$('#rcol');
-    if(zb&&rc&&zb.parentNode!==rc) rc.appendChild(zb);   /* 배율은 오른쪽 세로 칸, 도구함 바로 아래 */
+    const zb=this._zb||(this._zb=$('#zoomBar')), rc=$('#rcol'), stg=$('#stage');
+    /* 배율: 넓은 화면은 오른쪽 그대로, 높이는 미리보기 바로 아래 / 폰은 도구함 바로 아래 */
+    if(zb&&rc&&stg){
+      const wide=innerWidth>860, want=wide?stg:rc;
+      if(zb.parentNode!==want) want.appendChild(zb);
+      zb.classList.toggle('zb-float',wide);
+    }
     u.innerHTML='';
     const dock=$('#toolDock'); if(dock) dock.innerHTML='';
     if(S.ui.split){ const old=$('.pop-al'); if(old) old.remove(); }
@@ -4842,6 +4871,8 @@ function applySelectionMark(){
 /* ---------- 무대 이벤트 (하나로 모아서) ---------- */
 function wireStage(){
   const host=$('#pageHost'), vp=$('#viewport');
+  on(vp,'scroll',()=>Preview.zbPlace(),{passive:true});
+  on(window,'resize',debounce(()=>Preview.zbPlace(),120));
   let hold=0, hx=0, hy=0, holdTarget=null, swipe=null, holdWho=0, whoTap=0;
   on(host,'pointerdown',function(e){
     if(!Preview.page) return;
