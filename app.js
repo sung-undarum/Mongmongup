@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.1330 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.1335 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='20261201.1330';
+const VERSION='20261201.1335';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -10421,7 +10421,20 @@ function clipResponses(clip,paras){
 window.MM={
   ready:null,
   /* 앱 · 확장이 사이트가 할 줄 아는 것을 알 수 있게 — txSpeaker: 텍스트 발췌가 블록의 화자 표식(data-speaker)을 읽는다 */
-  caps:{txSpeaker:true,rules:true,assets:true},
+  caps:{txSpeaker:true,rules:true,assets:true,openClip:true},
+  /* 이미 떠 있는 페이지에서 새 글을 편집기로 연다 — 앱이 「발췌기로 이동」 마다 페이지를 처음부터 다시 열던 것(시작에 수 초)을 건너뛴다.
+     시작할 때 ?clip= 으로 받은 글과 같은 길(docFromClip) · 이미지 발췌 탭으로 */
+  openClip:async function(clip){
+    await this.ready;
+    if(!clip||!(clip.text||'').trim()) return false;
+    if(Mode.cur!=='img') Mode.set('img',true);
+    let d=docFromClip(clip);
+    S.doc=migrateDoc(d&&d.v?merge(newDoc(),d):newDoc());
+    if(!Themes.exists(S.doc.theme)) S.doc.theme=Settings.defaultTheme;
+    S.page=0; Hist.reset(); setTab('content'); refreshAll(); saveDoc();
+    if(S.doc.raw) setTimeout(onFreshText,300);
+    return true;
+  },
   /* 앱 · 확장이 사진을 들일 때: 저장소 전부를 다시 읽지(reload) 않고 그 사진만 — {'asset:<id>': {data,w,h,…}} */
   addAssets:function(items){ Assets.load(items||{}); PCache.k=''; scheduleRender(); return true; },
   /* 지금 열린 글에 글 사이 사진을 더한다 — 페이지를 다시 열지 않는다(앱의 「발췌기로 이동」 이 두 번 열던 것) */
