@@ -1,4 +1,4 @@
-/* 몽몽업 — 빌드 20261201.0554 */
+/* 몽몽업 — 빌드 20261201.0556 */
 /* ══════════════════════════════════════════════════════════
    몽몽업 — 앱 화면: 연회색 바탕 · 반투명 레일 · 12px 라운드.
    용지(발췌 이미지)는 render.css 가 따로 그린다.
@@ -327,6 +327,10 @@ body.touch .edge-add{opacity:.8}
 .pnl-bar{position:absolute;display:flex;flex-wrap:wrap;gap:4px;padding:4px;background:var(--panel-solid);border-radius:10px;box-shadow:var(--shadow-2);z-index:15}
 .pnl-bar button{white-space:nowrap;height:28px;padding:0 10px;border-radius:7px;font-size:12px;font-weight:550;background:var(--fill)}
 .pnl-bar button.pri{background:var(--accent);color:#fff}
+.pnl-bar button.on{background:var(--ink);color:var(--bg)}
+.pg-ori{display:inline-flex;gap:2px;padding:2px;border-radius:8px;background:var(--fill);margin-right:2px}
+.pg-ori button{height:24px;padding:0 9px;background:transparent}
+.pg-ori button.on{background:var(--panel-solid);color:var(--ink);box-shadow:var(--shadow-1)}
 .pnl-bar .pnl-hint{align-self:center;padding:0 6px;font-size:12px;color:var(--text-2,#6e6e73);white-space:nowrap}
 @media (max-width:860px){.pnl-bar .pnl-hint{display:none}}
 .pg-edit{position:absolute;outline:2px solid var(--accent);z-index:13;pointer-events:none}

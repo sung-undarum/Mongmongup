@@ -218,10 +218,27 @@ const Preview={
       on(h,'pointerup',up); on(h,'pointercancel',up);
     });
     const bar=el('div','pnl-bar pg-bar');
-    const auto=el('button',TH().page.h>0?'':'on','자동 높이'); on(auto,'click',()=>{ setOv('page.h',0); });
+    /* 세로 · 가로: 고정 비율이면 뒤집고(4:5 ↔ 5:4), 비율 단추도 그 방향 것으로 */
+    const P0=TH().page, fixedH=P0.h>0, land=fixedH&&P0.w!==P0.h?P0.w>P0.h:S.ui.ori==='land';
+    const ori=el('div','pg-ori');
+    [['port','세로'],['land','가로']].forEach(function(o){
+      const b=el('button',(o[0]==='land')===land?'on':'',o[1]);
+      on(b,'click',()=>{
+        if((o[0]==='land')===land) return;
+        S.ui.ori=o[0];
+        const p=TH().page;
+        if(p.h>0&&p.w!==p.h) setOv('page.h',Math.round(p.w*p.w/p.h));
+        else if(p.h>0||o[0]==='land') setOv('page.h',Math.round(p.w*(o[0]==='land'?3/4:5/4)));
+        else Preview.overlays();
+      });
+      ori.appendChild(b);
+    });
+    bar.appendChild(ori);
+    const auto=el('button',fixedH?'':'on','자동 높이'); on(auto,'click',()=>{ S.ui.ori='port'; setOv('page.h',0); });
     bar.appendChild(auto);
-    RATIOS.forEach(function(r){
-      const b=el('button',null,r[0]); on(b,'click',()=>{ const w=TH().page.w; setOv('page.h',Math.round(w*r[2]/r[1])); });
+    const cur=fixedH?ratioName(P0.w,P0.h):'';
+    (land?RATIOS_LAND:RATIOS_PORT).forEach(function(r){
+      const b=el('button',cur===r[0]?'on':'',r[0]); on(b,'click',()=>{ const w=TH().page.w; setOv('page.h',Math.round(w*r[2]/r[1])); });
       bar.appendChild(b);
     });
     const done=el('button','pri','완료'); on(done,'click',()=>{ S.ui.pageEdit=false; scheduleRender(); bgBar(); }); bar.appendChild(done);
@@ -867,7 +884,9 @@ function wireStage(){
     if(e.key==='Escape'){ S.ui.sel=null; scheduleRender(); refreshInspector(); }
   });
 }
-const RATIOS=[['1:1',1,1],['4:5',4,5],['3:4',3,4],['2:3',2,3],['9:16',9,16],['4:3',4,3],['3:2',3,2],['16:9',16,9]];
+const RATIOS_PORT=[['1:1',1,1],['4:5',4,5],['3:4',3,4],['2:3',2,3],['9:16',9,16]];
+const RATIOS_LAND=[['1:1',1,1],['5:4',5,4],['4:3',4,3],['3:2',3,2],['16:9',16,9]];
+const RATIOS=RATIOS_PORT.concat(RATIOS_LAND.slice(1));
 function ratioName(w,h){ const r=w/h; const f=RATIOS.find(q=>Math.abs(r/(q[1]/q[2])-1)<.004); return f?f[0]:''; }
 /* 권장 비율 가까이(1.5% 안)면 살짝 붙인다 */
 function snapRatio(w,h,k){
