@@ -113,8 +113,8 @@ img.mm-av{background:none}
 .L-ooc .mm-line.right .mm-nm{text-align:right}
 .L-ooc .mm-ob{border:2px solid var(--who-line,var(--bub-bc));background:var(--who-wash,var(--bub-bg));
   padding:.75em .95em;line-height:var(--lh);max-width:88%;display:inline-block;border-radius:var(--bub-r)}
-.L-ooc .mm-note{border-left:.22em solid var(--note-bd,rgba(0,0,0,.18));background:var(--note-bg,rgba(0,0,0,.025));
-  padding:.6em .95em;color:var(--nar-c)}
+.L-ooc .mm-note{border-left:var(--note-bw,.22em) solid var(--note-bd,rgba(0,0,0,.18));background:var(--note-bg,rgba(0,0,0,.025));
+  padding:var(--note-pad,.6em .95em);color:var(--nar-c)}
 .L-ooc .mm-bub{max-width:100%}
 
 /* ── 대화 내역형 ── */

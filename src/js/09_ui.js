@@ -140,7 +140,7 @@ const UI={
     o=o||{};
     const w=el('div','colf');
     const dot=el('button','ccz','<i></i>'); dot.setAttribute('aria-label','색 고르기');
-    const hex=el('input','hex'); hex.spellcheck=false; hex.maxLength=9;
+    const hex=el('input','hex'); hex.spellcheck=false; hex.maxLength=9; if(o.ph) hex.placeholder=o.ph;   /* 비우면 자동 */
     function show(v){ $('i',dot).style.background=v||'transparent'; if(document.activeElement!==hex) hex.value=v||''; }
     show(val);
     on(dot,'click',function(){ Picker.open({value:val||'#000000',alpha:o.alpha,anchor:dot,extra:o.extra?o.extra():[],onInput:function(v){ val=v; show(v); fn(v); }}); });
@@ -252,7 +252,7 @@ const UI={
       switch(f.t){
         case 'slider': c=UI.slider({min:f.min,max:f.max,step:f.step,value:v==null||v===''||v===0&&f.def!=null?(f.def!=null?(typeof f.def==='function'?f.def(get):f.def):f.min):v,unit:f.u,onInput:x=>set(f.p,x,true),onChange:done}); break;
         case 'num': c=UI.num({value:v,min:f.min,max:f.max,step:f.step,onChange:done}); break;
-        case 'color': c=UI.color(v,x=>set(f.p,x,true),{alpha:f.alpha,allowEmpty:f.empty,extra:f.extra}); break;
+        case 'color': c=UI.color(v,x=>set(f.p,x,true),{alpha:f.alpha,allowEmpty:f.empty,extra:f.extra,ph:f.emptyLabel}); break;
         case 'toggle': c=UI.toggle(!!v,done); break;
         case 'seg': c=UI.seg(f.opts,v,done,f.wide); break;
         case 'select': c=UI.select(f.opts.map?f.opts.map(o=>Array.isArray(o)?{v:o[0],l:o[1]}:o):f.opts,v,done); break;
