@@ -539,6 +539,8 @@ html.dark .toast{background:rgba(240,240,245,.95);color:#1b1b1d}
 @media (max-width:860px){
   .stage .viewport{padding:12px 60px 8px 12px}
   .rcol{right:6px;bottom:22px;max-height:none}
+  /* 배율 + 되돌리기 줄: 미리보기 칸 바닥(손잡이 바로 위)에 붙어 칸과 함께 움직인다 */
+  #zoomRow{margin-top:auto}
   .dock{flex:0 1 auto}
   .dock-in{pointer-events:auto;max-height:100%;overflow-y:auto;scrollbar-width:none;padding:3px;gap:0;border-radius:12px}
   .dock-in::-webkit-scrollbar{display:none}
