@@ -2,7 +2,7 @@
 (function () {
   if (window.__mmContent) return;
   window.__mmContent = true;
-  let host = null, root = null, box = null, cfg = { enabled: true, labels: { quick: true, edit: true, site: true } }, clipNow = null, hideT = 0;
+  let host = null, root = null, box = null, cfg = { enabled: true, labels: { quick: true, edit: true, site: true }, pick: true, favs: [] }, clipNow = null, hideT = 0, themeNow = '';
 
   chrome.runtime.sendMessage({ type: 'labels' }).then(r => { if (r) cfg = r; }).catch(() => {});
   chrome.storage.onChanged.addListener((ch, area) => {
@@ -28,12 +28,14 @@
       '.msg{padding:6px 8px;font-weight:500;line-height:1.45;max-width:300px}' +
       '.msg b{font-weight:700}' +
       '.sep{width:1px;height:18px;background:rgba(255,255,255,.2);margin:0 2px}' +
+      'button.th{background:rgba(255,255,255,.1)}button.th:hover{background:rgba(255,255,255,.2)}button.th.def{box-shadow:inset 0 0 0 1.5px #0a84ff}' +
+      'button.th b{color:#ffd43b;font-weight:700}' +
       '</style><div class="bar" hidden></div>';
     box = root.querySelector('.bar');
     (document.documentElement || document.body).appendChild(host);
     box.addEventListener('mousedown', e => e.preventDefault());   /* 라벨을 눌러도 선택이 풀리지 않게 */
   }
-  function hide() { if (box) box.hidden = true; clipNow = null; }
+  function hide() { if (box) box.hidden = true; clipNow = null; themeNow = ''; }
   function place(rect) {
     const bw = box.offsetWidth || 300, bh = box.offsetHeight || 40;
     let x = Math.min(Math.max(8, rect.right - bw), innerWidth - bw - 8);
@@ -50,7 +52,7 @@
     ui();
     box.innerHTML = '';
     const m = document.createElement('span'); m.className = 'mark'; box.appendChild(m);
-    if (cfg.labels.quick !== false) box.appendChild(btn('바로 내보내기', quick, 'pri'));
+    if (cfg.labels.quick !== false) box.appendChild(btn('바로 내보내기', () => pickOrQuick(), 'pri'));
     if (cfg.labels.edit !== false) box.appendChild(btn('발췌 이미지 편집', () => send('edit')));
     if (cfg.labels.site !== false) box.appendChild(btn('발췌짤 사이트로', () => send('open-site')));
     box.appendChild(btn('✕', hide, 'x'));
@@ -103,13 +105,28 @@
     try { await chrome.runtime.sendMessage(Object.assign({ type, clip }, extra || {})); } catch (e) { note('확장앱과 연결이 끊겼습니다. 페이지를 새로 고쳐 주세요.', [], 3500); return; }
     hide();
   }
+  /* ★ 테마가 둘 이상이면 먼저 고른다 */
+  function pickOrQuick() {
+    const favs = (cfg.pick !== false && cfg.favs) || [];
+    if (favs.length < 2) { themeNow = favs.length === 1 ? favs[0].id : ''; quick(); return; }
+    const clip = clipNow || capture();
+    if (!clip) { hide(); return; }
+    clipNow = clip;
+    const bs = favs.map(f => {
+      const b = btn('', () => { themeNow = f.id; quick(); }, 'th' + (f.id === cfg.quickTheme ? ' def' : ''));
+      b.innerHTML = '<b>★</b>' + esc(f.name);
+      return b;
+    });
+    bs.push(btn('✕', hide, 'x'));
+    note('어느 테마로?', bs);
+  }
   async function quick(noMissing) {
     const clip = clipNow || capture();
     if (!clip) { hide(); return; }
     clipNow = clip;
     note('이미지를 만드는 중…');
     let r;
-    try { r = await chrome.runtime.sendMessage({ type: 'quick', clip, noMissing: !!noMissing }); }
+    try { r = await chrome.runtime.sendMessage({ type: 'quick', clip, noMissing: !!noMissing, theme: themeNow }); }
     catch (e) { note('확장앱과 연결이 끊겼습니다. 페이지를 새로 고쳐 주세요.', [], 3500); return; }
     if (r && r.need === 'choice') {
       note('<b>' + esc(r.themeName) + '</b> 테마는 프로필 사진이 들어갑니다.<br>사진이 없는 캐릭터: <b>' + esc(r.missing.slice(0, 6).join(', ')) + (r.missing.length > 6 ? ' 외' : '') + '</b>', [
@@ -121,7 +138,7 @@
     }
     if (r && r.error) { note('만들지 못했습니다 — ' + esc(r.error), [btn('✕', hide, 'x')], 6000); return; }
     note('저장했습니다' + (r && r.n > 1 ? ' (' + r.n + '장)' : '') + ' · 다운로드 폴더의 몽몽업', [], 2600);
-    clipNow = null;
+    clipNow = null; themeNow = '';
   }
 
   function editable(n) {

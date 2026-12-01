@@ -495,7 +495,7 @@ const Preview={
     [['del','삭제'],['mask','가리기'],['hl','형광펜']].forEach(m=>tb(m[0],m[1],()=>setMarkTool(S.ui.mark===m[0]?null:m[0]),S.ui.mark===m[0]));
     sep();
     const AL={left:['al','왼쪽 정렬'],center:['ac','가운데 정렬'],right:['ar','오른쪽 정렬'],justify:['aj','양쪽 맞춤']}, cur=AL[th.text.align]||AL.left;
-    const zb2=tb('tsize','글자',()=>sizePop(zb2,false),false,'글자 크기 — '+th.text.size+'px'); zb2.setAttribute('data-pop','size');
+    const zb2=tb('tsize','글자',()=>sizePop(zb2,false),false,'글자 크기 — '+th.text.size+'px · 글꼴'); zb2.setAttribute('data-pop','size');
     const ab=tb(cur[0],'정렬',()=>alignPop(ab,false),false,'글 정렬 — '+cur[1]); ab.setAttribute('data-pop','align');
     if(dock){ dock.appendChild(tl); dockPlace(); }
     /* 미리보기 아래: 장 넘기기 · (칠하는 중이면) 색과 도움말 · 화자 */
@@ -762,11 +762,14 @@ function setMarkTool(t){
   scheduleRender(); refreshInspector();
 }
 function textBefore(root,node){
-  let n=0; const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode:x=>x.parentNode&&x.parentNode.nodeName==='STYLE'?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT}); let t;
+  let n=0; const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,MARK_TXT); let t;
   while((t=w.nextNode())){ if(t===node||(node.nodeType===1&&node.contains(t))) break; if(node.compareDocumentPosition(t)&Node.DOCUMENT_POSITION_FOLLOWING) break; n+=t.nodeValue.length; }
   return n;
 }
 function offsetIn(root,node,off){
+  /* 따옴표 안에서 시작 · 끝나면 따옴표 바로 앞 · 뒤로 */
+  const qn=node.nodeType===3&&node.parentNode&&node.parentNode.classList&&node.parentNode.classList.contains('mm-q')?node.parentNode:null;
+  if(qn) return textBefore(root,qn);
   if(node.nodeType===3) return textBefore(root,node)+off;
   let n=textBefore(root,node.childNodes[off]||node);
   if(!node.childNodes[off]&&node!==root) n=textBefore(root,node)+textLen(node);
@@ -785,7 +788,7 @@ function applySelectionMark(){
     if(n.contains(rg.startContainer)) s=offsetIn(n,rg.startContainer,rg.startOffset);
     if(n.contains(rg.endContainer)) e=offsetIn(n,rg.endContainer,rg.endOffset);
     s=clamp(s,0,tot); e=clamp(e,0,tot);
-    if(e>s) add.push({id:'m'+uid(5),b:n.getAttribute('data-b'),s:s,e:e,t:S.ui.mark,c:S.ui.mark==='hl'?Settings.hlColors[S.ui.hlColor]:undefined});
+    if(e>s) add.push({id:'m'+uid(5),q:1,b:n.getAttribute('data-b'),s:s,e:e,t:S.ui.mark,c:S.ui.mark==='hl'?Settings.hlColors[S.ui.hlColor]:undefined});
   });
   sel.removeAllRanges();
   if(!add.length) return false;
@@ -966,10 +969,17 @@ function toolPop(anchor,up,kind,build){
 /* 글자 크기: 슬라이더 + 입력칸 (꾸미기 → 글자 와 같은 값) */
 function sizePop(anchor,up){
   toolPop(anchor,up,'size',function(p){
-    p.appendChild(el('span','pop-l','글자 크기'));
-    p.appendChild(UI.slider({min:10,max:80,step:1,value:TH().text.size,unit:'px',
+    const after=()=>{ if(S.ui.tab==='style') paneStyle(); else stySums(); };
+    /* 글꼴 (꾸미기 → 글자 와 같은 값) */
+    const r1=el('div','pop-row'); r1.appendChild(el('span','pop-l','글꼴'));
+    const fs=UI.select(Fonts.options(),TH().text.font,v=>{ setOv('text.font',v); after(); });
+    fs.classList.add('pop-font'); r1.appendChild(fs); p.appendChild(r1);
+    /* 크기 */
+    const r2=el('div','pop-row'); r2.appendChild(el('span','pop-l','크기'));
+    r2.appendChild(UI.slider({min:10,max:80,step:1,value:TH().text.size,unit:'px',
       onInput:v=>setOv('text.size',v,true),
-      onChange:v=>{ setOv('text.size',v); if(S.ui.tab==='style') paneStyle(); else stySums(); const b=$('#toolDock .tb[title^="글자 크기"], .tools-row .tb[title^="글자 크기"]'); if(b) b.title='글자 크기 — '+v+'px'; }}));
+      onChange:v=>{ setOv('text.size',v); after(); const b=$('#toolDock .tb[data-pop="size"]'); if(b) b.title='글자 크기 — '+v+'px'; }}));
+    p.appendChild(r2);
   });
 }
 function alignPop(anchor,up){

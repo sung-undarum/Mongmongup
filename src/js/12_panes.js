@@ -209,6 +209,14 @@ function bgBar(){
   /* 글상자 바탕 (사진 전체 오버레이와 따로) */
   const baseFill=(Themes.base(S.doc.theme).box||{}).fill;
   const hasFill=kind==='ovl'&&((th.box.fill&&th.box.fill.on)||(baseFill&&baseFill.on));
+  /* 판화 색: 계조 두 색 (어두운 색 · 밝은 색) */
+  const isPrint=kind==='ovl'&&/thresh|duo/.test(th.bg.photo.filter);
+  if(isPrint){
+    const pd=el('button','bgdot'+(S.ui.bgOpen==='print'?' on':''),'<i></i><span>판화 색</span>');
+    $('i',pd).style.background='linear-gradient(135deg,'+th.bg.photo.duoA+' 50%,'+th.bg.photo.duoB+' 50%)';
+    on(pd,'click',()=>{ S.ui.bgOpen=S.ui.bgOpen==='print'?false:'print'; bgBar(); });
+    b.appendChild(pd);
+  }
   if(hasFill){
     const F=th.box.fill||{}, fd=el('button','bgdot'+(S.ui.bgOpen==='box'?' on':''));
     fd.innerHTML='<i></i><span>글상자</span>';
@@ -251,6 +259,23 @@ function bgBar(){
   function tgl(label,v,fn,title){ const t=el('button','bgdot tg'+(v?' on':''),'<span class="sw"></span><span>'+label+'</span>'); t.title=title||label; t.setAttribute('role','switch'); t.setAttribute('aria-checked',!!v); on(t,'click',fn); return t; }
   if(!S.ui.bgOpen) return;
   const pill=el('div','bgpill');
+  if(S.ui.bgOpen==='print'&&isPrint){
+    const A=th.bg.photo.duoA, B=th.bg.photo.duoB, lc0=s=>String(s||'').toLowerCase();
+    PRINT_PRESETS.forEach(function(q){
+      const c=el('button','bgc'+(lc0(A)===q[0]&&lc0(B)===q[1]?' on':'')); c.title=q[2]; c.setAttribute('aria-label',q[2]);
+      c.style.background='linear-gradient(135deg,'+q[0]+' 50%,'+q[1]+' 50%)';
+      on(c,'click',()=>applyPrint(q[0],q[1])); pill.appendChild(c);
+    });
+    const row=el('div','bg-row');
+    const pick=function(label,cur,fn){
+      const w=el('button','pchip','<i></i><span>'+label+'</span>'); $('i',w).style.background=cur;
+      on(w,'click',()=>Picker.open({value:cur,anchor:w,onInput:v=>{ $('i',w).style.background=v; fn(v); }}));
+      row.appendChild(w);
+    };
+    pick('어두운 색',A,v=>applyPrint(v,null,true)); pick('밝은 색',B,v=>applyPrint(null,v,true));
+    pill.appendChild(row);
+    b.appendChild(pill); return;
+  }
   if(S.ui.bgOpen==='box'&&hasFill){
     const F=th.box.fill||{}, lc0=s=>String(s||'').toLowerCase();
     const ch=function(bg,title,fn,onx,cls){ const c=el('button','bgc'+(onx?' on':'')+(cls?' '+cls:'')); c.title=title; c.setAttribute('aria-label',title); if(bg) c.style.background=bg; on(c,'click',fn); pill.appendChild(c); return c; };
@@ -299,6 +324,21 @@ function bgBar(){
     }
   }
   b.appendChild(pill);
+}
+const PRINT_PRESETS=[['#2a2a2a','#b8b8b8','먹 · 회색'],['#111111','#f2f2f2','검정 · 흰색'],['#1c2340','#efe6d2','남색 · 크림'],['#3a2a1e','#e8d9bf','세피아'],
+  ['#1f3329','#d9e6d3','숲'],['#3b1722','#f2d5dc','와인 · 분홍'],['#14315c','#cfe2f7','파랑 · 하늘']];
+/* 판화 두 색 바꾸기 — 끄는 중(live)이면 저장만 미룬다 */
+function applyPrint(a,b,live){
+  /* 색을 끄는 동안은 사진을 매번 다시 깎지 않게 잠깐 모았다가 */
+  if(live){
+    const q=applyPrint._p=applyPrint._p||{}; if(a) q.a=a; if(b) q.b=b;
+    clearTimeout(applyPrint._t); applyPrint._t=setTimeout(()=>{ const p=applyPrint._p; applyPrint._p=null; applyPrint(p.a,p.b,false); },220);
+    return;
+  }
+  const id=S.doc.theme;
+  if(a) Themes.setOv(id,'bg.photo.duoA',a);
+  if(b) Themes.setOv(id,'bg.photo.duoB',b);
+  themeCommit();
 }
 function themeCommit(){ Hist.commit(); scheduleRender(); favBar(); refreshOvNote(); if(S.ui.tab==='style') paneStyle(); if(S.ui.editTheme) refreshInspector(); }
 function applyBg(c){
@@ -589,7 +629,8 @@ function paneStyle(){
     b.appendChild(el('div','hint','{캐릭터} · {제작자} 를 쓰면 글에서 읽은 이름과 제작자 이름이 들어갑니다. 비운 칸은 빈 채로 둡니다.'));
   });
   if(L==='log') sec('log','rule','가로줄',t=>'이름 가로줄 '+((t.log&&t.log.rule)==='line'?'대사마다':'응답마다'),function(b){
-    UI.form([{p:'log.rule',l:'이름 가로줄',t:'seg',opts:[['turn','응답마다'],['line','대사마다']]}],ovGet,ovSet,b);
+    UI.form([{p:'log.rule',l:'이름 가로줄',t:'seg',opts:[['turn','응답마다'],['line','대사마다']]},
+      {p:'sp.autoTint',l:'화자마다 맑은 색',t:'toggle',hint:'색을 정하지 않은 캐릭터에게 나오는 순서대로 색을 붙입니다'}],ovGet,ovSet,b);
     b.appendChild(el('div','hint','응답마다: 말하는 사람이 바뀔 때만 · 대사마다: 대사가 나올 때마다'));
   });
   if(th.bg.type==='grad'||th.bg.type==='solid') sec('bg','bg','배경',function(t){
@@ -756,6 +797,8 @@ function showLicenses(){
     d.innerHTML='<b>'+esc(f.label)+'</b> — '+esc(L.name||'')+'<br>'+esc(L.holder||'')+(L.note?'<br><span class="hint">'+esc(L.note)+'</span>':'')+(L.url?'<br><a href="'+esc(L.url)+'" target="_blank" rel="noopener">'+esc(L.url)+'</a>':'');
     b.appendChild(d); seen[key]=1;
   });
+  const tw=el('div','lic'); tw.innerHTML='<b>Twemoji (이모지 스티커)</b> — 그림 CC-BY 4.0 · 글꼴 파일 SIL OFL 1.1<br>Copyright Twitter, Inc and other contributors<br><a href="https://github.com/jdecked/twemoji" target="_blank" rel="noopener">https://github.com/jdecked/twemoji</a>';
+  b.appendChild(tw);
   b.appendChild(el('p','hint','SIL Open Font License 1.1 전문: https://openfontlicense.org — 글꼴을 다시 배포할 때는 이 표기를 함께 남겨 주세요.')).style.marginTop='10px';
   Modal.open({title:'글꼴 저작권',body:b,buttons:[{t:'닫기',pri:true}]});
 }

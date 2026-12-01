@@ -8,15 +8,23 @@ const SETTINGS0={
   parse:{fmt:'auto',mode:'auto',lines:'line',thought:true,guess:true,details:'keep',ooc:true},
   hlColors:['#FFE25A','#A8F0C6','#FFC2D6','#BFE0FF','#E2CCFF'],
   askPhoto:true,
-  ext:{enabled:true,quickTheme:'',quickScale:2,sites:DEFAULT_SITES.slice(),siteUrl:'https://sung-undarum.github.io/Mongmongup/',labels:{quick:true,edit:true,site:true}}
+  ext:{enabled:true,quickTheme:'',quickPick:true,favList:[],quickScale:2,sites:DEFAULT_SITES.slice(),siteUrl:'https://sung-undarum.github.io/Mongmongup/',labels:{quick:true,edit:true,site:true}}
 };
 let Settings=clone(SETTINGS0);
 const Set_={
   load:function(items){ if(items.settings&&!items.settings.del) Settings=merge(SETTINGS0,items.settings); },
-  save:debounce(function(){ Settings.t=Date.now(); Store.set('settings',Settings); },300),
+  save:debounce(function(){ favListSync(); Settings.t=Date.now(); Store.set('settings',Settings); },300),
   set:function(path,v){ setPath(Settings,path,v); this.save(); }
 };
 
+/* 확장앱이 볼 수 있게: ★ 테마의 이름 목록 (확장앱 쪽에는 테마 정의가 없다) */
+function favListSync(){
+  try{
+    const all=Themes.all(), L=Settings.favs.map(id=>all.find(t=>t.id===id)).filter(Boolean).map(t=>({id:t.id,name:t.name}));
+    if(JSON.stringify(L)===JSON.stringify(Settings.ext.favList||[])) return false;
+    Settings.ext.favList=L; return true;
+  }catch(e){ return false; }
+}
 const Chars={
   map:{},
   load:function(items){

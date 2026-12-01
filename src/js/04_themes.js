@@ -22,7 +22,7 @@ const T0={
   dlg:{color:'#1d1d1f',bold:false,italic:false,op:1,quote:'auto',addq:false,bub:false,tint:false,bubBg:'#f2f2f5',bubC:'',bubR:18,bubBw:0,bubBc:'#dddddd',bubPx:.75,bubPy:.45},
   nar:{color:'#58585e',bold:false,italic:false,op:1,indent:0},
   tht:{color:'',bold:false,italic:true,op:.92},
-  sp:{avatar:true,name:true,shape:'circle',size:76,gap:22,nameFont:'',nameSize:24,nameW:700,nameColor:'char',nameGap:6,group:true,namePos:'top',sep:'|',userRight:false,avInit:false},
+  sp:{avatar:true,name:true,shape:'circle',size:76,gap:22,nameFont:'',nameSize:24,nameW:700,nameColor:'char',nameGap:6,group:true,namePos:'top',sep:'|',userRight:false,avInit:false,autoTint:false},
   title:{show:false,text:'',font:'',size:54,color:'',weight:700,pos:'flow',align:'left',mx:90,my:80,gap:40},
   sign:{show:false,text:'{캐릭터} | {제작자}',font:'',size:22,color:'',pos:'br',mx:46,my:38,op:.75},
   frame:{on:false,inset:60,w:3,color:'#000000',radius:0},
@@ -168,10 +168,10 @@ const BUILTIN=[
     sp:{avatar:true,name:true,shape:'circle',size:78,gap:22,nameSize:23,nameGap:10,userRight:true}},
   {id:'log',name:'가로줄',desc:'화자 줄 · 종이',layout:'log',
     page:{w:1080,h:0,pad:{t:96,r:92,b:104,l:92}},
-    bg:{type:'solid',color:'#ffffff'},
-    text:{font:'pretendard',size:28,lh:1.95,color:'#2b2b30',pgap:.55},
-    dlg:{color:'#1d1d22'},nar:{color:'#58585f',italic:true,op:1},
-    sp:{avatar:false,name:true,nameSize:23}}
+    bg:{type:'solid',color:'#FCFCFD'},
+    text:{font:'pretendard',size:28,lh:1.95,color:'#2A2D35',pgap:.55},
+    dlg:{color:'#1B1E25'},nar:{color:'#626977',italic:true,op:1},
+    sp:{avatar:false,name:true,nameSize:23,autoTint:true}}
 ];
 
 /* PC통신 — 파란 화면 · 갈무리11 · 창 테두리 */

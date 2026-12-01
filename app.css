@@ -1,4 +1,4 @@
-/* 몽몽업 — 빌드 20261201.0625 */
+/* 몽몽업 — 빌드 20261201.0640 */
 /* ══════════════════════════════════════════════════════════
    몽몽업 — 앱 화면: 연회색 바탕 · 반투명 레일 · 12px 라운드.
    용지(발췌 이미지)는 render.css 가 따로 그린다.
@@ -547,8 +547,10 @@ html.dark .toast{background:rgba(240,240,245,.95);color:#1b1b1d}
 .pop-al button:hover{background:var(--fill)}
 .pop-al button.on{background:var(--accent);color:#fff}
 .pop-al svg{width:18px;height:18px}
-.pop-size{align-items:center;gap:8px;padding:6px 10px}
-.pop-size .pop-l{font-size:12px;font-weight:600;color:var(--ink-2);white-space:nowrap}
+.pop-size{flex-direction:column;align-items:stretch;gap:6px;padding:8px 10px}
+.pop-size .pop-row{display:flex;align-items:center;gap:8px}
+.pop-size .pop-font{flex:1 1 auto;min-width:0;max-width:220px;height:30px;font-size:12.5px}
+.pop-size .pop-l{font-size:12px;font-weight:600;color:var(--ink-2);white-space:nowrap;width:30px;flex:0 0 30px}
 .pop-size .sld-track{min-width:90px;max-width:150px}
 .bgdot.tg{padding:0 12px 0 8px}
 .bgdot.tg.on{box-shadow:var(--shadow-1)}
@@ -570,6 +572,20 @@ textarea.art-in{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace
 .bgpill .sld{flex:1 1 140px;min-width:140px}
 .bgpill .bg-row{display:flex;align-items:center;gap:7px;flex:1 0 100%}
 .bgpill .bg-row .seg button{font-size:11.5px}
+.photo-grid .emo-b{font-family:"MM Twemoji","Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;font-size:40px;line-height:1;background:var(--fill)}
+.emo{margin-top:14px}
+.emo .row{display:flex;gap:6px;align-items:center}
+.emo .row .tx{flex:1 1 auto;min-width:0;font-size:15px}
+.emo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:4px;margin-top:8px;max-height:210px;overflow:auto}
+.emo-grid button{font-family:"MM Twemoji","Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;font-size:24px;height:40px;border-radius:8px;background:var(--fill);line-height:1}
+.emo-grid button:hover{background:var(--fill-2,#e5e5ea)}
+.fav-pick{display:flex;flex-wrap:wrap;gap:5px;margin:2px 0 8px}
+.fpk{height:28px;padding:0 10px 0 8px;border-radius:99px;background:var(--fill);font-size:12px;font-weight:550;color:var(--ink-2);display:inline-flex;align-items:center;gap:4px}
+.fpk b{font-size:12px;color:var(--label);font-weight:600}
+.fpk.on{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent)}
+.fpk.on b{color:#F5B400}
+.pchip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px 0 4px;border-radius:99px;background:var(--fill);font-size:11.5px;font-weight:550;color:var(--ink-2)}
+.pchip i{width:18px;height:18px;border-radius:99px;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.25)}
 /* 패널 ↔ 미리보기 손잡이 */
 .rsz{position:absolute;z-index:32;touch-action:none;user-select:none;-webkit-user-select:none;display:none}
 .rsz i{position:absolute;display:block;background:var(--fill-2);border-radius:99px;transition:background .15s}

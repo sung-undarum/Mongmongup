@@ -240,6 +240,19 @@ function extPane(){
   }
   g.body.appendChild(UI.fld('확장앱 켜기',UI.toggle(X.enabled,v=>{ X.enabled=v; Set_.save(); extNotify(); })));
   g.body.appendChild(UI.fld('바로 내보내기 테마',UI.select([{v:'',l:'기본 테마 따라가기'}].concat(Themes.all().map(t=>({v:t.id,l:t.name}))),X.quickTheme,v=>{ X.quickTheme=v; Set_.save(); })));
+  g.body.appendChild(UI.fld('내보낼 때 ★ 테마 중에 고르기',UI.toggle(X.quickPick!==false,v=>{ X.quickPick=v; Set_.save(); paneSettings(); }),{hint:'긁고 ‘바로 내보내기’를 누르면 별표 해 둔 테마가 줄지어 뜨고, 누른 테마로 저장합니다. 우클릭 메뉴에도 같은 목록이 붙습니다.'}));
+  if(X.quickPick!==false){
+    /* 고를 테마: 별표 (위 테마 줄 · 테마 탭의 별표와 같은 것) */
+    const fw=el('div','fav-pick');
+    Themes.all().forEach(function(t){
+      const onF=Settings.favs.indexOf(t.id)>=0;
+      const b=el('button','fpk'+(onF?' on':''),'<b>'+(onF?'★':'☆')+'</b>'+esc(t.name));
+      on(b,'click',()=>{ const f=Settings.favs, i=f.indexOf(t.id); if(i>=0) f.splice(i,1); else f.push(t.id); Set_.save(); favBar(); paneSettings(); if(typeof paneTheme==='function'&&S.ui.tab==='theme') paneTheme(); });
+      fw.appendChild(b);
+    });
+    g.body.appendChild(el('div','cp-lbl','고를 테마 (★)'));
+    g.body.appendChild(fw);
+  }
   g.body.appendChild(UI.fld('바로 내보내기 배율',UI.seg([[1,'1×'],[2,'2×'],[3,'3×']],X.quickScale,v=>{ X.quickScale=+v; Set_.save(); })));
   g.body.appendChild(el('div','cp-lbl','긁었을 때 뜨는 단추'));
   [['quick','바로 내보내기'],['edit','발췌 이미지 편집'],['site','발췌짤 사이트로']].forEach(function(b){

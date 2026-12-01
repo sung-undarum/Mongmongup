@@ -141,6 +141,7 @@ async function boot(){
   }
   S.doc=migrateDoc(doc&&doc.v?merge(newDoc(),doc):newDoc());
   if(!Themes.exists(S.doc.theme)) S.doc.theme=Settings.defaultTheme;
+  if(favListSync()) Set_.save();
   Hist.reset();
   wire();
   let tab='content'; try{ tab=localStorage.getItem('mm.tab')||'content'; }catch(e){}

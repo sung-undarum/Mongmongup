@@ -394,25 +394,32 @@ const Stk={
   }
 };
 
-/* 기본 스티커 (그려서 만든다) */
-function builtinStickers(){
-  const defs=[
-    ['star','#FFD23F'],['star','#ffffff'],['heart','#FF6B8B'],['heart','#ffffff'],['spark4','#ffffff'],['spark4','#FFE38A'],
-    ['spark8','#BFE3FF'],['moon','#FFE7A3'],['circle','#ffffff'],['flower','#FFB3C7'],['drop','#8EC9FF'],['note','#ffffff']
-  ];
-  return defs.map(function(d,i){
-    const c=document.createElement('canvas'); c.width=c.height=256;
-    const x=c.getContext('2d'); x.fillStyle=d[1]; x.translate(128,128);
-    function star(n,r1,r2){ x.beginPath(); for(let k=0;k<n*2;k++){ const r=k%2?r2:r1, a=-Math.PI/2+k*Math.PI/n; x.lineTo(Math.cos(a)*r,Math.sin(a)*r); } x.closePath(); x.fill(); }
-    if(d[0]==='star') star(5,118,52);
-    else if(d[0]==='spark4'){ x.beginPath(); for(let k=0;k<8;k++){ const r=k%2?22:120, a=-Math.PI/2+k*Math.PI/4; x.quadraticCurveTo(0,0,Math.cos(a)*r,Math.sin(a)*r); } x.closePath(); x.fill(); }
-    else if(d[0]==='spark8') star(8,120,40);
-    else if(d[0]==='heart'){ x.beginPath(); x.moveTo(0,104); x.bezierCurveTo(-150,10,-90,-120,0,-50); x.bezierCurveTo(90,-120,150,10,0,104); x.fill(); }
-    else if(d[0]==='moon'){ x.beginPath(); x.arc(0,0,112,0,Math.PI*2); x.fill(); x.globalCompositeOperation='destination-out'; x.beginPath(); x.arc(52,-34,96,0,Math.PI*2); x.fill(); }
-    else if(d[0]==='circle'){ x.beginPath(); x.arc(0,0,110,0,Math.PI*2); x.fill(); }
-    else if(d[0]==='flower'){ for(let k=0;k<5;k++){ const a=k*Math.PI*2/5; x.beginPath(); x.arc(Math.cos(a)*62,Math.sin(a)*62,56,0,Math.PI*2); x.fill(); } x.fillStyle='#FFE38A'; x.beginPath(); x.arc(0,0,40,0,Math.PI*2); x.fill(); }
-    else if(d[0]==='drop'){ x.beginPath(); x.moveTo(0,-118); x.bezierCurveTo(70,-30,96,20,96,48); x.arc(0,48,96,0,Math.PI); x.bezierCurveTo(-96,20,-70,-30,0,-118); x.fill(); }
-    else if(d[0]==='note'){ x.fillRect(-90,-104,180,208); x.fillStyle='rgba(0,0,0,.12)'; for(let k=0;k<5;k++) x.fillRect(-64,-60+k*36,128,6); }
-    return {id:'b'+i,data:trimCanvas(c,4).toDataURL('image/png')};
-  });
-}
+/* 이모지 스티커: 트위모지 글꼴(COLR)로 크게 그려 투명 PNG 로 — 확대해도 깨지지 않게 넉넉한 크기로 */
+const Emoji={
+  fam:'MM Twemoji', p:null,
+  load:function(){
+    if(this.p) return this.p;
+    const self=this;
+    this.p=Promise.resolve(Fonts.init()).then(function(){
+      const ff=new FontFace(self.fam,'url("'+Fonts.base+'fonts/twemoji/twemoji.woff2") format("woff2")');
+      return ff.load().then(function(f){ document.fonts.add(f); return true; });
+    }).catch(function(e){ console.warn('twemoji',e); return false; });
+    return this.p;
+  },
+  render:async function(ch,size){
+    size=size||720;
+    await this.load();
+    const px=Math.round(size*.8), font=px+'px "'+this.fam+'", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+    try{ await document.fonts.load(px+'px "'+this.fam+'"',ch); }catch(e){}
+    const x0=document.createElement('canvas').getContext('2d'); x0.font=font;
+    const w=Math.ceil(Math.max(size,x0.measureText(ch).width+size*.3));
+    const c=document.createElement('canvas'); c.width=w; c.height=Math.round(size*1.25);
+    const x=c.getContext('2d'); x.font=font; x.textAlign='center'; x.textBaseline='middle';
+    x.fillText(ch,c.width/2,c.height/2+size*.03);
+    return trimCanvas(c,6);
+  }
+};
+/* 기본 스티커 = 예전 도형과 비슷한 이모지 + 자주 쓰는 이모지 */
+const EMOJI_BASIC=['⭐','🌟','❤️','🤍','✨','💫','🌙','⚪','🌸','💧','📝','🎀'];
+const EMOJI_MORE=['🧡','💛','💚','💙','💜','🖤','💔','💕','☀️','☁️','🌧️','⚡','❄️','🔥','🌹','🌷','🍀','🍂','🌿','🎵','💬','💭','❗','❓','💢','💦','💤','👀',
+  '😊','😢','😭','😡','😳','🥺','😶','🤔','👍','🙏','🐾','🐱','🐶','🐰','🦊','🐦','🍰','☕','🍷','🗡️','🛡️','👑','💎','🔮','🕯️','📜','💌','🔒','🔑','🎁'];

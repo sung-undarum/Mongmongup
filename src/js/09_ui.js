@@ -422,10 +422,10 @@ const PhotoPick={
           grid.appendChild(b);
         });
         if(kind==='stickers'){
-          if(!PhotoPick.builtins) PhotoPick.builtins=builtinStickers();
-          PhotoPick.builtins.forEach(function(s){
-            const b=el('button'); b.innerHTML='<img alt="" src="'+s.data+'">'; b.title='기본 스티커';
-            on(b,'click',async function(){ const id=await Assets.add(s.data,{}); finish(id); });
+          /* 기본 스티커: 트위모지 */
+          EMOJI_BASIC.forEach(function(ch){
+            const b=el('button','emo-b',esc(ch)); b.title='기본 스티커 '+ch;
+            on(b,'click',()=>addEmoji(ch));
             grid.appendChild(b);
           });
         }
@@ -447,6 +447,27 @@ const PhotoPick={
         const id=await Assets.add(data,w?{w:w,h:h}:{});
         if(keep==='keep') Lib.add(kind,id);
         finish(id);
+      }
+      /* 이모지: 입력하거나 고르면 트위모지로 그려서 스티커로 */
+      async function addEmoji(ch){
+        busy(true,'이모지를 그리는 중…');
+        try{ const c=await Emoji.render(ch,720); const id=await Assets.add(c.toDataURL('image/png'),{w:c.width,h:c.height}); finish(id); }
+        catch(e){ toast('이모지를 그리지 못했습니다','warn'); }
+        finally{ busy(false); }
+      }
+      if(kind==='stickers'){
+        Emoji.load();
+        const es=el('div','emo');
+        es.appendChild(el('div','cp-lbl','이모지 (트위모지)'));
+        const row=el('div','row');
+        const inp=el('input','tx'); inp.placeholder='이모지를 입력하거나 붙여넣기  🙂'; inp.spellcheck=false;
+        const go=UI.btn('넣기',()=>{ const v=inp.value.trim(); if(v) addEmoji(v); },'primary');
+        on(inp,'keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); go.click(); } });
+        row.appendChild(inp); row.appendChild(go); es.appendChild(row);
+        const eg=el('div','emo-grid');
+        EMOJI_MORE.forEach(function(ch){ const b=el('button',null,esc(ch)); b.title=ch; on(b,'click',()=>addEmoji(ch)); eg.appendChild(b); });
+        es.appendChild(eg);
+        body.appendChild(es);
       }
       paint();
     });

@@ -31,6 +31,32 @@ const PRESET_COLORS=['#000000','#3a3a3c','#6e6e73','#aeaeb2','#d1d1d6','#e5e5ea'
   '#ff3b30','#ff9500','#ffcc00','#34c759','#00c7be','#30b0c7','#0a84ff','#5856d6','#af52de','#ff2d55',
   '#f9d5d3','#ffe4c2','#fff3b0','#d8f3dc','#cdf7ec','#d7ecff','#e2dcff','#f6d6ff','#fde2e4','#b2c7d9'];
 
+/* 미리보기 스포이드: 지금 장을 그림으로 그려 두고, 미리보기를 누른 자리의 색을 돌려준다 */
+async function previewEyedrop(){
+  if(typeof Preview==='undefined'||!Preview.page){ toast('미리보기에서만 색을 딸 수 있습니다','warn'); return null; }
+  toast('미리보기에서 색을 딸 곳을 누르세요 — 다른 곳을 누르면 그만둡니다');
+  const cv=(async function(){
+    const files=await exportDoc(S.doc,TH(),{only:S.page,scale:1});
+    const f=files&&files[0]; if(!f) return null;
+    const im=await loadImage(URL.createObjectURL(f.blob));
+    const c=document.createElement('canvas'); c.width=im.naturalWidth; c.height=im.naturalHeight; c.getContext('2d').drawImage(im,0,0);
+    return c;
+  })().catch(()=>null);
+  const pt=await new Promise(function(res){
+    const fn=function(e){
+      document.removeEventListener('pointerdown',fn,true);
+      const pg=Preview.page, r=pg.getBoundingClientRect();
+      if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom){ res(null); return; }
+      e.preventDefault(); e.stopPropagation();
+      res({x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height});
+    };
+    setTimeout(()=>document.addEventListener('pointerdown',fn,true),0);
+  });
+  if(!pt) return null;
+  const c=await cv; if(!c) return null;
+  const d=c.getContext('2d').getImageData(clamp(Math.round(pt.x*c.width),0,c.width-1),clamp(Math.round(pt.y*c.height),0,c.height-1),1,1).data;
+  return '#'+[d[0],d[1],d[2]].map(v=>('0'+v.toString(16)).slice(-2)).join('');
+}
 const Picker={
   el:null, st:null, recent:[],
   build:function(){
@@ -40,7 +66,7 @@ const Picker={
       '<div class="cp-bar cp-hue"><div class="cp-dot"></div></div>'+
       '<div class="cp-bar cp-alpha"><i></i><div class="cp-dot"></div></div>'+
       '<div class="cp-row"><span class="cp-prev"><i></i></span><input class="cp-hex" spellcheck="false" maxlength="9" inputmode="text">'+
-      (window.EyeDropper?'<button class="cp-eye" title="화면에서 색 따기">'+ico('drop')+'</button>':'')+'</div>'+
+      '<button class="cp-eye" title="스포이드 — 화면(미리보기)에서 색 따기">'+ico('drop')+'</button></div>'+
       '<div class="cp-sw"></div><div class="cp-done"><button class="btn primary sm">완료</button></div>';
     document.body.appendChild(p);
     this.el=p;
@@ -56,10 +82,16 @@ const Picker={
     on(hexI,'change',function(){ const c=parseColor(hexI.value); Object.assign(self.st,rgbToHsv(c.r,c.g,c.b),{a:self.st.alpha?c.a:1}); self.commit(); });
     on(hexI,'keydown',e=>{ if(e.key==='Enter') hexI.blur(); });
     const eye=$('.cp-eye',p);
-    if(eye) on(eye,'click',function(){ new EyeDropper().open().then(function(r){ const c=parseColor(r.sRGBHex); Object.assign(self.st,rgbToHsv(c.r,c.g,c.b)); self.commit(); }).catch(()=>{}); });
+    const take=function(hex){ if(!hex) return; const c=parseColor(hex); Object.assign(self.st,rgbToHsv(c.r,c.g,c.b)); self.commit(); };
+    if(eye) on(eye,'click',function(){
+      if(window.EyeDropper){ new EyeDropper().open().then(r=>take(r.sRGBHex)).catch(()=>{}); return; }
+      /* 브라우저 스포이드가 없으면(사파리 · 폰 등): 미리보기를 한 장 그려 두고, 누른 자리의 색 */
+      self.sampling=true; p.style.visibility='hidden';
+      previewEyedrop().then(take).finally(()=>{ self.sampling=false; p.style.visibility=''; });
+    });
     on($('.cp-done button',p),'click',()=>self.close());
     on(document,'pointerdown',function(e){
-      if(p.hidden) return;
+      if(p.hidden||self.sampling) return;
       if(p.contains(e.target)||(self.st&&self.st.anchor&&self.st.anchor.contains(e.target))) return;
       self.close();
     },true);

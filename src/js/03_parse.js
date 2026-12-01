@@ -556,21 +556,23 @@ function parseMemoDoc(src,opt){
 /* ---------- 줄 안의 글 → HTML (따옴표 · * # 기호 · 허용된 태그) ---------- */
 const QSTYLE={curly:['“','”'],straight:['"','"'],corner:['「','」'],dcorner:['『','』']};
 const TSTYLE={curly:['‘','’'],straight:["'","'"],corner:['「','」'],dcorner:['『','』']};
-function requote(s,k,style,add){
-  if(!style||style==='keep') return s;
+function requote(s,k,style,add){ return requoteParts(s,k,style,add).join(''); }
+/* -> [앞 공백, 여는 따옴표, 본문, 닫는 따옴표, 뒤 공백] — 따옴표는 따로 (형광펜 자리를 셀 때 빼려고) */
+function requoteParts(s,k,style,add){
   const pairs=k==='t'?THOUGHT_PAIRS:QUOTE_PAIRS;
   const m=/^(\s*)([\s\S]*?)(\s*)$/.exec(s);
-  let body=m[2], had=false;
+  let body=m[2], had=null;
   for(let i=0;i<pairs.length;i++){
-    if(body.length>=2&&body[0]===pairs[i][0]&&body[body.length-1]===pairs[i][1]){ body=body.slice(1,-1); had=true; break; }
+    if(body.length>=2&&body[0]===pairs[i][0]&&body[body.length-1]===pairs[i][1]){ body=body.slice(1,-1); had=pairs[i]; break; }
   }
-  if(style==='none') return m[1]+body+m[3];
+  const P=(a,b)=>[m[1],a,body,b,m[3]], keep=()=>had?P(had[0],had[1]):P('','');
+  if(!style||style==='keep') return keep();
+  if(style==='none') return P('','');
   /* 있는 따옴표는 그대로, 없으면 " " 를 붙인다 */
-  if(style==='addkeep') return had||!worthQuoting(body)?s:m[1]+'"'+body+'"'+m[3];
-  if(!had&&!add) return s;
-  if(!had&&add&&!worthQuoting(body)) return s;
-  const q=(k==='t'?TSTYLE:QSTYLE)[style]; if(!q) return s;
-  return m[1]+q[0]+body+q[1]+m[3];
+  if(style==='addkeep') return had||!worthQuoting(body)?keep():P('"','"');
+  if(!had&&(!add||!worthQuoting(body))) return keep();
+  const q=(k==='t'?TSTYLE:QSTYLE)[style]; if(!q) return keep();
+  return P(q[0],q[1]);
 }
 /* 이모지 · 기호 · 태그만 있는 줄에는 따옴표를 붙이지 않는다 */
 function worthQuoting(t){

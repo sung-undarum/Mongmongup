@@ -116,7 +116,7 @@
 .mm-spk{display:flex;align-items:center;gap:.5em;margin-bottom:.65em}
 .mm-spk i{width:.26em;height:.26em;background:var(--who-c);flex:0 0 auto}
 .mm-spk b{font-family:var(--f-name);font-size:var(--nm-fs);font-weight:700;color:var(--who-c);letter-spacing:.01em}
-.mm-spk s{flex:1 1 auto;height:2px;text-decoration:none;
+.mm-spk s{flex:1 1 auto;height:1.5px;text-decoration:none;opacity:.55;
   background:linear-gradient(90deg,var(--who-c) 0%,var(--who-fade) 100%)}
 .mm-spk .mm-av{--av:1.5em}
 

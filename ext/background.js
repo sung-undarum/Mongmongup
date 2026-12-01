@@ -4,7 +4,7 @@
    · 편집: 팝업 창으로 편집기 · 사이트로: 발췌짤 사이트(또는 확장 안 편집기) 열기
    · 오프스크린은 chrome.storage 를 못 쓰므로 저장소 요청을 여기서 받는다 */
 const DEFAULT_EXT = {
-  enabled: true, quickTheme: '', quickScale: 2,
+  enabled: true, quickTheme: '', quickPick: true, favList: [], quickScale: 2,
   sites: ['https://crack.wrtn.ai/*', 'https://rofan.ai/*', 'https://*.rofan.ai/*', 'https://zeta-ai.io/*', 'https://babechat.ai/*',
     'https://character.ai/*', 'https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*', 'https://janitorai.com/*'],
   siteUrl: 'https://sung-undarum.github.io/Mongmongup/',
@@ -104,10 +104,10 @@ async function handle(msg, sender) {
     case 'store-set': await chrome.storage.local.set(msg.items || {}); return true;
     case 'store-del': await chrome.storage.local.remove(msg.k); return true;
     case 'sites-changed': await registerScripts(); return true;
-    case 'labels': { const X = await extSettings(); return { enabled: X.enabled, labels: X.labels }; }
+    case 'labels': { const X = await extSettings(); return { enabled: X.enabled, labels: X.labels, pick: X.quickPick !== false, favs: X.favList || [], quickTheme: X.quickTheme || '' }; }
     case 'quick': {
       const X = await extSettings();
-      const clip = Object.assign({}, msg.clip, { theme: X.quickTheme || '' });
+      const clip = Object.assign({}, msg.clip, { theme: msg.theme || X.quickTheme || '' });
       await toOffscreen({ type: 'mm-reload' });
       if (!msg.noMissing) {
         const a = await toOffscreen({ type: 'mm-analyze', clip });
@@ -160,27 +160,42 @@ chrome.contextMenus.onClicked.addListener(async function (info, tab) {
     const r = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: grabSelection });
     if (r && r[0] && r[0].result && r[0].result.text) clip = r[0].result;
   } catch (e) { /* page refuses scripts — plain selection text it is */ }
-  if (info.menuItemId === 'mm-quick') {
-    const res = await handle({ type: 'quick', clip, noMissing: true }).catch(e => ({ error: e.message }));
+  const qt = /^mm-q:/.test(info.menuItemId) ? info.menuItemId.slice(5) : '';
+  if (info.menuItemId === 'mm-quick' || qt) {
+    const res = await handle({ type: 'quick', clip, noMissing: true, theme: qt }).catch(e => ({ error: e.message }));
     if (res && res.error) console.warn(res.error);
   } else if (info.menuItemId === 'mm-site') openSite(clip);
   else openEditor(clip);
 });
 
+/* 우클릭 메뉴 — ★ 테마 고르기를 켜 두면 ‘테마 골라 내보내기’ 아래에 별표 테마들 */
+let menuSig = '';
+async function buildMenus(force) {
+  const X = await extSettings();
+  const favs = X.quickPick !== false ? (X.favList || []) : [];
+  const sig = JSON.stringify(favs);
+  if (!force && sig === menuSig) return;
+  menuSig = sig;
+  await new Promise(r => chrome.contextMenus.removeAll(r));
+  chrome.contextMenus.create({ id: 'mm-edit', title: '몽몽업: 발췌 이미지 편집', contexts: ['selection'] });
+  chrome.contextMenus.create({ id: 'mm-quick', title: '몽몽업: 바로 내보내기', contexts: ['selection'] });
+  if (favs.length) {
+    chrome.contextMenus.create({ id: 'mm-qpick', title: '몽몽업: 테마 골라 내보내기', contexts: ['selection'] });
+    favs.forEach(f => chrome.contextMenus.create({ id: 'mm-q:' + f.id, parentId: 'mm-qpick', title: '★ ' + f.name, contexts: ['selection'] }));
+  }
+  chrome.contextMenus.create({ id: 'mm-site', title: '몽몽업: 발췌짤 사이트로', contexts: ['selection'] });
+}
 chrome.runtime.onInstalled.addListener(function () {
-  chrome.contextMenus.removeAll(function () {
-    chrome.contextMenus.create({ id: 'mm-edit', title: '몽몽업: 발췌 이미지 편집', contexts: ['selection'] });
-    chrome.contextMenus.create({ id: 'mm-quick', title: '몽몽업: 바로 내보내기', contexts: ['selection'] });
-    chrome.contextMenus.create({ id: 'mm-site', title: '몽몽업: 발췌짤 사이트로', contexts: ['selection'] });
-  });
+  buildMenus(true);
   registerScripts();
 });
 chrome.runtime.onStartup.addListener(registerScripts);
+chrome.runtime.onStartup.addListener(() => buildMenus(true));
 chrome.permissions.onAdded.addListener(registerScripts);
 chrome.permissions.onRemoved.addListener(registerScripts);
 chrome.storage.onChanged.addListener(function (ch, area) {
   if (area === 'local' && ch.settings) {
     const a = ch.settings.oldValue && ch.settings.oldValue.ext, b = ch.settings.newValue && ch.settings.newValue.ext;
-    if (JSON.stringify(a) !== JSON.stringify(b)) registerScripts();
+    if (JSON.stringify(a) !== JSON.stringify(b)) { registerScripts(); buildMenus(); }
   }
 });

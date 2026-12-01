@@ -40,7 +40,7 @@ function whoInfo(name,ctx){
   const c=Chars.find(name);
   /* 색을 따로 안 정한 캐릭터는 차분한 회색 (바탕이 어두우면 밝은 회색) — 예전에 자동으로 붙던 색도 '안 정함'으로 본다 */
   const auto=!c||!c.color||TINTS.indexOf(c.color)>=0;
-  const info={name:c?c.name:name,raw:name,char:c,color:auto?neutralInk(ctx.th):c.color,
+  const info={name:c?c.name:name,raw:name,char:c,color:auto?(ctx.th.sp.autoTint?freshTint(ctx,c?c.name:name):neutralInk(ctx.th)):c.color,
     av:c&&c.avatar?Assets.url(c.avatar):''};
   info.missing=!info.av;
   info.hideAv=(ctx.doc.noAv||[]).indexOf(info.name)>=0;
@@ -55,6 +55,14 @@ function autoMe(ctx){
   if(ctx.th.layout!=='chat'){ ctx._me=''; return ''; }
   ctx._me=ctx.P.me||'';
   return ctx._me;
+}
+/* 색을 정하지 않은 화자에게 나오는 순서대로 맑은 색 (바탕이 어두우면 밝게) */
+const FRESH=['#3B82F6','#F26B5B','#12A88A','#8B5CF6','#E39A12','#E0518F','#2BA3C7','#6D8F2E'];
+function freshTint(ctx,name){
+  const m=ctx._tint||(ctx._tint={order:[]});
+  let i=m.order.indexOf(name); if(i<0){ m.order.push(name); i=m.order.length-1; }
+  const c=FRESH[i%FRESH.length];
+  return lum(pageBgColor(ctx.th))<.4?mix(c,'#ffffff',.25):c;
 }
 function neutralInk(th){ return lum(pageBgColor(th))<.4?'#cfd0d6':'#47484e'; }
 const AV_SHAPE={circle:'50%',round:'28%',square:'6px'};
@@ -125,6 +133,7 @@ function migrateDoc(doc){
     doc.photos={};
   }
   if(doc.rgn&&Object.keys(doc.rgn).length){ doc.rgnT=doc.rgnT||{}; doc.rgnT[doc.theme]=Object.assign({},doc.rgn,doc.rgnT[doc.theme]||{}); doc.rgn={}; }
+  markQuoteFix(doc);
   return doc;
 }
 /* 이 테마에서 바꾼 게 있나 (꾸밈 · 사진 손질 · 글 자리) — 사진 자체는 셈하지 않는다 */
@@ -174,16 +183,45 @@ function quoteStyle(th){
   return quoteAutoAdds(th)?['addkeep',true]:['none',false];
 }
 /* ---------- 줄 HTML ---------- */
+/* 대사 · 속마음의 따옴표는 .mm-q 로 감싼다 — 형광펜 · 가리기 자리를 셀 때 빼서, 따옴표가 붙는 테마든 빠지는 테마든 같은 글자에 */
+function segParts(g,th){
+  if(g.k==='d'){ const qs=quoteStyle(th); return requoteParts(g.s,'d',qs[0],qs[1]); }
+  if(g.k==='t') return requoteParts(g.s,'t',th.tht.quote||'keep',false);
+  return null;
+}
 function lineHtml(b,th){
   if(!b.segs) return inlineHtml(b.text||'',th.md);
-  const cls={d:'mm-d',n:'mm-n',t:'mm-t'};
+  const cls={d:'mm-d',n:'mm-n',t:'mm-t'}, md=th.md;
+  const q=c=>c?'<span class="mm-q">'+esc(c)+'</span>':'';
   return b.segs.map(function(g){
-    let s=g.s;
-    if(g.k==='d'){ const qs=quoteStyle(th); s=requote(s,'d',qs[0],qs[1]); }
-    else if(g.k==='t') s=requote(s,'t',th.tht.quote||'keep',false);
-    const h=inlineHtml(s,th.md);
+    const p=segParts(g,th);
+    const h=p?inlineHtml(p[0],md)+q(p[1])+inlineHtml(p[2],md)+q(p[3])+inlineHtml(p[4],md):inlineHtml(g.s,md);
     return cls[g.k]?'<span class="'+cls[g.k]+'">'+h+'</span>':h;
   }).join('');
+}
+/* 예전 표시(따옴표까지 센 자리)를 따옴표 뺀 자리로 — 그 문서의 테마로 그렸을 때 기준 */
+function markQuoteFix(doc){
+  const ms=(doc.marks||[]).filter(m=>!m.q); if(!ms.length) return;
+  try{
+    const th=Themes.eff(doc.theme), r=docBlocks(doc), by={}, tmp=document.createElement('div');
+    r.blocks.forEach(b=>{ by[b.key]=b; });
+    const tl=h=>{ tmp.innerHTML=h; return tmp.textContent.length; };
+    ms.forEach(function(m){
+      m.q=1;
+      const b=by[m.b]; if(!b||!b.segs) return;
+      const qp=[]; let pos=0;
+      b.segs.forEach(function(g){
+        const p=segParts(g,th);
+        if(!p){ pos+=tl(inlineHtml(g.s,th.md)); return; }
+        pos+=tl(inlineHtml(p[0],th.md)); if(p[1]){ for(let i=0;i<p[1].length;i++) qp.push(pos++); }
+        pos+=tl(inlineHtml(p[2],th.md)); if(p[3]){ for(let i=0;i<p[3].length;i++) qp.push(pos++); }
+        pos+=tl(inlineHtml(p[4],th.md));
+      });
+      if(!qp.length) return;
+      const cv=o=>o-qp.filter(x=>x<o).length;
+      m.s=cv(m.s); m.e=cv(m.e);
+    });
+  }catch(e){ console.warn('marks',e); }
 }
 function textEl(b,th,tag,cls){
   const e=el(tag||'div',(cls==null?'mm-p':cls));
@@ -780,8 +818,10 @@ function setVars(page,th){
 }
 
 /* ---------- 삭제 · 가리기 · 형광펜 ---------- */
+/* 표시 자리를 셀 글자: <style> 과 따옴표(.mm-q)는 빼고 */
+const MARK_TXT={acceptNode:function(x){ const p=x.parentNode; return p&&(p.nodeName==='STYLE'||(p.classList&&p.classList.contains('mm-q')))?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT; }};
 function wrapRange(root,s,e,make){
-  const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode:n=>n.parentNode&&n.parentNode.nodeName==='STYLE'?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT});
+  const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,MARK_TXT);
   let pos=0,n; const T=[];
   while((n=w.nextNode())){
     const L=n.nodeValue.length, a=Math.max(s,pos), b=Math.min(e,pos+L);
@@ -795,7 +835,7 @@ function wrapRange(root,s,e,make){
   });
 }
 function textLen(root){
-  let n=0; const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode:x=>x.parentNode&&x.parentNode.nodeName==='STYLE'?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT});
+  let n=0; const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,MARK_TXT);
   while(w.nextNode()) n+=w.currentNode.nodeValue.length; return n;
 }
 function applyMarks(page,ctx){
