@@ -86,6 +86,9 @@
   font-size:calc(var(--av) * .36);line-height:1;font-family:var(--f-name)}
 .mm-av.hide{visibility:hidden;height:1px}
 .mm-rc{flex:1 1 auto;min-width:0}
+/* 프사 옆 글: 프사보다 짧으면(한 줄 등) 프사 가운데에 맞춰 — 길면 위에서부터 */
+.mm-row>.mm-av:not(.hide)+.mm-rc{min-height:var(--av);display:flex;flex-direction:column;justify-content:center}
+.mm-av{text-shadow:none}
 .mm-nm{font-family:var(--f-name);font-size:var(--nm-fs);font-weight:var(--nm-w);color:var(--nm-c);
   line-height:1.25;margin-bottom:var(--nm-gap);letter-spacing:0}
 .L-novel .mm-row.nar .mm-p{padding-left:var(--nar-indent)}

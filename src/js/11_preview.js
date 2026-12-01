@@ -76,6 +76,7 @@ const Preview={
     if(S.ui.split){ this.cuts(); return; }
     if(S.ui.mark) return;
     if(S.ui.pageEdit){ this.pageEdit(); return; }
+    if(S.ui.rgn){ this.rgnEdit(); return; }
     const busyEdit=S.ui.panel||S.ui.sel;
     /* 모서리 + : 사진 창 더하기 — ‘사진 추가’를 눌렀을 때만 */
     if(!busyEdit&&S.ui.addPhoto){
@@ -202,6 +203,51 @@ const Preview={
     const ph=page.offsetHeight*s;
     bar.style.left=((page.offsetWidth*s-bar.offsetWidth)/2)+'px';
     bar.style.top=(ph-bar.offsetHeight-14)+'px';
+    clampBar(bar);
+  },
+  /* 판화: 글 옮기기 — 꾹 / 두 번 눌러서. 반대 명도로 옮기면 글자도 반전 */
+  rgnEdit:function(){
+    const o=this.ovl, s=this.scale, page=this.page, self=this;
+    const n=$('.mm-box[data-rgn]',page);
+    if(!n||!page._rgnP){ S.ui.rgn=false; this.rgnDrag=null; this._rgnSt=null; return; }
+    const P=page._rgnP;
+    const r=this.rectOf(n);
+    const box=el('div','pnl-edit rgn-edit'); this.place(box,r.x,r.y,r.w,r.h); o.appendChild(box);
+    const sync=function(){ const q=self.rectOf(n); self.place(box,q.x,q.y,q.w,q.h); };
+    const save=function(){
+      const q=self.rectOf(n);
+      change(d=>{ d.rgn=d.rgn||{}; d.rgn[S.page]={x:round(q.x/P.w,4),y:round(q.y/P.h,4),w:round(q.w/P.w,4)}; });
+    };
+    /* 끄는 중인 상태는 Preview 에 둔다 — 그리는 도중 이 막대가 다시 만들어져도 이어지게 */
+    const D=this.rgnDrag={
+      start:function(cx,cy){ const q=self.rectOf(n); self._rgnSt={x:cx,y:cy,l:q.x,t:q.y,bl:parseFloat(n.style.left)||0,bt:parseFloat(n.style.top)||0}; },
+      move:function(cx,cy){
+        const st=self._rgnSt; if(!st) return;
+        const dx=clamp((cx-st.x)/s,-st.l,P.w-n.offsetWidth-st.l), dy=clamp((cy-st.y)/s,-st.t,P.h-n.offsetHeight-st.t);
+        n.style.left=(st.bl+dx)+'px'; n.style.top=(st.bt+dy)+'px'; inkRegion(page); sync();
+      },
+      end:function(){ if(!self._rgnSt) return; self._rgnSt=null; save(); },
+      live:function(){ return !!self._rgnSt; }
+    };
+    on(box,'pointerdown',function(e){ if(e.target!==box) return; e.stopPropagation(); box.setPointerCapture(e.pointerId); D.start(e.clientX,e.clientY); });
+    on(box,'pointermove',e=>D.move(e.clientX,e.clientY));
+    on(box,'pointerup',()=>D.end()); on(box,'pointercancel',()=>D.end());
+    /* 폭: 오른쪽 끝 */
+    const rz=el('div','rz'); rz.style.cssText='width:8px;height:44px;top:50%;margin-top:-22px;right:-5px;cursor:ew-resize'; box.appendChild(rz);
+    let rs=null;
+    on(rz,'pointerdown',e=>{ e.stopPropagation(); rz.setPointerCapture(e.pointerId); rs={x:e.clientX,w:n.offsetWidth}; });
+    on(rz,'pointermove',e=>{ if(!rs) return; const q=self.rectOf(n); n.style.width=clamp(Math.round(rs.w+(e.clientX-rs.x)/s),160,Math.round(P.w-q.x))+'px'; inkRegion(page); sync(); });
+    const rend=()=>{ if(!rs) return; rs=null; save(); };
+    on(rz,'pointerup',rend); on(rz,'pointercancel',rend);
+    /* 막대 */
+    const bar=el('div','pnl-bar');
+    bar.appendChild(el('span','pnl-hint','끌어서 옮기기 · 오른쪽 끝으로 폭'));
+    if(P.manual){ const a=el('button',null,'자동 자리'); on(a,'click',()=>change(d=>{ if(d.rgn) delete d.rgn[S.page]; })); bar.appendChild(a); }
+    const done=el('button','pri','완료'); on(done,'click',()=>{ S.ui.rgn=false; self.rgnDrag=null; self._rgnSt=null; scheduleRender(); }); bar.appendChild(done);
+    o.appendChild(bar);
+    const ph=page.offsetHeight*s, top=r.y*s+r.h*s+10;
+    bar.style.left=((page.offsetWidth*s-bar.offsetWidth)/2)+'px';
+    bar.style.top=(top+bar.offsetHeight<ph?top:Math.max(6,r.y*s-bar.offsetHeight-10))+'px';
     clampBar(bar);
   },
   /* 사진 창 고치기: 꾹 / 두 번 눌러서 */
@@ -579,20 +625,31 @@ function wireStage(){
       return; }
     if(S.ui.sel){ S.ui.sel=null; Preview.overlays(); refreshInspector(); }
     const ph=e.target.closest('[data-panel],[data-slot]');
+    const rg=e.target.closest('.mm-box[data-rgn]');
     if(e.pointerType!=='mouse'){
       holdTarget=ph; hx=e.clientX; hy=e.clientY;
-      clearTimeout(hold); hold=setTimeout(()=>{ hold=0; if(holdTarget) openPanelEdit(holdTarget); else openPageEdit(); },480);
+      clearTimeout(hold); hold=setTimeout(()=>{ hold=0;
+        if(rg){ openRgnEdit(); if(Preview.rgnDrag) Preview.rgnDrag.start(hx,hy); }
+        else if(holdTarget) openPanelEdit(holdTarget); else openPageEdit(); },480);
     }
     if(e.pointerType!=='mouse'&&S.pages>1) swipe={x:e.clientX,y:e.clientY,t:Date.now()};
   });
-  on(host,'pointermove',function(e){ if(hold&&Math.hypot(e.clientX-hx,e.clientY-hy)>9){ clearTimeout(hold); hold=0; } });
+  on(host,'pointermove',function(e){
+    if(hold&&Math.hypot(e.clientX-hx,e.clientY-hy)>9){ clearTimeout(hold); hold=0; }
+    /* 꾹 누른 손가락을 떼지 않고 바로 끌기 */
+    if(S.ui.rgn&&Preview.rgnDrag&&Preview.rgnDrag.live()){ e.preventDefault(); Preview.rgnDrag.move(e.clientX,e.clientY); }
+  });
   on(host,'pointerup',function(e){
     clearTimeout(hold); hold=0;
+    if(S.ui.rgn&&Preview.rgnDrag&&Preview.rgnDrag.live()){ Preview.rgnDrag.end(); swipe=null; return; }
     if(swipe){ const dx=e.clientX-swipe.x, dy=e.clientY-swipe.y; if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5&&Date.now()-swipe.t<600) gotoPage(S.page+(dx<0?1:-1)); swipe=null; }
   });
-  on(host,'pointercancel',()=>{ clearTimeout(hold); hold=0; swipe=null; });
+  on(host,'pointercancel',()=>{ clearTimeout(hold); hold=0; swipe=null; if(Preview.rgnDrag&&Preview.rgnDrag.live()) Preview.rgnDrag.end(); });
+  /* 꾹 누른 뒤에는 그 손가락으로 화면이 밀리지 않게 — 그래야 바로 끌 수 있다 */
+  on(host,'touchmove',e=>{ if(S.ui.rgn&&Preview.rgnDrag&&Preview.rgnDrag.live()&&e.cancelable) e.preventDefault(); },{passive:false});
   on(host,'dblclick',function(e){
     if(S.ui.split||S.ui.mark||!Preview.page) return;
+    if(e.target.closest('.mm-box[data-rgn]')){ openRgnEdit(); return; }
     const ph=e.target.closest('[data-panel],[data-slot]');
     if(ph) openPanelEdit(ph); else openPageEdit();
   });
@@ -629,9 +686,17 @@ function snapRatio(w,h,k){
   }
   return [w,h];
 }
+function openRgnEdit(){
+  if(S.ui.split||S.ui.mark||!Preview.page) return;
+  const was=S.ui.rgn;
+  S.ui.rgn=true; S.ui.pageEdit=false; S.ui.sel=null; S.ui.panel=null; S.ui.addPhoto=false;
+  if(navigator.vibrate) try{ navigator.vibrate(12); }catch(e){}
+  if(!was&&innerWidth<=860) toast('끌어서 옮기기 · 오른쪽 끝 손잡이로 폭');
+  refreshInspector(); Preview.overlays(); Preview.under();
+}
 function openPageEdit(){
   if(S.ui.split||S.ui.mark||!Preview.page) return;
-  S.ui.pageEdit=true; S.ui.sel=null; S.ui.panel=null; S.ui.addPhoto=false;
+  S.ui.pageEdit=true; S.ui.rgn=false; S.ui.sel=null; S.ui.panel=null; S.ui.addPhoto=false;
   if(navigator.vibrate) try{ navigator.vibrate(12); }catch(e){}
   refreshInspector(); Preview.overlays(); Preview.under();
 }

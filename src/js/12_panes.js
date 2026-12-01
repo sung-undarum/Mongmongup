@@ -236,7 +236,7 @@ function applyBg(c){
   set('bg.type','solid'); set('bg.color',c);
   set('text.color',dark?'#ececef':'#2b2b30');
   set('dlg.color',dark?'#ffffff':'#1d1d22');
-  set('nar.color',dark?mix(c,'#ffffff',.6):mix(c,'#000000',.5));
+  set('nar.color',dark?mix(c,'#ffffff',.7):mix(c,'#000000',.6));
   if(th.dlg.bub){ set('dlg.bubBg',dark?mix(c,'#ffffff',.09):(lum(c)>.95?'#f2f3f5':'#ffffff')); set('dlg.bubBc',dark?mix(c,'#ffffff',.14):mix(c,'#000000',.08)); }
   if(th.sp.nameColor!=='char'&&contrast(th.sp.nameColor,c)<3) set('sp.nameColor','char');
   if(th.term&&(th.term.on||th.term.frame)){ set('term.frameC',dark?'#e6e6f2':'#3a3a48'); }
@@ -261,14 +261,14 @@ function applyOvl(c){
     const dark=lum(c)<.4, set=(p,v)=>Themes.setOv(id,p,v);
     set('text.color',dark?'#e9f0f2':'#1b252a');
     set('dlg.color',dark?'#ffffff':'#0f171b');
-    set('nar.color',dark?mix(c,'#ffffff',.75):mix(c,'#000000',.62));
+    set('nar.color',dark?mix(c,'#ffffff',.85):mix(c,'#000000',.72));
   }
   themeCommit();
 }
 async function applyTheme(id){
   if(S.doc.theme===id) return;
   change(d=>{ d.theme=id; });
-  S.page=0; S.ui.sel=null; S.ui.panel=null;
+  S.page=0; S.ui.sel=null; S.ui.panel=null; S.ui.rgn=false; Preview.rgnDrag=null;
   refreshPanes(['theme','style','content']); refreshInspector();
   const th=TH();
   /* 사진이 들어가는 테마는 매번 넣을 사진을 고른다 */
@@ -468,8 +468,8 @@ function paneStyle(){
   g5.body.appendChild(UI.fld('제작자 (내 이름)',UI.text(Settings.author||'',v=>{ Set_.set('author',v.trim()); scheduleRender(); },{ph:'예: 몽몽'}),
     {hint:'서명의 {캐릭터}는 글에서 읽은 이름, {제작자}는 이 이름으로 채워집니다. 비어 있는 쪽은 빠지고, 둘 다 비면 서명이 안 들어갑니다.'}));
   UI.form([
-    {p:'title.show',l:'제목',t:'toggle'},{p:'title.text',l:'제목 글',t:'text',if:g=>g('title.show')},
-    {p:'sign.show',l:'서명',t:'toggle'},{p:'sign.text',l:'서명 글',t:'text',ph:'@ 닉네임',if:g=>g('sign.show')},
+    {p:'title.show',l:'제목',t:'toggle'},{p:'title.text',l:'제목 글',t:'text',ph:'{제목} = 위 제목 칸',if:g=>g('title.show')},
+    {p:'sign.show',l:'서명',t:'toggle'},{p:'sign.text',l:'서명 글',t:'text',ph:'{캐릭터} | {제작자}',if:g=>g('sign.show')},
     {p:'sign.pos',l:'서명 자리',t:'seg',opts:[['br','오른쪽 아래'],['bc','가운데 아래'],['bl','왼쪽 아래'],['tr','오른쪽 위']],if:g=>g('sign.show'),stack:true}
   ],ovGet,ovSet,g5.body);
   p.appendChild(g5);

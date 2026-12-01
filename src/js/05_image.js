@@ -197,32 +197,56 @@ function findRegion(im,W,H,o){
   return {grid:{cols:cols,rows:rows,I:I},tone:dark>=cols*rows/2?'dark':'light'};
 }
 function darkIn(g,x0,y0,x1,y1){ const C=g.cols+1, I=g.I; return I[y1*C+x1]-I[y0*C+x1]-I[y1*C+x0]+I[y0*C+x0]; }
-/* 글상자 크기를 실제로 재서, 덮는 자리가 가장 어두운 곳에 둔다 (모자라면 밝은 곳에 어두운 글자) */
+/* 글상자의 장 안 위치 (부모를 거슬러 더한다 — 미리보기 확대와 무관) */
+function offIn(n,root){ let x=0,y=0; while(n&&n!==root){ x+=n.offsetLeft; y+=n.offsetTop; n=n.offsetParent; } return {x:x,y:y}; }
+/* 글상자 크기를 실제로 재서, 덮는 자리가 가장 어두운(판화 2: 더 넓은 쪽 명도) 곳에 둔다.
+   손으로 옮긴 자리(doc.rgn)가 있으면 그대로 */
 function placeRegion(page){
   const box=page.querySelector('.mm-box[data-rgn]'); if(!box) return;
   const R=page._rgn, P=page._rgnP; if(!R||!R.grid||!P) return;
-  const g=R.grid, cw=P.w/g.cols, ch=P.h/g.rows, inner=P.w-P.pad.l-P.pad.r;
-  const widths=P.fixedW?[P.fixedW]:[.5,.6,.72].map(f=>Math.round(inner*f));
+  const g=R.grid, cw=P.w/g.cols, ch=P.h/g.rows;
+  const host=box.offsetParent||page, co=offIn(host,page);
+  const AW=host.offsetWidth||P.w-P.pad.l-P.pad.r, AH=host.offsetHeight||P.h-P.pad.t-P.pad.b;
+  box.style.transform='none';
+  if(P.manual){
+    const bw=clamp(Math.round((+P.manual.w||.5)*P.w),160,P.w);
+    box.style.width=bw+'px';
+    const bh=box.offsetHeight;
+    const L=clamp((+P.manual.x||0)*P.w,0,Math.max(0,P.w-bw)), T=clamp((+P.manual.y||0)*P.h,0,Math.max(0,P.h-bh));
+    box.style.left=(L-co.x)+'px'; box.style.top=(T-co.y)+'px';
+    inkRegion(page); return;
+  }
+  const widths=P.fixedW?[P.fixedW]:[.5,.6,.72].map(f=>Math.round(AW*f));
+  const want=P.invert?(R.tone||'dark'):'';
   let best=null;
   widths.forEach(function(bw){
     box.style.width=bw+'px';
     const bh=box.offsetHeight;
     const wc=Math.max(1,Math.round(bw/cw)), hc=Math.max(1,Math.min(g.rows,Math.round(bh/ch)));
-    const x0=Math.ceil(P.pad.l/cw), x1=Math.max(x0,Math.floor((P.w-P.pad.r)/cw)-wc);
-    const y0=Math.ceil(P.pad.t/ch), y1=Math.max(y0,Math.floor((P.h-P.pad.b)/ch)-hc);
+    const x0=Math.ceil(co.x/cw), x1=Math.max(x0,Math.floor((co.x+AW)/cw)-wc);
+    const y0=Math.ceil(co.y/ch), y1=Math.max(y0,Math.floor((co.y+AH)/ch)-hc);
     for(let y=y0;y<=y1;y++) for(let xx=x0;xx<=x1;xx++){
       if(xx+wc>g.cols||y+hc>g.rows) continue;
       const f=darkIn(g,xx,y,xx+wc,y+hc)/(wc*hc);
-      const cands=[['dark',f,f],['light',1-f,1-f-.12]];
-      cands.forEach(function(c){ if(!best||c[2]>best.sc) best={tone:c[0],f:c[1],sc:c[2],bw:bw,bh:bh,x:xx,y:y}; });
+      const sc=want?(want==='dark'?f:1-f):Math.max(f,1-f-.12);
+      if(!best||sc>best.sc) best={sc:sc,bw:bw,bh:bh,x:xx,y:y};
     }
   });
   if(!best) return;
   box.style.width=best.bw+'px';
-  const left=clamp(best.x*cw,P.pad.l,P.w-P.pad.r-best.bw), top=clamp(best.y*ch,P.pad.t,Math.max(P.pad.t,P.h-P.pad.b-best.bh));
-  box.style.left=(left-P.pad.l)+'px'; box.style.top=(top-P.pad.t)+'px'; box.style.transform='none';
-  if(!P.ink) return;
-  const ink=best.tone==='dark'?'#f4f4f4':'#141414', halo=best.tone==='dark'?P.dark:P.light;
+  const L=clamp(best.x*cw,co.x,Math.max(co.x,co.x+AW-best.bw)), T=clamp(best.y*ch,co.y,Math.max(co.y,co.y+AH-best.bh));
+  box.style.left=(L-co.x)+'px'; box.style.top=(T-co.y)+'px';
+  inkRegion(page);
+}
+/* 판화 1: 글상자가 덮은 자리의 명도로 글자색 · 번짐을 정한다 (옮기면 바로 바뀜) */
+function inkRegion(page){
+  const box=page.querySelector('.mm-box[data-rgn]'); if(!box) return;
+  const R=page._rgn, P=page._rgnP; if(!R||!R.grid||!P||!P.ink) return;
+  const g=R.grid, cw=P.w/g.cols, ch=P.h/g.rows, o=offIn(box,page);
+  const x0=clamp(Math.floor(o.x/cw),0,g.cols-1), y0=clamp(Math.floor(o.y/ch),0,g.rows-1);
+  const x1=clamp(Math.ceil((o.x+box.offsetWidth)/cw),x0+1,g.cols), y1=clamp(Math.ceil((o.y+box.offsetHeight)/ch),y0+1,g.rows);
+  const f=darkIn(g,x0,y0,x1,y1)/((x1-x0)*(y1-y0));
+  const dark=f>=.5, ink=dark?'#f4f4f4':'#141414', halo=dark?P.dark:P.light;
   box.style.color=ink; ['--c-text','--dlg-c','--nar-c'].forEach(v=>box.style.setProperty(v,ink));
   const fl=box.querySelector('.mm-flow');
   if(fl&&P.halo) fl.style.textShadow='0 0 .18em '+withAlpha(halo,.9)+',0 0 .5em '+withAlpha(halo,.7);
