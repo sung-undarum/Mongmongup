@@ -510,22 +510,22 @@ function paneStyle(){
     ]);
   });
   if(th.term&&(th.term.on||th.term.frame||th.term.win||Themes.base(S.doc.theme).term)) sec('term','term','PC통신 화면',function(t){
-    const T=t.term, on2=[T.win&&'바깥 창',T.frame&&'안쪽 테두리',T.on&&'윗줄 · 명령줄'].filter(Boolean);
+    const T=t.term, on2=[T.win&&('바깥 창'+(T.app?' “'+T.app+'”':'')),T.frame&&'안쪽 테두리',T.on&&'윗줄 · 명령줄'].filter(Boolean);
     return on2.length?on2.join(' · '):'꾸밈 없음';
   },function(b){
+    /* 켜고 끄기 바로 아래에 그 자리에 들어갈 글자 */
     UI.form([
       {p:'term.win',l:'바깥 창 (테두리)',t:'toggle'},
+      {p:'term.app',l:'창 제목 줄 글자',t:'text',ph:'비우면 글 제목',if:g=>g('term.win')},
       {p:'term.frame',l:'안쪽 테두리',t:'toggle'},
-      {p:'term.on',l:'윗줄 · 명령줄',t:'toggle'}
+      {p:'term.title',l:'안쪽 테두리 글자',t:'text',ph:'비우면 글 제목',if:g=>g('term.frame')},
+      {p:'term.on',l:'윗줄 · 명령줄',t:'toggle'},
+      {p:'term.head',l:'윗줄 왼쪽 글자',t:'text',ph:'{캐릭터} | {제작자}',if:g=>g('term.on')},
+      {p:'term.right',l:'윗줄 오른쪽 글자',t:'text',ph:'예: 초기화면 T',if:g=>g('term.on')},
+      {p:'term.status',l:'명령줄 글자',t:'text',if:g=>g('term.on')},
+      {p:'term.prompt',l:'입력줄 글자',t:'text',ph:'예: 선택>',if:g=>g('term.on')}
     ],ovGet,ovSet,b);
-    more('term',b,[
-      {p:'term.app',l:'창 이름',t:'text',ph:'비우면 글 제목',if:g=>g('term.win')},
-      {p:'term.title',l:'안쪽 테두리 제목',t:'text',ph:'비우면 글 제목',if:g=>g('term.frame')},
-      {p:'term.head',l:'윗줄 왼쪽',t:'text',ph:'{캐릭터} | {제작자}',if:g=>g('term.on')},
-      {p:'term.right',l:'윗줄 오른쪽',t:'text',if:g=>g('term.on')},
-      {p:'term.status',l:'명령줄',t:'text',if:g=>g('term.on')},
-      {p:'term.prompt',l:'입력줄',t:'text',if:g=>g('term.on')}
-    ]);
+    b.appendChild(el('div','hint','{캐릭터} · {제작자} 를 쓰면 글에서 읽은 이름과 제작자 이름이 들어갑니다. 비운 칸은 빈 채로 둡니다.'));
   });
   if(L==='log') sec('log','rule','대화 내역',t=>'이름 가로줄 '+((t.log&&t.log.rule)==='line'?'대사마다':'응답마다'),function(b){
     UI.form([{p:'log.rule',l:'이름 가로줄',t:'seg',opts:[['turn','응답마다'],['line','대사마다']]}],ovGet,ovSet,b);

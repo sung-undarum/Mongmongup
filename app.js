@@ -1,9 +1,9 @@
-/* 몽몽업 · 발췌 이미지 메이커 — 빌드 20261201.0521 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 몽몽업 · 발췌 이미지 메이커 — 빌드 20261201.0524 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='20261201.0521';
+const VERSION='20261201.0524';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -1343,7 +1343,7 @@ BUILTIN.push({id:'pc',name:'PC통신',desc:'파란 화면 · 갈무리11',layout
   page:{w:960,h:0,pad:{t:0,r:0,b:0,l:0}},
   bg:{type:'solid',color:'#0b0ba8'},
   box:{pad:{t:30,r:40,b:30,l:40}},
-  term:{on:true,frame:true,win:true,app:'몽몽업 통신',head:'{캐릭터} | {제작자}',right:'초기화면 T',title:'',status:'명령어안내(H)  다음(N)  이전(P)  초기화면(T)  끝(X)',prompt:'선택>',barBg:'#c4c4cc',barC:'#0b0ba8',frameC:'#e6e6f2'},
+  term:{on:true,frame:true,win:true,app:'',head:'{캐릭터} | {제작자}',right:'초기화면 T',title:'',status:'명령어안내(H)  다음(N)  이전(P)  초기화면(T)  끝(X)',prompt:'선택>',barBg:'#c4c4cc',barC:'#0b0ba8',frameC:'#e6e6f2'},
   text:{font:'galmuri',size:22,lh:1.8,ls:0,color:'#e8e8f2',pgap:.55},
   dlg:{color:'#ffffff'},nar:{color:'#c7cbe7'},tht:{color:'#55ffff',italic:false,op:1},
   sp:{avatar:false,name:true,namePos:'inline',sep:':',nameColor:'#ffff55',nameW:400},
@@ -2633,10 +2633,11 @@ function buildPage(blocks,ctx,pi,total){
   const T=th.term||{};
   if(T.frame){
     boxes.classList.add('mm-term-win');
-    const tt=el('span','mm-term-tt'); tt.textContent=T.title||ctx.doc.title||'발췌'; boxes.appendChild(tt);
+    const ttx=T.title?tokenText(T.title,ctx):(ctx.doc.title||'');
+    if(ttx){ const tt=el('span','mm-term-tt'); tt.textContent=ttx; boxes.appendChild(tt); }
   }
   if(T.on){
-    const h=el('div','mm-term-h'); h.innerHTML='<span>'+esc(tokenText(T.head,ctx))+'</span><b>'+(T.frame?'':esc(T.title||ctx.doc.title||''))+'</b><span>'+esc(T.right||'')+'</span>';
+    const h=el('div','mm-term-h'); h.innerHTML='<span>'+esc(tokenText(T.head,ctx))+'</span><b>'+(T.frame?'':esc(T.title?tokenText(T.title,ctx):(ctx.doc.title||'')))+'</b><span>'+esc(tokenText(T.right,ctx))+'</span>';
     cell.insertBefore(h,cell.firstChild);
   }
   cell.appendChild(boxes);
@@ -2652,7 +2653,7 @@ function buildPage(blocks,ctx,pi,total){
   const deco=el('div','mm-deco');
   if(T.win){
     const w=el('div','mm-win');
-    w.innerHTML='<div class="mm-win-in"></div><div class="mm-win-t"><i class="ic"></i><b>'+esc(T.app||ctx.doc.title||'')+'</b><span class="bt"><i class="mn"></i><i class="mx"></i><i class="cl"></i></span></div>';
+    w.innerHTML='<div class="mm-win-in"></div><div class="mm-win-t"><i class="ic"></i><b>'+esc(T.app?tokenText(T.app,ctx):(ctx.doc.title||''))+'</b><span class="bt"><i class="mn"></i><i class="mx"></i><i class="cl"></i></span></div>';
     deco.appendChild(w);
   }
   if(th.frame.on){ const f=el('div','mm-frame'); const i=th.frame.inset; f.style.cssText='left:'+i+'px;top:'+i+'px;right:'+i+'px;bottom:'+i+'px;border:'+th.frame.w+'px solid '+th.frame.color+';border-radius:'+(th.frame.radius||0)+'px'; deco.appendChild(f); }
@@ -4899,22 +4900,22 @@ function paneStyle(){
     ]);
   });
   if(th.term&&(th.term.on||th.term.frame||th.term.win||Themes.base(S.doc.theme).term)) sec('term','term','PC통신 화면',function(t){
-    const T=t.term, on2=[T.win&&'바깥 창',T.frame&&'안쪽 테두리',T.on&&'윗줄 · 명령줄'].filter(Boolean);
+    const T=t.term, on2=[T.win&&('바깥 창'+(T.app?' “'+T.app+'”':'')),T.frame&&'안쪽 테두리',T.on&&'윗줄 · 명령줄'].filter(Boolean);
     return on2.length?on2.join(' · '):'꾸밈 없음';
   },function(b){
+    /* 켜고 끄기 바로 아래에 그 자리에 들어갈 글자 */
     UI.form([
       {p:'term.win',l:'바깥 창 (테두리)',t:'toggle'},
+      {p:'term.app',l:'창 제목 줄 글자',t:'text',ph:'비우면 글 제목',if:g=>g('term.win')},
       {p:'term.frame',l:'안쪽 테두리',t:'toggle'},
-      {p:'term.on',l:'윗줄 · 명령줄',t:'toggle'}
+      {p:'term.title',l:'안쪽 테두리 글자',t:'text',ph:'비우면 글 제목',if:g=>g('term.frame')},
+      {p:'term.on',l:'윗줄 · 명령줄',t:'toggle'},
+      {p:'term.head',l:'윗줄 왼쪽 글자',t:'text',ph:'{캐릭터} | {제작자}',if:g=>g('term.on')},
+      {p:'term.right',l:'윗줄 오른쪽 글자',t:'text',ph:'예: 초기화면 T',if:g=>g('term.on')},
+      {p:'term.status',l:'명령줄 글자',t:'text',if:g=>g('term.on')},
+      {p:'term.prompt',l:'입력줄 글자',t:'text',ph:'예: 선택>',if:g=>g('term.on')}
     ],ovGet,ovSet,b);
-    more('term',b,[
-      {p:'term.app',l:'창 이름',t:'text',ph:'비우면 글 제목',if:g=>g('term.win')},
-      {p:'term.title',l:'안쪽 테두리 제목',t:'text',ph:'비우면 글 제목',if:g=>g('term.frame')},
-      {p:'term.head',l:'윗줄 왼쪽',t:'text',ph:'{캐릭터} | {제작자}',if:g=>g('term.on')},
-      {p:'term.right',l:'윗줄 오른쪽',t:'text',if:g=>g('term.on')},
-      {p:'term.status',l:'명령줄',t:'text',if:g=>g('term.on')},
-      {p:'term.prompt',l:'입력줄',t:'text',if:g=>g('term.on')}
-    ]);
+    b.appendChild(el('div','hint','{캐릭터} · {제작자} 를 쓰면 글에서 읽은 이름과 제작자 이름이 들어갑니다. 비운 칸은 빈 채로 둡니다.'));
   });
   if(L==='log') sec('log','rule','대화 내역',t=>'이름 가로줄 '+((t.log&&t.log.rule)==='line'?'대사마다':'응답마다'),function(b){
     UI.form([{p:'log.rule',l:'이름 가로줄',t:'seg',opts:[['turn','응답마다'],['line','대사마다']]}],ovGet,ovSet,b);

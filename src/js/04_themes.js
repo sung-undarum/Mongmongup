@@ -169,7 +169,7 @@ BUILTIN.push({id:'pc',name:'PC통신',desc:'파란 화면 · 갈무리11',layout
   page:{w:960,h:0,pad:{t:0,r:0,b:0,l:0}},
   bg:{type:'solid',color:'#0b0ba8'},
   box:{pad:{t:30,r:40,b:30,l:40}},
-  term:{on:true,frame:true,win:true,app:'몽몽업 통신',head:'{캐릭터} | {제작자}',right:'초기화면 T',title:'',status:'명령어안내(H)  다음(N)  이전(P)  초기화면(T)  끝(X)',prompt:'선택>',barBg:'#c4c4cc',barC:'#0b0ba8',frameC:'#e6e6f2'},
+  term:{on:true,frame:true,win:true,app:'',head:'{캐릭터} | {제작자}',right:'초기화면 T',title:'',status:'명령어안내(H)  다음(N)  이전(P)  초기화면(T)  끝(X)',prompt:'선택>',barBg:'#c4c4cc',barC:'#0b0ba8',frameC:'#e6e6f2'},
   text:{font:'galmuri',size:22,lh:1.8,ls:0,color:'#e8e8f2',pgap:.55},
   dlg:{color:'#ffffff'},nar:{color:'#c7cbe7'},tht:{color:'#55ffff',italic:false,op:1},
   sp:{avatar:false,name:true,namePos:'inline',sep:':',nameColor:'#ffff55',nameW:400},

@@ -593,10 +593,11 @@ function buildPage(blocks,ctx,pi,total){
   const T=th.term||{};
   if(T.frame){
     boxes.classList.add('mm-term-win');
-    const tt=el('span','mm-term-tt'); tt.textContent=T.title||ctx.doc.title||'발췌'; boxes.appendChild(tt);
+    const ttx=T.title?tokenText(T.title,ctx):(ctx.doc.title||'');
+    if(ttx){ const tt=el('span','mm-term-tt'); tt.textContent=ttx; boxes.appendChild(tt); }
   }
   if(T.on){
-    const h=el('div','mm-term-h'); h.innerHTML='<span>'+esc(tokenText(T.head,ctx))+'</span><b>'+(T.frame?'':esc(T.title||ctx.doc.title||''))+'</b><span>'+esc(T.right||'')+'</span>';
+    const h=el('div','mm-term-h'); h.innerHTML='<span>'+esc(tokenText(T.head,ctx))+'</span><b>'+(T.frame?'':esc(T.title?tokenText(T.title,ctx):(ctx.doc.title||'')))+'</b><span>'+esc(tokenText(T.right,ctx))+'</span>';
     cell.insertBefore(h,cell.firstChild);
   }
   cell.appendChild(boxes);
@@ -612,7 +613,7 @@ function buildPage(blocks,ctx,pi,total){
   const deco=el('div','mm-deco');
   if(T.win){
     const w=el('div','mm-win');
-    w.innerHTML='<div class="mm-win-in"></div><div class="mm-win-t"><i class="ic"></i><b>'+esc(T.app||ctx.doc.title||'')+'</b><span class="bt"><i class="mn"></i><i class="mx"></i><i class="cl"></i></span></div>';
+    w.innerHTML='<div class="mm-win-in"></div><div class="mm-win-t"><i class="ic"></i><b>'+esc(T.app?tokenText(T.app,ctx):(ctx.doc.title||''))+'</b><span class="bt"><i class="mn"></i><i class="mx"></i><i class="cl"></i></span></div>';
     deco.appendChild(w);
   }
   if(th.frame.on){ const f=el('div','mm-frame'); const i=th.frame.inset; f.style.cssText='left:'+i+'px;top:'+i+'px;right:'+i+'px;bottom:'+i+'px;border:'+th.frame.w+'px solid '+th.frame.color+';border-radius:'+(th.frame.radius||0)+'px'; deco.appendChild(f); }
