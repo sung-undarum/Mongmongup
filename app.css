@@ -1,4 +1,4 @@
-/* 먼백업 — 빌드 20261201.1318 */
+/* 먼백업 — 빌드 20261201.1326 */
 /* ══════════════════════════════════════════════════════════
    먼백업 — 앱 화면: 연회색 바탕 · 반투명 레일 · 12px 라운드.
    용지(발췌 이미지)는 render.css 가 따로 그린다.
@@ -409,6 +409,8 @@ body.marking .pagehost .mm-hl,body.marking .pagehost .mm-mask,body.marking .page
 .ccard:hover .ed{background:var(--fill)}
 .citem.open{grid-column:1/-1}
 /* 글상자 옮기기: 가장자리 · 가운데에 붙을 때 안내선 */
+/* 글상자 옮기기 · 폭 손잡이: 끄는 동안 화면이 밀리거나 손가락이 끊기지 않게 */
+.rgn-edit,.rgn-edit .rz{touch-action:none}
 .snap-g{position:absolute;pointer-events:none;z-index:6;background:#f0a020}
 .snap-g.v{top:0;bottom:0;width:1px;margin-left:-.5px}
 .snap-g.h{left:0;right:0;height:1px;margin-top:-.5px}

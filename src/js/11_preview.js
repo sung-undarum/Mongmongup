@@ -8,7 +8,8 @@ const Preview={
     const doc=S.doc;
     const bb=$('#bgBar'); if(bb&&bb.hidden===!!doc.raw.trim()) bgBar();
     else if(bb&&!bb.hidden){ const rs=$('.reset',bb), m=themeTouched(doc,doc.theme); if(!!rs!==m) bgBar(); }
-    const dragging=this.drag&&this.page&&this.wrap&&this.wrap.parentNode===host;
+    /* 끄는 중(사진 창 · 테마 글상자)일 때만 장만 바꿔 끼운다 — 글 옮기기 중에는 손잡이도 새 장에 맞춰 다시 만든다 */
+    const dragging=this.drag&&!S.ui.rgn&&this.page&&this.wrap&&this.wrap.parentNode===host;
     if(!dragging){ host.innerHTML=''; this.page=null; }
     if(!doc.raw.trim()){ host.innerHTML=''; this.page=null; this.drag=null; this.empty(host); this.under(); return; }
     let th=TH();
@@ -136,6 +137,8 @@ const Preview={
   place:function(n,x,y,w,h){ const s=this.scale; n.style.left=(x*s)+'px'; n.style.top=(y*s)+'px'; if(w!=null) n.style.width=(w*s)+'px'; if(h!=null) n.style.height=(h*s)+'px'; },
   overlays:function(){
     const o=this.ovl; if(!o||!this.page) return;
+    /* 글상자를 끌거나 폭을 바꾸는 손가락이 아직 닿아 있으면 그 손잡이를 다시 만들지 않는다 (끊기지 않게) */
+    if(S.ui.rgn&&(this._rz||this._rgnSt)&&o.querySelector('.rgn-edit')) return;
     o.innerHTML='';
     const pw=this.page.offsetWidth, ph=this.page.offsetHeight;
     if(S.ui.guide||S.ui.editTheme&&S.ui.guide!==false&&S.ui.guideAuto) this.guides();
@@ -458,12 +461,14 @@ const Preview={
     const box=el('div','pnl-edit rgn-edit'); this.place(box,r.x,r.y,r.w,r.h); o.appendChild(box);
     const sync=function(){ const q=self.rectOf(n); self.place(box,q.x,q.y,q.w,q.h); };
     const save=function(){
-      const q=self.rectOf(n);
+      /* 그새 장이 다시 그려졌으면 옛 상자는 크기가 0 — 그대로 저장하면 왼쪽 위 좁은 칸이 된다 */
+      if(!n.isConnected||self.page!==page) return;
+      const q=self.rectOf(n); if(!(q.w>1&&q.h>1)) return;
       change(d=>{ d.rgnT=d.rgnT||{}; const rr=d.rgnT[d.theme]=d.rgnT[d.theme]||{}; rr[S.page]={x:round(clamp(q.x/P.w,0,1),4),y:round(clamp(q.y/P.h,0,1),4),w:round(clamp(q.w/P.w,.1,1),4)}; });
     };
     /* 끄는 중인 상태는 Preview 에 둔다 — 그리는 도중 이 막대가 다시 만들어져도 이어지게 */
     const D=this.rgnDrag={
-      start:function(cx,cy){ const q=self.rectOf(n); self._rgnSt={x:cx,y:cy,l:q.x,t:q.y,bl:parseFloat(n.style.left)||0,bt:parseFloat(n.style.top)||0}; },
+      start:function(cx,cy){ const q=self.rectOf(n); self._rgnSt={x:cx,y:cy,l:q.x,t:q.y,bl:parseFloat(n.style.left)||0,bt:parseFloat(n.style.top)||0,moved:false}; },
       move:function(cx,cy){
         const st=self._rgnSt; if(!st) return;
         /* 장 안에서만 — 장보다 큰 상자는 위 · 왼쪽 끝에 붙인 채로 (예전엔 범위가 뒤집혀 아래로 끌면 위로 튀었다) */
@@ -477,9 +482,11 @@ const Preview={
         const sx=XS.find(a=>Math.abs(L-a[0])<tol); if(sx){ dx=sx[0]-st.l; gx=sx[1]; }
         const sy=YS.find(a=>Math.abs(T-a[0])<tol); if(sy){ dy=sy[0]-st.t; gy=sy[1]; }
         guide(gx,gy);
+        if(Math.abs(dx)+Math.abs(dy)>.5) st.moved=true;
         n.style.left=(st.bl+dx)+'px'; n.style.top=(st.bt+dy)+'px'; inkRegion(page); sync();
       },
-      end:function(){ if(!self._rgnSt) return; self._rgnSt=null; guide(null,null); save(); },
+      /* 움직였을 때만 저장 — 꾹 눌러 열기만 해도 ‘옮긴 자리’가 생기지 않게 */
+      end:function(){ const st=self._rgnSt; if(!st) return; self._rgnSt=null; guide(null,null); if(st.moved) save(); },
       live:function(){ return !!self._rgnSt; }
     };
     on(box,'pointerdown',function(e){ if(e.target!==box) return; e.stopPropagation(); box.setPointerCapture(e.pointerId); D.start(e.clientX,e.clientY); });
@@ -488,9 +495,11 @@ const Preview={
     /* 폭: 오른쪽 끝 */
     const rz=el('div','rz'); rz.style.cssText='width:12px;height:60px;top:50%;margin-top:-30px;right:-7px;cursor:ew-resize'; box.appendChild(rz);
     let rs=null;
-    on(rz,'pointerdown',e=>{ e.stopPropagation(); rz.setPointerCapture(e.pointerId); rs={x:e.clientX,w:n.offsetWidth}; });
-    on(rz,'pointermove',e=>{ if(!rs) return; const q=self.rectOf(n); n.style.width=clamp(Math.round(rs.w+(e.clientX-rs.x)/s),160,Math.round(P.w-q.x))+'px'; inkRegion(page); sync(); });
-    const rend=()=>{ if(!rs) return; rs=null; save(); };
+    self._rz=false;
+    on(rz,'pointerdown',e=>{ e.stopPropagation(); e.preventDefault(); rz.setPointerCapture(e.pointerId); rs={x:e.clientX,w:n.offsetWidth,moved:false}; self._rz=true; });
+    /* 폭 끌기는 글상자 옮기기와 섞이지 않게 (위로 올리지 않는다) */
+    on(rz,'pointermove',e=>{ if(!rs) return; e.stopPropagation(); const q=self.rectOf(n); const v=clamp(Math.round(rs.w+(e.clientX-rs.x)/s),160,Math.max(160,Math.round(P.w-q.x))); if(Math.abs(v-rs.w)>.5) rs.moved=true; n.style.width=v+'px'; inkRegion(page); sync(); });
+    const rend=e=>{ if(e) e.stopPropagation(); if(!rs) return; const m=rs.moved; rs=null; self._rz=false; if(m) save(); };
     on(rz,'pointerup',rend); on(rz,'pointercancel',rend);
     /* 막대: 가로 · 세로 맞추기, 원래 자리 */
     const bar=el('div','pnl-bar rgn-bar');
@@ -560,7 +569,9 @@ const Preview={
         const sign=(side==='left'||side==='top')?1:-1;
         P.set({size:clamp(round(rs.v+sign*d/s/pw*100,1),8,85)},true);
       });
-      on(rz,'pointerup',()=>{ rs=null; Hist.commit(); Preview.drag=null; scheduleRender(); });
+      /* 폰에서 손가락이 끊겨도(pointercancel) 끄는 상태가 남지 않게 */
+      const rzEnd=()=>{ if(!rs) return; rs=null; Hist.commit(); Preview.drag=null; scheduleRender(); };
+      on(rz,'pointerup',rzEnd); on(rz,'pointercancel',rzEnd);
     }
     function follow(){
       const m=id==='slot:bg'?$('[data-slot="bg"]',Preview.page):$$('[data-panel]',Preview.page).find(x=>x.getAttribute('data-panel')===id);
@@ -1270,7 +1281,7 @@ function openRgnEdit(){
   /* 테마 편집 중에는 (판화가 아니면) 테마의 글상자 끌기를 쓴다 */
   if(S.ui.editTheme&&!$('.mm-box[data-rgn]',Preview.page)) return;
   const was=S.ui.rgn;
-  S.ui.rgn=true; S.ui.pageEdit=false; S.ui.sel=null; S.ui.panel=null; S.ui.addPhoto=false;
+  S.ui.rgn=true; S.ui.pageEdit=false; S.ui.sel=null; S.ui.panel=null; S.ui.addPhoto=false; Preview.drag=null;
   if(navigator.vibrate) try{ navigator.vibrate(12); }catch(e){}
   if(!was&&innerWidth<=860) toast('끌어서 옮기기 · 오른쪽 끝 손잡이로 폭');
   refreshInspector(); Preview.overlays(); Preview.under();
