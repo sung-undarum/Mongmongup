@@ -516,7 +516,7 @@ function paneStyle(){
     UI.form(QUOTE_FIELDS.concat([
       {p:'sp.name',l:'이름',t:'toggle'},
       {p:'sp.namePos',l:'이름 자리',t:'seg',opts:[['top','위에 따로'],['inline','대사 앞에']],if:g=>g('sp.name')&&L!=='chat'&&L!=='log'},
-      {p:'sp.sep',l:'이름 뒤 기호',t:'seg',opts:[['|','|'],[':',':'],['·','·'],['»','»'],['','없음']],if:g=>g('sp.name')&&g('sp.namePos')==='inline'&&L!=='chat'&&L!=='log'},
+      {p:'sp.sep',l:'이름 뒤 기호',t:'seg',opts:[['src','글 그대로'],['|','|'],[':',':'],['·','·'],['','없음']],if:g=>g('sp.name')&&g('sp.namePos')==='inline'&&L!=='chat'&&L!=='log'},
       {p:'sp.avatar',l:'프로필 사진',t:'toggle',if:()=>L!=='log'},
       {p:'sp.avInit',l:'기본 프사에 이름 보이기',t:'toggle',if:g=>g('sp.avatar')&&L!=='log'}
     ]),ovGet,ovSet,b);

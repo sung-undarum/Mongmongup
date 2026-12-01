@@ -20,7 +20,7 @@ function docBlocks(doc){
     if(o&&(o.kind||o.who!=null)){
       x=Object.assign({},b);
       if(o.kind&&o.kind!==b.kind){ x.kind=o.kind; if(x.segs) x.segs=x.segs.map(g=>({k:g.k==='x'?'x':o.kind,s:g.s})); }
-      if(o.who!=null){ x.who=o.who; x.guess=false; }
+      if(o.who!=null){ x.who=o.who; x.guess=false; x.lead=''; x.explicit=!!o.who; }
     }
     out.push(x);
   });
@@ -268,12 +268,14 @@ function speechBody(into,b,info,ctx,o){
   o=o||{};
   const th=ctx.th, sp=th.sp;
   const inline=sp.namePos==='inline';
-  const show=!!(info&&sp.name&&(inline||!o.cont));
+  /* ‘글에 쓴 그대로’ 테마는 글에 적힌 이름만 (짐작한 이름은 붙이지 않음) */
+  const show=!!(info&&sp.name&&(inline||!o.cont)&&!(sp.srcOnly&&!b.explicit));
   if(show&&!inline) into.appendChild(nameEl(info,th,'div','mm-nm'));
   let t;
   if(show&&inline){
     t=el('div','mm-p');
-    const nm=nameEl(info,th,'span','mm-inl-name'); nm.textContent=info.name+(sp.sep?' '+sp.sep:'');
+    const nm=nameEl(info,th,'span','mm-inl-name');
+    nm.textContent=sp.sep==='src'?(b.lead||info.name):info.name+(sp.sep?' '+sp.sep:'');
     t.appendChild(nm); t.appendChild(textEl(b,th,'span',''));
   }else t=textEl(b,th);
   if(o.bub){

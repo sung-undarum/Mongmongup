@@ -63,6 +63,13 @@ const MEMO_SKINS={
 };
 
 const BUILTIN=[
+  {id:'plain',name:'기본',desc:'붙여넣은 그대로',layout:'prose',
+    page:{w:1080,h:0,pad:{t:104,r:88,b:112,l:88}},
+    bg:{type:'solid',color:'#F9F8F5'},
+    text:{font:'pretendard',size:30,lh:1.75,color:'#2b2b30',pgap:1.0},
+    dlg:{color:'#26262b',quote:'keep'},
+    nar:{color:'#6e6e75'},tht:{color:'#7d7590'},
+    sp:{avatar:false,name:true,namePos:'inline',sep:'src',srcOnly:true,nameColor:'#8a8a91',nameW:400,group:false}},
   {id:'novel',name:'웹소설',desc:'프로필 · 이름 · 대사',layout:'novel',
     page:{w:1080,h:0,pad:{t:104,r:88,b:112,l:88}},
     bg:{type:'solid',color:'#ffffff'},
@@ -255,7 +262,7 @@ rain:String.raw`
 const ART_NAMES=[['book','펼친 책'],['moon','달'],['waves','물결'],['stars','별자리'],['cat','고양이'],['rain','비']];
 
 /* 테마 고르기 순서 */
-const THEME_ORDER=['novel','photo','photo2','ooc','log','kakao','memo','engrave','engrave2','pc','halfmoon','spread','frame','dusk'];
+const THEME_ORDER=['plain','novel','photo','photo2','ooc','log','kakao','memo','engrave','engrave2','pc','halfmoon','spread','frame','dusk'];
 BUILTIN.sort((a,b)=>{ const i=THEME_ORDER.indexOf(a.id), j=THEME_ORDER.indexOf(b.id); return (i<0?99:i)-(j<0?99:j); });
 const BUILTIN_BY={}; BUILTIN.forEach(t=>{ BUILTIN_BY[t.id]=t; });
 const LAYOUTS=[['prose','본문'],['novel','웹소설'],['chat','말풍선'],['memo','메모'],['ooc','스레드'],['log','가로줄']];

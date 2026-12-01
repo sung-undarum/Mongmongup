@@ -233,6 +233,66 @@ function matchName(s,known,exact){
   }
   return null;
 }
+/* ---------- 화자 짐작 ---------- */
+const escRe=s=>String(s).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+const SUBJ_TAIL='(?:께서|이가|이는|은|는|이|가)';
+const SPEECH_V=/(말했|말하며|말하자|말하고|물었|물으며|되물었|되묻|대답했|대답하며|대답하자|답했|답하며|중얼거렸|중얼거리며|중얼댔|외쳤|외치며|소리쳤|속삭였|속삭이며|덧붙였|덧붙이며|입을 열었|말을 이었|대꾸했|투덜거렸|투덜대며|쏘아붙였|내뱉었|읊조렸|잘라 말|웃으며 말)/;
+/* 글 속에서 ‘이름 + 이/가/은/는’ 로 나온 자리들 (나온 순서대로) */
+function subjectNames(text,known){
+  const t=String(text||''), out=[];
+  if(!t) return out;
+  known.forEach(function(c){
+    [c.name].concat(c.aliases||[]).filter(n=>n&&String(n).trim().length>=1).forEach(function(n){
+      const re=new RegExp('(^|[^가-힣])'+escRe(String(n).trim())+SUBJ_TAIL+'(?=[\\s,.!?…\'"”’)」』~]|$)','g');
+      let m; while((m=re.exec(t))) out.push({name:c.name,i:m.index});
+    });
+  });
+  return out.sort((a,b)=>a.i-b.i);
+}
+/* 대사 바로 뒤 지문이 ‘하킴이 말했다’ 꼴로 시작하면 그 이름 */
+function speechAfter(text,known){
+  const first=String(text||'').split(/(?<=[.!?…。])\s/)[0]||'';
+  if(!SPEECH_V.test(first)) return '';
+  const s=subjectNames(first,known);
+  return s.length?s[0].name:'';
+}
+/* 대사 하나의 화자 짐작: 뒤 지문의 ‘~이 말했다’ → 같은 줄 지문의 주어 → 앞 지문의 마지막 주어 → 앞 지문에 이름 하나 */
+function guessWho(o,known){
+  if(!known||!known.length) return null;
+  if(o.next){ const w=speechAfter(o.next,known); if(w) return {who:w,how:'said'}; }
+  let s;
+  if(o.same){ s=subjectNames(o.same,known); if(s.length) return {who:s[s.length-1].name,how:'subj'}; }
+  if(o.prev){
+    s=subjectNames(o.prev,known); if(s.length) return {who:s[s.length-1].name,how:'subj'};
+    const c=namesIn(o.prev,known); if(c.length===1) return {who:c[0].name,how:'one'};
+  }
+  if(o.same){ const c=namesIn(o.same,known); if(c.length===1) return {who:c[0].name,how:'one'}; }
+  return null;
+}
+/* 글에서 캐릭터 이름 찾기: 조사와 함께 되풀이해 나오는 2~5글자 낱말 (흔한 낱말은 뺀다) */
+const NAME_STOP=new Set(('그 그녀 그들 그녀들 그것 이것 저것 자신 사람 사람들 남자 여자 아이 소년 소녀 노인 목소리 얼굴 눈 눈빛 눈동자 눈가 시선 표정 손 손끝 손가락 손바닥 손등 손목 '+
+  '머리 머리칼 머리카락 정수리 어깨 입 입술 입가 마음 숨 숨결 말 말투 소리 고개 몸 발 발끝 발걸음 다리 팔 등 등받이 가슴 심장 피 순간 자리 시간 공기 바람 하늘 정적 침묵 '+
+  '물음 대답 질문 대화 우리 너 나 내 제 당신 모두 둘 셋 하나 무엇 누구 이름 방 문 문가 창 창문 창가 빛 불 물 바닥 벽 책상 의자 침대 침상 밤 낮 아침 저녁 오늘 내일 어제 '+
+  '거기 여기 저기 지금 이제 문득 그때 동안 사이 위 아래 앞 뒤 옆 속 안 밖 끝 처음 마지막 생각 기억 느낌 감정 웃음 미소 한숨 땀 눈물 상처 칼 검 목 턱 볼 뺨 이마 코 귀 눈썹 '+
+  '그림자 기척 기운 분위기 상황 문제 이유 때문 정도 만큼 대신 하지만 그러나 그리고 그래서 그런데 역시 결국 다시 아직 이미 계속 조금 잠시 잠깐 천천히 정말 진짜 그냥 '+
+  '세상 마을 도시 거리 길 하루 이틀 대답이 상대 상대방 녀석 놈 자식 아가씨 도련님 주인 주인님 선생 선생님 언니 오빠 형 누나 동생 엄마 아빠 어머니 아버지 할머니 할아버지 '+
+  '모습 기색 반응 행동 태도 걸음 손길 품 체온 온기 냄새 향 맛 색 글자 종이 편지 책 단말기 화면 전화 휴대폰 문장 단어 이야기 소문 사실 진실 거짓 약속 마법 마력 힘 기사 '+
+  '전하 폐하 공작 백작 황제 황녀 황자 왕 왕자 공주 대답은 하나뿐 무언가 아무 아무것 모든 전부 반쯤 절반 일부 가장 제일 너무 아주 매우 꽤 훨씬 더욱 그대로 이대로 저대로').split(/\s+/));
+function discoverNames(texts){
+  const re=/(^|[\s"“'‘(「『\[*])([가-힣]{2,5}?)(께서|에게서|에게|한테|이가|이는|이의|이를|이와|이도|이랑|은|는|이|가|의|을|를|과|와|도|랑)(?=[\s,.!?…'"”’)」』\]~*]|$)/g;
+  const S={};
+  (texts||[]).forEach(function(t){
+    t=String(t||''); re.lastIndex=0; let m;
+    while((m=re.exec(t))){
+      const st=m[2], j=m[3];
+      if(NAME_STOP.has(st)||/(들|적|것|음|기|함|중|쯤|씩|님들)$/.test(st)) continue;
+      const o=S[st]||(S[st]={n:0,subj:0,forms:{}});
+      o.n++; o.forms[j]=1; if(/^(께서|이가|이는|은|는|이|가)$/.test(j)) o.subj++;
+    }
+  });
+  return Object.keys(S).filter(k=>{ const o=S[k]; return o.n>=2&&o.subj>=1&&(Object.keys(o.forms).length>=2||o.n>=3); })
+    .sort((a,b)=>S[b].n-S[a].n).slice(0,16);
+}
 /* names mentioned in a stretch of narration */
 function namesIn(text,known){
   const t=norm(text), hit=[];
@@ -480,12 +540,12 @@ function parseTextDoc(src,opt,known){
     /* 이름만 있는 줄 다음 줄이 ‘: 대사’ — 그 한 줄의 화자 */
     const nl=nameLine(L);
     if(nl&&LEAD_SEP.test(nextLine(i))&&!LEAD_SEP.test(L)){ once=nl; continue; }
-    let who='',text=L,explicit=false;
-    if(once&&LEAD_SEP.test(L)){ who=once; text=L.replace(LEAD_SEP,''); explicit=true; once=''; }
+    let who='',text=L,explicit=false,lead='';
+    if(once&&LEAD_SEP.test(L)){ who=once; text=L.replace(LEAD_SEP,''); explicit=true; lead=once+' :'; once=''; }
     else{
       once='';
       const sp=speakerOf(L,known,seps);
-      if(sp){ who=sp.who; text=sp.rest; explicit=true; }
+      if(sp){ who=sp.who; text=sp.rest; explicit=true; lead=L.slice(0,Math.max(0,L.length-sp.rest.length)).replace(/\*\*/g,'').trim(); }
       else if(label) who=label;
     }
     /* 외국어 대사 바로 뒤 한국어 뜻풀이는 그 대사에 붙인다 */
@@ -498,7 +558,7 @@ function parseTextDoc(src,opt,known){
     /* '이름: 대사' 처럼 화자가 분명한데 따옴표가 없으면 그 줄은 대사다 */
     if(explicit&&mode!=='none'&&!segs.some(g=>g.k==='d'||g.k==='t')&&!/^\s*\*[^*]/.test(text)) segs=segs.map(g=>({k:'d',s:g.s}));
     const kind=lineKind(segs,explicit&&!/^\s*\*[^*]/.test(text));
-    blocks.push({type:'p',kind:kind,who:who,text:text,segs:segs,gap:gap,explicit:explicit});
+    blocks.push({type:'p',kind:kind,who:who,text:text,segs:segs,gap:gap,explicit:explicit,lead:lead});
     gap=false;
   }
   /* 문단 모으기: 빈 줄 사이를 한 덩어리로 */
@@ -516,20 +576,25 @@ function parseTextDoc(src,opt,known){
     });
   }
   /* 이름으로 화자 짐작: 대사인데 화자가 없으면, 같은 줄/바로 앞 지문에 나온 이름이 하나일 때 */
-  if(opt.guess!==false&&known.length){
-    for(let i=0;i<out.length;i++){
+  if(opt.guess!==false){
+    /* 등록한 캐릭터 + 이 글에서 ‘이름: 대사’ 로 나온 이름 */
+    const K=known.slice();
+    out.forEach(b=>{ if(b.explicit&&b.who&&!matchName(b.who,K)) K.push({id:b.who,name:b.who,aliases:[]}); });
+    discoverNames(out.filter(b=>b.type==='p').map(b=>b.text)).forEach(nm=>{ if(!matchName(nm,K)) K.push({id:nm,name:nm,aliases:[]}); });
+    const recent=[];
+    if(K.length) for(let i=0;i<out.length;i++){
       const b=out[i];
-      if(b.type!=='p'||b.kind!=='d'||b.who) continue;
-      let cand=namesIn(b.segs.filter(g=>g.k==='n').map(g=>g.s).join(' '),known);
-      if(cand.length!==1){
-        const prev=out[i-1];
-        if(prev&&prev.type==='p'&&prev.kind==='n') cand=namesIn(prev.text,known);
+      if(b.type!=='p'||b.kind!=='d'){ continue; }
+      if(!b.who){
+        const prev=out[i-1], nx=out[i+1];
+        let g=guessWho({same:b.segs.filter(x=>x.k==='n').map(x=>x.s).join(' '),
+          prev:prev&&prev.type==='p'&&prev.kind==='n'?prev.text:'',
+          next:nx&&nx.type==='p'&&nx.kind==='n'?nx.text:''},K);
+        /* 대사가 이어지면 번갈아 */
+        if(!g&&prev&&prev.type==='p'&&prev.kind==='d'&&prev.who){ const a=prev.who, o=recent.slice().reverse().find(x=>x!==a); if(o) g={who:o,how:'alt'}; }
+        if(g){ b.who=g.who; b.guess=true; }
       }
-      if(cand.length!==1){
-        const nx=out[i+1];
-        if(nx&&nx.type==='p'&&nx.kind==='n'&&!nx.gap) cand=namesIn(nx.text.slice(0,40),known);
-      }
-      if(cand.length===1){ b.who=cand[0].name; b.guess=true; }
+      if(b.who){ const x=recent.indexOf(b.who); if(x>=0) recent.splice(x,1); recent.push(b.who); }
     }
   }
   const names=[];

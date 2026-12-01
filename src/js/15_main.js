@@ -141,7 +141,10 @@ async function boot(){
     else if(c) doc=docFromClip(c);
     if(c&&!ENV.ext) history.replaceState(null,'',location.pathname+location.search);
   }
+  const migrated=settingsMigrate();
+  if(migrated) Set_.save();
   S.doc=migrateDoc(doc&&doc.v?merge(newDoc(),doc):newDoc());
+  if(migrated&&S.doc.theme==='novel'&&!themeTouched(S.doc,'novel')) S.doc.theme='plain';
   if(!Themes.exists(S.doc.theme)) S.doc.theme=Settings.defaultTheme;
   if(favListSync()) Set_.save();
   Hist.reset();

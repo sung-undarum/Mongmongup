@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.0745 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.0751 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='20261201.0745';
+const VERSION='20261201.0751';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -782,6 +782,66 @@ function matchName(s,known,exact){
   }
   return null;
 }
+/* ---------- 화자 짐작 ---------- */
+const escRe=s=>String(s).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+const SUBJ_TAIL='(?:께서|이가|이는|은|는|이|가)';
+const SPEECH_V=/(말했|말하며|말하자|말하고|물었|물으며|되물었|되묻|대답했|대답하며|대답하자|답했|답하며|중얼거렸|중얼거리며|중얼댔|외쳤|외치며|소리쳤|속삭였|속삭이며|덧붙였|덧붙이며|입을 열었|말을 이었|대꾸했|투덜거렸|투덜대며|쏘아붙였|내뱉었|읊조렸|잘라 말|웃으며 말)/;
+/* 글 속에서 ‘이름 + 이/가/은/는’ 로 나온 자리들 (나온 순서대로) */
+function subjectNames(text,known){
+  const t=String(text||''), out=[];
+  if(!t) return out;
+  known.forEach(function(c){
+    [c.name].concat(c.aliases||[]).filter(n=>n&&String(n).trim().length>=1).forEach(function(n){
+      const re=new RegExp('(^|[^가-힣])'+escRe(String(n).trim())+SUBJ_TAIL+'(?=[\\s,.!?…\'"”’)」』~]|$)','g');
+      let m; while((m=re.exec(t))) out.push({name:c.name,i:m.index});
+    });
+  });
+  return out.sort((a,b)=>a.i-b.i);
+}
+/* 대사 바로 뒤 지문이 ‘하킴이 말했다’ 꼴로 시작하면 그 이름 */
+function speechAfter(text,known){
+  const first=String(text||'').split(/(?<=[.!?…。])\s/)[0]||'';
+  if(!SPEECH_V.test(first)) return '';
+  const s=subjectNames(first,known);
+  return s.length?s[0].name:'';
+}
+/* 대사 하나의 화자 짐작: 뒤 지문의 ‘~이 말했다’ → 같은 줄 지문의 주어 → 앞 지문의 마지막 주어 → 앞 지문에 이름 하나 */
+function guessWho(o,known){
+  if(!known||!known.length) return null;
+  if(o.next){ const w=speechAfter(o.next,known); if(w) return {who:w,how:'said'}; }
+  let s;
+  if(o.same){ s=subjectNames(o.same,known); if(s.length) return {who:s[s.length-1].name,how:'subj'}; }
+  if(o.prev){
+    s=subjectNames(o.prev,known); if(s.length) return {who:s[s.length-1].name,how:'subj'};
+    const c=namesIn(o.prev,known); if(c.length===1) return {who:c[0].name,how:'one'};
+  }
+  if(o.same){ const c=namesIn(o.same,known); if(c.length===1) return {who:c[0].name,how:'one'}; }
+  return null;
+}
+/* 글에서 캐릭터 이름 찾기: 조사와 함께 되풀이해 나오는 2~5글자 낱말 (흔한 낱말은 뺀다) */
+const NAME_STOP=new Set(('그 그녀 그들 그녀들 그것 이것 저것 자신 사람 사람들 남자 여자 아이 소년 소녀 노인 목소리 얼굴 눈 눈빛 눈동자 눈가 시선 표정 손 손끝 손가락 손바닥 손등 손목 '+
+  '머리 머리칼 머리카락 정수리 어깨 입 입술 입가 마음 숨 숨결 말 말투 소리 고개 몸 발 발끝 발걸음 다리 팔 등 등받이 가슴 심장 피 순간 자리 시간 공기 바람 하늘 정적 침묵 '+
+  '물음 대답 질문 대화 우리 너 나 내 제 당신 모두 둘 셋 하나 무엇 누구 이름 방 문 문가 창 창문 창가 빛 불 물 바닥 벽 책상 의자 침대 침상 밤 낮 아침 저녁 오늘 내일 어제 '+
+  '거기 여기 저기 지금 이제 문득 그때 동안 사이 위 아래 앞 뒤 옆 속 안 밖 끝 처음 마지막 생각 기억 느낌 감정 웃음 미소 한숨 땀 눈물 상처 칼 검 목 턱 볼 뺨 이마 코 귀 눈썹 '+
+  '그림자 기척 기운 분위기 상황 문제 이유 때문 정도 만큼 대신 하지만 그러나 그리고 그래서 그런데 역시 결국 다시 아직 이미 계속 조금 잠시 잠깐 천천히 정말 진짜 그냥 '+
+  '세상 마을 도시 거리 길 하루 이틀 대답이 상대 상대방 녀석 놈 자식 아가씨 도련님 주인 주인님 선생 선생님 언니 오빠 형 누나 동생 엄마 아빠 어머니 아버지 할머니 할아버지 '+
+  '모습 기색 반응 행동 태도 걸음 손길 품 체온 온기 냄새 향 맛 색 글자 종이 편지 책 단말기 화면 전화 휴대폰 문장 단어 이야기 소문 사실 진실 거짓 약속 마법 마력 힘 기사 '+
+  '전하 폐하 공작 백작 황제 황녀 황자 왕 왕자 공주 대답은 하나뿐 무언가 아무 아무것 모든 전부 반쯤 절반 일부 가장 제일 너무 아주 매우 꽤 훨씬 더욱 그대로 이대로 저대로').split(/\s+/));
+function discoverNames(texts){
+  const re=/(^|[\s"“'‘(「『\[*])([가-힣]{2,5}?)(께서|에게서|에게|한테|이가|이는|이의|이를|이와|이도|이랑|은|는|이|가|의|을|를|과|와|도|랑)(?=[\s,.!?…'"”’)」』\]~*]|$)/g;
+  const S={};
+  (texts||[]).forEach(function(t){
+    t=String(t||''); re.lastIndex=0; let m;
+    while((m=re.exec(t))){
+      const st=m[2], j=m[3];
+      if(NAME_STOP.has(st)||/(들|적|것|음|기|함|중|쯤|씩|님들)$/.test(st)) continue;
+      const o=S[st]||(S[st]={n:0,subj:0,forms:{}});
+      o.n++; o.forms[j]=1; if(/^(께서|이가|이는|은|는|이|가)$/.test(j)) o.subj++;
+    }
+  });
+  return Object.keys(S).filter(k=>{ const o=S[k]; return o.n>=2&&o.subj>=1&&(Object.keys(o.forms).length>=2||o.n>=3); })
+    .sort((a,b)=>S[b].n-S[a].n).slice(0,16);
+}
 /* names mentioned in a stretch of narration */
 function namesIn(text,known){
   const t=norm(text), hit=[];
@@ -1029,12 +1089,12 @@ function parseTextDoc(src,opt,known){
     /* 이름만 있는 줄 다음 줄이 ‘: 대사’ — 그 한 줄의 화자 */
     const nl=nameLine(L);
     if(nl&&LEAD_SEP.test(nextLine(i))&&!LEAD_SEP.test(L)){ once=nl; continue; }
-    let who='',text=L,explicit=false;
-    if(once&&LEAD_SEP.test(L)){ who=once; text=L.replace(LEAD_SEP,''); explicit=true; once=''; }
+    let who='',text=L,explicit=false,lead='';
+    if(once&&LEAD_SEP.test(L)){ who=once; text=L.replace(LEAD_SEP,''); explicit=true; lead=once+' :'; once=''; }
     else{
       once='';
       const sp=speakerOf(L,known,seps);
-      if(sp){ who=sp.who; text=sp.rest; explicit=true; }
+      if(sp){ who=sp.who; text=sp.rest; explicit=true; lead=L.slice(0,Math.max(0,L.length-sp.rest.length)).replace(/\*\*/g,'').trim(); }
       else if(label) who=label;
     }
     /* 외국어 대사 바로 뒤 한국어 뜻풀이는 그 대사에 붙인다 */
@@ -1047,7 +1107,7 @@ function parseTextDoc(src,opt,known){
     /* '이름: 대사' 처럼 화자가 분명한데 따옴표가 없으면 그 줄은 대사다 */
     if(explicit&&mode!=='none'&&!segs.some(g=>g.k==='d'||g.k==='t')&&!/^\s*\*[^*]/.test(text)) segs=segs.map(g=>({k:'d',s:g.s}));
     const kind=lineKind(segs,explicit&&!/^\s*\*[^*]/.test(text));
-    blocks.push({type:'p',kind:kind,who:who,text:text,segs:segs,gap:gap,explicit:explicit});
+    blocks.push({type:'p',kind:kind,who:who,text:text,segs:segs,gap:gap,explicit:explicit,lead:lead});
     gap=false;
   }
   /* 문단 모으기: 빈 줄 사이를 한 덩어리로 */
@@ -1065,20 +1125,25 @@ function parseTextDoc(src,opt,known){
     });
   }
   /* 이름으로 화자 짐작: 대사인데 화자가 없으면, 같은 줄/바로 앞 지문에 나온 이름이 하나일 때 */
-  if(opt.guess!==false&&known.length){
-    for(let i=0;i<out.length;i++){
+  if(opt.guess!==false){
+    /* 등록한 캐릭터 + 이 글에서 ‘이름: 대사’ 로 나온 이름 */
+    const K=known.slice();
+    out.forEach(b=>{ if(b.explicit&&b.who&&!matchName(b.who,K)) K.push({id:b.who,name:b.who,aliases:[]}); });
+    discoverNames(out.filter(b=>b.type==='p').map(b=>b.text)).forEach(nm=>{ if(!matchName(nm,K)) K.push({id:nm,name:nm,aliases:[]}); });
+    const recent=[];
+    if(K.length) for(let i=0;i<out.length;i++){
       const b=out[i];
-      if(b.type!=='p'||b.kind!=='d'||b.who) continue;
-      let cand=namesIn(b.segs.filter(g=>g.k==='n').map(g=>g.s).join(' '),known);
-      if(cand.length!==1){
-        const prev=out[i-1];
-        if(prev&&prev.type==='p'&&prev.kind==='n') cand=namesIn(prev.text,known);
+      if(b.type!=='p'||b.kind!=='d'){ continue; }
+      if(!b.who){
+        const prev=out[i-1], nx=out[i+1];
+        let g=guessWho({same:b.segs.filter(x=>x.k==='n').map(x=>x.s).join(' '),
+          prev:prev&&prev.type==='p'&&prev.kind==='n'?prev.text:'',
+          next:nx&&nx.type==='p'&&nx.kind==='n'?nx.text:''},K);
+        /* 대사가 이어지면 번갈아 */
+        if(!g&&prev&&prev.type==='p'&&prev.kind==='d'&&prev.who){ const a=prev.who, o=recent.slice().reverse().find(x=>x!==a); if(o) g={who:o,how:'alt'}; }
+        if(g){ b.who=g.who; b.guess=true; }
       }
-      if(cand.length!==1){
-        const nx=out[i+1];
-        if(nx&&nx.type==='p'&&nx.kind==='n'&&!nx.gap) cand=namesIn(nx.text.slice(0,40),known);
-      }
-      if(cand.length===1){ b.who=cand[0].name; b.guess=true; }
+      if(b.who){ const x=recent.indexOf(b.who); if(x>=0) recent.splice(x,1); recent.push(b.who); }
     }
   }
   const names=[];
@@ -1295,6 +1360,13 @@ const MEMO_SKINS={
 };
 
 const BUILTIN=[
+  {id:'plain',name:'기본',desc:'붙여넣은 그대로',layout:'prose',
+    page:{w:1080,h:0,pad:{t:104,r:88,b:112,l:88}},
+    bg:{type:'solid',color:'#F9F8F5'},
+    text:{font:'pretendard',size:30,lh:1.75,color:'#2b2b30',pgap:1.0},
+    dlg:{color:'#26262b',quote:'keep'},
+    nar:{color:'#6e6e75'},tht:{color:'#7d7590'},
+    sp:{avatar:false,name:true,namePos:'inline',sep:'src',srcOnly:true,nameColor:'#8a8a91',nameW:400,group:false}},
   {id:'novel',name:'웹소설',desc:'프로필 · 이름 · 대사',layout:'novel',
     page:{w:1080,h:0,pad:{t:104,r:88,b:112,l:88}},
     bg:{type:'solid',color:'#ffffff'},
@@ -1487,7 +1559,7 @@ rain:String.raw`
 const ART_NAMES=[['book','펼친 책'],['moon','달'],['waves','물결'],['stars','별자리'],['cat','고양이'],['rain','비']];
 
 /* 테마 고르기 순서 */
-const THEME_ORDER=['novel','photo','photo2','ooc','log','kakao','memo','engrave','engrave2','pc','halfmoon','spread','frame','dusk'];
+const THEME_ORDER=['plain','novel','photo','photo2','ooc','log','kakao','memo','engrave','engrave2','pc','halfmoon','spread','frame','dusk'];
 BUILTIN.sort((a,b)=>{ const i=THEME_ORDER.indexOf(a.id), j=THEME_ORDER.indexOf(b.id); return (i<0?99:i)-(j<0?99:j); });
 const BUILTIN_BY={}; BUILTIN.forEach(t=>{ BUILTIN_BY[t.id]=t; });
 const LAYOUTS=[['prose','본문'],['novel','웹소설'],['chat','말풍선'],['memo','메모'],['ooc','스레드'],['log','가로줄']];
@@ -2171,7 +2243,7 @@ function docBlocks(doc){
     if(o&&(o.kind||o.who!=null)){
       x=Object.assign({},b);
       if(o.kind&&o.kind!==b.kind){ x.kind=o.kind; if(x.segs) x.segs=x.segs.map(g=>({k:g.k==='x'?'x':o.kind,s:g.s})); }
-      if(o.who!=null){ x.who=o.who; x.guess=false; }
+      if(o.who!=null){ x.who=o.who; x.guess=false; x.lead=''; x.explicit=!!o.who; }
     }
     out.push(x);
   });
@@ -2419,12 +2491,14 @@ function speechBody(into,b,info,ctx,o){
   o=o||{};
   const th=ctx.th, sp=th.sp;
   const inline=sp.namePos==='inline';
-  const show=!!(info&&sp.name&&(inline||!o.cont));
+  /* ‘글에 쓴 그대로’ 테마는 글에 적힌 이름만 (짐작한 이름은 붙이지 않음) */
+  const show=!!(info&&sp.name&&(inline||!o.cont)&&!(sp.srcOnly&&!b.explicit));
   if(show&&!inline) into.appendChild(nameEl(info,th,'div','mm-nm'));
   let t;
   if(show&&inline){
     t=el('div','mm-p');
-    const nm=nameEl(info,th,'span','mm-inl-name'); nm.textContent=info.name+(sp.sep?' '+sp.sep:'');
+    const nm=nameEl(info,th,'span','mm-inl-name');
+    nm.textContent=sp.sep==='src'?(b.lead||info.name):info.name+(sp.sep?' '+sp.sep:'');
     t.appendChild(nm); t.appendChild(textEl(b,th,'span',''));
   }else t=textEl(b,th);
   if(o.bub){
@@ -3731,7 +3805,7 @@ const PhotoPick={
 const DEFAULT_SITES=['https://crack.wrtn.ai/*','https://rofan.ai/*','https://*.rofan.ai/*','https://zeta-ai.io/*','https://babechat.ai/*',
   'https://character.ai/*','https://chatgpt.com/*','https://claude.ai/*','https://gemini.google.com/*','https://janitorai.com/*'];
 const SETTINGS0={
-  defaultTheme:'novel', favs:['novel','kakao','photo','log'], scale:2, author:'',
+  defaultTheme:'plain', favs:['plain','novel','kakao','photo','log'], scale:2, author:'',
   parse:{fmt:'auto',mode:'auto',lines:'line',thought:true,guess:true,details:'keep',ooc:true},
   hlColors:['#FFE25A','#A8F0C6','#FFC2D6','#BFE0FF','#E2CCFF'],
   askPhoto:true,
@@ -3773,8 +3847,16 @@ const Chars={
   remove:function(id){ delete this.map[id]; PCache.k=''; return Store.set('char:'+id,{del:true,t:Date.now()}); }
 };
 
+/* 한 번만: 기본 테마를 ‘기본(붙여넣은 그대로)’으로, 즐겨찾기 맨 앞에도 */
+function settingsMigrate(){
+  if(Settings.defV===2) return false;
+  Settings.defV=2;
+  if(!Settings.defaultTheme||Settings.defaultTheme==='novel') Settings.defaultTheme='plain';
+  if(Settings.favs.indexOf('plain')<0) Settings.favs.unshift('plain');
+  return true;
+}
 function newDoc(raw){
-  return {v:1,id:'d'+uid(6),title:'',raw:raw||'',theme:Settings.defaultTheme||'novel',
+  return {v:1,id:'d'+uid(6),title:'',raw:raw||'',theme:Settings.defaultTheme||'plain',
     parse:clone(Settings.parse),bov:{},marks:[],breaks:[],boxBreaks:[],stickers:[],photos:{},mainPhoto:'',photoAdj:{},rgnT:{},panels:[],chatMe:'',t:Date.now()};
 }
 const S={
@@ -5482,7 +5564,7 @@ function paneStyle(){
     UI.form(QUOTE_FIELDS.concat([
       {p:'sp.name',l:'이름',t:'toggle'},
       {p:'sp.namePos',l:'이름 자리',t:'seg',opts:[['top','위에 따로'],['inline','대사 앞에']],if:g=>g('sp.name')&&L!=='chat'&&L!=='log'},
-      {p:'sp.sep',l:'이름 뒤 기호',t:'seg',opts:[['|','|'],[':',':'],['·','·'],['»','»'],['','없음']],if:g=>g('sp.name')&&g('sp.namePos')==='inline'&&L!=='chat'&&L!=='log'},
+      {p:'sp.sep',l:'이름 뒤 기호',t:'seg',opts:[['src','글 그대로'],['|','|'],[':',':'],['·','·'],['','없음']],if:g=>g('sp.name')&&g('sp.namePos')==='inline'&&L!=='chat'&&L!=='log'},
       {p:'sp.avatar',l:'프로필 사진',t:'toggle',if:()=>L!=='log'},
       {p:'sp.avInit',l:'기본 프사에 이름 보이기',t:'toggle',if:g=>g('sp.avatar')&&L!=='log'}
     ]),ovGet,ovSet,b);
@@ -8448,10 +8530,13 @@ function txSpeakers(items){
   const addK=nm=>{ nm=String(nm||'').trim(); if(nm&&!offN.has(nm)&&!matchName(nm,known)) known.push({id:nm,name:nm,aliases:[]}); };
   items.forEach(function(it){
     if(it.kind!=='normal') return;
+    if(it.who){ addK(it.who); return; }
     const lb=labelOf(it.text.split('\n')[0],known);
     if(lb){ addK(lb); return; }
     const r=speakerOf(it.text,known,seps); if(r&&r.who&&r.rest) addK(r.who);
   });
+  /* 스토리챗 짐작: 글에서 이름을 찾아 둔다 (조사와 함께 되풀이해 나오는 낱말) */
+  if(story&&sp.guess) discoverNames(items.filter(i=>i.kind==='scene'||i.kind==='normal').map(i=>i.text)).forEach(addK);
   let pend='', lastScene=null, lastBlock='';
   const out=[];
   let prevDlg=null;
@@ -8478,13 +8563,27 @@ function txSpeakers(items){
       it.who=txCanon(r.who,known); it.whoSrc='prefix'; it.pre=it.text.slice(0,it.text.length-r.rest.length); it.text=r.rest.trim();
       found[it.who]=(found[it.who]||0)+1;
     }else if(pend){ it.who=pend; it.whoSrc='label'; }
-    else if(story&&sp.guess&&it.owner!=='user'&&lastScene){
-      const hit=namesIn(lastScene.text,known).filter(c=>c.name!==txUserName());
-      if(hit.length===1){ it.who=hit[0].name; it.whoSrc='guess'; }
-    }
     pend='';
     out.push(it);
   });
+  /* 이름 없는 대사: 뒤 지문 ‘~이 말했다’ → 앞 지문의 마지막 주어 → 대사가 이어지면 번갈아 */
+  if(story&&sp.guess){
+    const recent=[];
+    for(let i=0;i<out.length;i++){
+      const it=out[i];
+      if(it.kind!=='normal'||it.labelOnly) continue;
+      if(!it.who&&it.owner!=='user'){
+        let j=i-1; while(j>=0&&(out[j].kind==='gloss'||out[j].labelOnly)) j--;
+        let k=i+1; while(k<out.length&&out[k].kind==='gloss') k++;
+        const pv=j>=0&&out[j].blockId===it.blockId?out[j]:null, nx=k<out.length&&out[k].blockId===it.blockId?out[k]:null;
+        const same=String(it.text||'').replace(/["“][^"”]*["”]|[「『][^」』]*[」』]/g,' ').trim();   /* "가 볼게." 하킴이 말했다 */
+        let g=guessWho({same:same.length>3?same:'',prev:pv&&pv.kind==='scene'?pv.text:'',next:nx&&nx.kind==='scene'?nx.text:''},known);
+        if(!g&&pv&&pv.kind==='normal'&&pv.who){ const a=pv.who, b=recent.slice().reverse().find(x=>x!==a); if(b) g={who:b,how:'alt'}; }
+        if(g&&g.who!==txUserName()){ it.who=txCanon(g.who,known); it.whoSrc='guess'; found[it.who]=(found[it.who]||0)+1; }
+      }
+      if(it.who){ const x=recent.indexOf(it.who); if(x>=0) recent.splice(x,1); recent.push(it.who); }
+    }
+  }
   /* 새로 찾은 이름은 목록에 (색도 붙여서) — 지운 이름은 되살리지 않는다 */
   const L=sp.names||(sp.names=[]); let added=0;
   Object.keys(found).forEach(function(nm){
@@ -9015,12 +9114,21 @@ function txBar(){
   on(dn,'click',()=>setS(-1)); on(up,'click',()=>setS(1)); dn.title='글자 작게'; up.title='글자 크게';
   [dn,v,up].forEach(n=>fs.appendChild(n));
   r.appendChild(fs);
+  /* 결과 보기 글꼴 */
+  const ff=UI.select([{v:'',l:'기본 글꼴'}].concat(Fonts.options()),TX.st.view.font||'',v=>{ TX.st.view.font=v; TX.save(); txDocFont(); });
+  ff.classList.add('tx-font'); ff.title='결과 글꼴';
+  r.insertBefore(ff,r.firstChild);
   b.appendChild(r);
   TX._cnt=cnt;
 }
+function txDocFont(){
+  const d=$('#txDoc'); if(!d) return;
+  const k=TX.st.view.font||'';
+  if(k){ Fonts.ensure(k); d.style.fontFamily=Fonts.stack(k); } else d.style.fontFamily='';
+}
 function txDocPaint(){
   const d=$('#txDoc'), R=TX.res; if(!d) return;
-  d.style.fontSize=TX.st.view.size+'px';
+  d.style.fontSize=TX.st.view.size+'px'; txDocFont();
   const empty=!R||!R.items.length;
   $('#txEmpty').hidden=!empty; d.hidden=empty;
   if(empty) return;
@@ -9653,7 +9761,10 @@ async function boot(){
     else if(c) doc=docFromClip(c);
     if(c&&!ENV.ext) history.replaceState(null,'',location.pathname+location.search);
   }
+  const migrated=settingsMigrate();
+  if(migrated) Set_.save();
   S.doc=migrateDoc(doc&&doc.v?merge(newDoc(),doc):newDoc());
+  if(migrated&&S.doc.theme==='novel'&&!themeTouched(S.doc,'novel')) S.doc.theme='plain';
   if(!Themes.exists(S.doc.theme)) S.doc.theme=Settings.defaultTheme;
   if(favListSync()) Set_.save();
   Hist.reset();

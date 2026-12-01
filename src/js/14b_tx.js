@@ -149,10 +149,13 @@ function txSpeakers(items){
   const addK=nm=>{ nm=String(nm||'').trim(); if(nm&&!offN.has(nm)&&!matchName(nm,known)) known.push({id:nm,name:nm,aliases:[]}); };
   items.forEach(function(it){
     if(it.kind!=='normal') return;
+    if(it.who){ addK(it.who); return; }
     const lb=labelOf(it.text.split('\n')[0],known);
     if(lb){ addK(lb); return; }
     const r=speakerOf(it.text,known,seps); if(r&&r.who&&r.rest) addK(r.who);
   });
+  /* 스토리챗 짐작: 글에서 이름을 찾아 둔다 (조사와 함께 되풀이해 나오는 낱말) */
+  if(story&&sp.guess) discoverNames(items.filter(i=>i.kind==='scene'||i.kind==='normal').map(i=>i.text)).forEach(addK);
   let pend='', lastScene=null, lastBlock='';
   const out=[];
   let prevDlg=null;
@@ -179,13 +182,27 @@ function txSpeakers(items){
       it.who=txCanon(r.who,known); it.whoSrc='prefix'; it.pre=it.text.slice(0,it.text.length-r.rest.length); it.text=r.rest.trim();
       found[it.who]=(found[it.who]||0)+1;
     }else if(pend){ it.who=pend; it.whoSrc='label'; }
-    else if(story&&sp.guess&&it.owner!=='user'&&lastScene){
-      const hit=namesIn(lastScene.text,known).filter(c=>c.name!==txUserName());
-      if(hit.length===1){ it.who=hit[0].name; it.whoSrc='guess'; }
-    }
     pend='';
     out.push(it);
   });
+  /* 이름 없는 대사: 뒤 지문 ‘~이 말했다’ → 앞 지문의 마지막 주어 → 대사가 이어지면 번갈아 */
+  if(story&&sp.guess){
+    const recent=[];
+    for(let i=0;i<out.length;i++){
+      const it=out[i];
+      if(it.kind!=='normal'||it.labelOnly) continue;
+      if(!it.who&&it.owner!=='user'){
+        let j=i-1; while(j>=0&&(out[j].kind==='gloss'||out[j].labelOnly)) j--;
+        let k=i+1; while(k<out.length&&out[k].kind==='gloss') k++;
+        const pv=j>=0&&out[j].blockId===it.blockId?out[j]:null, nx=k<out.length&&out[k].blockId===it.blockId?out[k]:null;
+        const same=String(it.text||'').replace(/["“][^"”]*["”]|[「『][^」』]*[」』]/g,' ').trim();   /* "가 볼게." 하킴이 말했다 */
+        let g=guessWho({same:same.length>3?same:'',prev:pv&&pv.kind==='scene'?pv.text:'',next:nx&&nx.kind==='scene'?nx.text:''},known);
+        if(!g&&pv&&pv.kind==='normal'&&pv.who){ const a=pv.who, b=recent.slice().reverse().find(x=>x!==a); if(b) g={who:b,how:'alt'}; }
+        if(g&&g.who!==txUserName()){ it.who=txCanon(g.who,known); it.whoSrc='guess'; found[it.who]=(found[it.who]||0)+1; }
+      }
+      if(it.who){ const x=recent.indexOf(it.who); if(x>=0) recent.splice(x,1); recent.push(it.who); }
+    }
+  }
   /* 새로 찾은 이름은 목록에 (색도 붙여서) — 지운 이름은 되살리지 않는다 */
   const L=sp.names||(sp.names=[]); let added=0;
   Object.keys(found).forEach(function(nm){

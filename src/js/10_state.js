@@ -4,7 +4,7 @@
 const DEFAULT_SITES=['https://crack.wrtn.ai/*','https://rofan.ai/*','https://*.rofan.ai/*','https://zeta-ai.io/*','https://babechat.ai/*',
   'https://character.ai/*','https://chatgpt.com/*','https://claude.ai/*','https://gemini.google.com/*','https://janitorai.com/*'];
 const SETTINGS0={
-  defaultTheme:'novel', favs:['novel','kakao','photo','log'], scale:2, author:'',
+  defaultTheme:'plain', favs:['plain','novel','kakao','photo','log'], scale:2, author:'',
   parse:{fmt:'auto',mode:'auto',lines:'line',thought:true,guess:true,details:'keep',ooc:true},
   hlColors:['#FFE25A','#A8F0C6','#FFC2D6','#BFE0FF','#E2CCFF'],
   askPhoto:true,
@@ -46,8 +46,16 @@ const Chars={
   remove:function(id){ delete this.map[id]; PCache.k=''; return Store.set('char:'+id,{del:true,t:Date.now()}); }
 };
 
+/* 한 번만: 기본 테마를 ‘기본(붙여넣은 그대로)’으로, 즐겨찾기 맨 앞에도 */
+function settingsMigrate(){
+  if(Settings.defV===2) return false;
+  Settings.defV=2;
+  if(!Settings.defaultTheme||Settings.defaultTheme==='novel') Settings.defaultTheme='plain';
+  if(Settings.favs.indexOf('plain')<0) Settings.favs.unshift('plain');
+  return true;
+}
 function newDoc(raw){
-  return {v:1,id:'d'+uid(6),title:'',raw:raw||'',theme:Settings.defaultTheme||'novel',
+  return {v:1,id:'d'+uid(6),title:'',raw:raw||'',theme:Settings.defaultTheme||'plain',
     parse:clone(Settings.parse),bov:{},marks:[],breaks:[],boxBreaks:[],stickers:[],photos:{},mainPhoto:'',photoAdj:{},rgnT:{},panels:[],chatMe:'',t:Date.now()};
 }
 const S={

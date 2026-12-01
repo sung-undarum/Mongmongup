@@ -1,4 +1,4 @@
-/* 먼백업 — 빌드 20261201.0745 */
+/* 먼백업 — 빌드 20261201.0751 */
 /* ══════════════════════════════════════════════════════════
    먼백업 — 앱 화면: 연회색 바탕 · 반투명 레일 · 12px 라운드.
    용지(발췌 이미지)는 render.css 가 따로 그린다.
@@ -694,6 +694,7 @@ body:not(.mode-tx) .tx-only,body.mode-tx .img-only{display:none!important}
 .tx-find .cnt{font-size:11px;color:var(--label);min-width:28px;text-align:right;padding-right:2px;font-variant-numeric:tabular-nums}
 .tx-bar-r{display:flex;align-items:center;gap:8px;margin-left:auto}
 .tx-bar-r .seg button{font-size:11.5px}
+.tx-bar-r select.tx-font{height:30px;width:auto;max-width:132px;font-size:12px;padding:0 24px 0 9px;border-radius:9px;background-color:var(--panel-solid);box-shadow:var(--shadow-1)}
 .tx-fs{display:flex;align-items:center;gap:1px;background:var(--panel-solid);border-radius:9px;box-shadow:var(--shadow-1);padding:2px}
 .tx-fs .btn.ico{width:auto;padding:0 7px;font-size:11.5px;font-weight:650}
 .tx-fs .v{min-width:22px;text-align:center;font-size:11.5px;color:var(--ink-2);font-weight:650;font-variant-numeric:tabular-nums}

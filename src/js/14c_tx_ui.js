@@ -109,12 +109,21 @@ function txBar(){
   on(dn,'click',()=>setS(-1)); on(up,'click',()=>setS(1)); dn.title='글자 작게'; up.title='글자 크게';
   [dn,v,up].forEach(n=>fs.appendChild(n));
   r.appendChild(fs);
+  /* 결과 보기 글꼴 */
+  const ff=UI.select([{v:'',l:'기본 글꼴'}].concat(Fonts.options()),TX.st.view.font||'',v=>{ TX.st.view.font=v; TX.save(); txDocFont(); });
+  ff.classList.add('tx-font'); ff.title='결과 글꼴';
+  r.insertBefore(ff,r.firstChild);
   b.appendChild(r);
   TX._cnt=cnt;
 }
+function txDocFont(){
+  const d=$('#txDoc'); if(!d) return;
+  const k=TX.st.view.font||'';
+  if(k){ Fonts.ensure(k); d.style.fontFamily=Fonts.stack(k); } else d.style.fontFamily='';
+}
 function txDocPaint(){
   const d=$('#txDoc'), R=TX.res; if(!d) return;
-  d.style.fontSize=TX.st.view.size+'px';
+  d.style.fontSize=TX.st.view.size+'px'; txDocFont();
   const empty=!R||!R.items.length;
   $('#txEmpty').hidden=!empty; d.hidden=empty;
   if(empty) return;
