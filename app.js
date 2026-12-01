@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.0820 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.0827 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='20261201.0820';
+const VERSION='20261201.0827';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -5087,6 +5087,11 @@ function paneContent(){
   const keepScroll=$('#railScroll').scrollTop;
   p.innerHTML='';
   const doc=S.doc, P=parseFor(doc);
+  /* 좁은 화면에서는 위 줄 제목 칸 대신 여기서 */
+  const tg=UI.grp('제목'); tg.classList.add('m-title');
+  const ti=UI.text(doc.title||'',v=>{ change(d=>{ d.title=v; }); const t=$('#docTitle'); if(t) t.value=v; },{ph:'제목 (파일 이름)'});
+  on(ti,'input',debounce(()=>{ change(d=>{ d.title=ti.value; }); const t=$('#docTitle'); if(t) t.value=ti.value; },300));
+  tg.body.appendChild(ti); p.appendChild(tg);
   const g=UI.grp('붙여넣은 글'+'<span class="sp"></span><small>'+(doc.raw?FMT_LABEL[P.fmt]+' · '+P.blocks.length+'문단':'')+'</small>');
   const box=el('div','src-box');
   const ta=el('textarea','tx'); ta.id='srcText'; ta.value=doc.raw; ta.placeholder='AI 채팅에서 긁어 온 글을 붙여넣으세요.\n\n· 이름: 대사  /  "대사" 와 지문  /  *지문* 모두 읽습니다\n· HTML 은 그대로 그립니다\n· < 보낸사람 / 시간 / 받는사람 > [ 문자 ] 는 채팅으로\n· < 12/04 23:58 / 제목 > 은 메모로';

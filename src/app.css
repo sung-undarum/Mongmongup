@@ -48,11 +48,20 @@ html.dark ::-webkit-scrollbar-thumb{background:rgba(255,255,255,.22);background-
 .tb-left{display:flex;align-items:center;gap:10px;flex:1;min-width:0}
 .tb-right{display:flex;align-items:center;gap:6px;flex:0 0 auto}
 .mark{font-size:13.5px;font-weight:750;letter-spacing:-.01em;white-space:nowrap;display:flex;align-items:center;gap:7px}
-.mark i{width:20px;height:20px;border-radius:6px;display:block;
-  background:conic-gradient(from 200deg,#8bb6ff,#ffc2d6,#ffe69a,#9ee6cf,#8bb6ff)}
+.mark i{width:24px;height:24px;display:block;flex:0 0 24px;margin:-2px -1px -2px -3px;
+  background:url(icons/mark.png) center/contain no-repeat}
 .doc-title{background:transparent;border:0;font-size:13px;font-weight:500;color:var(--ink-2);
   padding:4px 8px;border-radius:var(--r-s);min-width:60px;max-width:260px;width:100%}
 .doc-title:hover{background:var(--fill)}
+.m-title{display:none}
+#btnEditTheme .l-short{display:none}
+@media (max-width:520px){
+  .doc-title{display:none}
+  .m-title{display:block}
+  #btnEditTheme .l-long{display:none}
+  #btnEditTheme .l-short{display:inline}
+  .tb-left{gap:7px}
+}
 .doc-title::placeholder{color:var(--label)}
 .doc-title:focus{background:var(--panel-solid);box-shadow:0 0 0 2px var(--accent);outline:0;color:var(--ink)}
 .tb-sep{width:1px;height:18px;background:var(--sep);margin:0 3px}
