@@ -380,10 +380,14 @@ function htmlToMarked(html){
   const d=new DOMParser().parseFromString('<body>'+html+'</body>','text/html');
   $$('script,style,template',d).forEach(n=>n.remove());
   let out='';
-  (function walk(n){
-    if(n.nodeType===3){ out+=n.nodeValue.replace(/\s+/g,' '); return; }
+  /* 줄바꿈을 글자 그대로 두는 곳(<pre>, white-space: pre · pre-wrap · pre-line · break-spaces) 안의 줄바꿈은 지킨다 */
+  const PRE_WS=/white-space\s*:\s*(pre|pre-wrap|pre-line|break-spaces)\b/i;
+  (function walk(n,pre){
+    if(n.nodeType===3){ out+=pre?n.nodeValue.replace(/\r\n?/g,'\n').replace(/[ \t\f\v]+/g,' '):n.nodeValue.replace(/\s+/g,' '); return; }
     if(n.nodeType!==1) return;
     const tg=n.tagName;
+    pre=pre||tg==='PRE'||PRE_WS.test(n.getAttribute('style')||'');
+    const kid=c=>walk(c,pre);
     if(tg==='BR'){ out+='\n'; return; }
     const block=/^(P|DIV|LI|H[1-6]|SECTION|ARTICLE|BLOCKQUOTE|TR|DETAILS|SUMMARY|UL|OL|TABLE|HR)$/.test(tg);
     const kind=(n.getAttribute('data-kind')||'').toLowerCase();
@@ -394,14 +398,14 @@ function htmlToMarked(html){
     if(it||bd){
       /* 안쪽 글만 감싼다: 빈 칸은 표시 없이, 줄마다 따로 (표시가 문단 경계를 넘지 않게) */
       const save=out; out='';
-      Array.prototype.forEach.call(n.childNodes,walk);
+      Array.prototype.forEach.call(n.childNodes,kid);
       const inner=out, a=it?'*':'', z=a;   /* 굵게는 표시하지 않는다 (예전과 같이) */
       out=save+inner.split('\n').map(function(l){ const m=/^(\s*)([\s\S]*?)(\s*)$/.exec(l); return m[2]?m[1]+a+m[2]+z+m[3]:l; }).join('\n');
     }
-    else Array.prototype.forEach.call(n.childNodes,walk);
+    else Array.prototype.forEach.call(n.childNodes,kid);
     if(block&&!/\n$/.test(out)) out+='\n';
     if(/rofan-block/.test(n.className||'')) out+='\n';
-  })(d.body);
+  })(d.body,false);
   /* 띄어 붙은 기울임(*a* *b*)은 하나로 — 줄은 넘지 않는다 */
   return out.replace(/(?<!\*)\*([ \t]+)\*(?!\*)/g,'$1').replace(/\n{3,}/g,'\n\n').trim();
 }

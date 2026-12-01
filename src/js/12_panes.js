@@ -775,10 +775,32 @@ function paneStyle(){
   sec('title','title','제목 · 서명',t=>'제목 '+onOff(t.title.show)+' · 서명 '+onOff(t.sign.show)+(Settings.author?' · '+Settings.author:''),function(b){
     b.appendChild(UI.fld('제작자 (내 이름)',UI.text(Settings.author||'',v=>{ Set_.set('author',v.trim()); scheduleRender(); stySums(); },{ph:'예: 몽몽'}),
       {hint:'서명의 {캐릭터}는 글에서 읽은 이름, {제작자}는 이 이름. 비어 있는 쪽은 빠지고, 둘 다 비면 서명이 안 들어갑니다.'}));
+    UI.form([{p:'title.show',l:'제목',t:'toggle'}],ovGet,function(p,v,live){ ovSet(p,v,live); if(!live) setTimeout(paneStyle,0); },b);
+    /* 제목 글: 처음엔 내용 탭의 제목이 그대로 — 여기서 바꾸면 이 글의 그림 제목만 바뀌고, 비우면 다시 내용 제목을 따라간다 */
+    if(th.title.show){
+      const cur=String(S.doc.ttl||S.doc.title||'');
+      b.appendChild(UI.fld('제목 글',UI.text(cur,v=>{
+        const x=String(v||'').trim();
+        change(d=>{ if(!x||x===String(d.title||'').trim()) delete d.ttl; else d.ttl=x; });
+        stySums();
+      },{ph:'내용 탭의 제목을 따라갑니다'}),{hint:S.doc.ttl?'내용 탭 제목(‘'+(S.doc.title||'없음')+'’)과 다르게 이 그림에만 씁니다. 비우면 다시 내용 제목을 따라갑니다.':'처음엔 내용 탭에서 넣은 제목이 들어갑니다. 여기서 바꾸면 이 그림의 제목만 바뀝니다.'}));
+    }
     UI.form([
-      {p:'title.show',l:'제목',t:'toggle'},{p:'title.text',l:'제목 글',t:'text',ph:'{제목} = 위 제목 칸',if:g=>g('title.show')},
       {p:'sign.show',l:'서명',t:'toggle'},{p:'sign.text',l:'서명 글',t:'text',ph:'{캐릭터} | {제작자}',if:g=>g('sign.show')}
     ],ovGet,ovSet,b);
+    /* 제목 자리: 글 위(따라 흐름) / 장 위 따로 — 따로면 가로 좌 · 중 · 우 · 세로 상 · 중 · 하 (미리보기에서 꾹 눌러 끌어도 됨) */
+    if(th.title.show){
+      const fl=th.title.pos==='flow';
+      b.appendChild(UI.fld('제목 자리',UI.seg([['flow','글 위'],['free','따로 놓기']],fl?'flow':'free',v=>{ titlePlace(v==='flow'?'flow':(th.title.pos!=='flow'?th.title.pos:'tl')); paneStyle(); })));
+      if(fl){
+        b.appendChild(UI.fld('제목 정렬',UI.seg([['left','왼쪽','al'],['center','가운데','ac'],['right','오른쪽','ar']],th.title.align||'left',v=>{ ovSet('title.align',v); })));
+      }else{
+        const P0=th.title.pos;
+        b.appendChild(UI.fld('가로',UI.seg(ART_X.map(a=>[['l','c','r'][[0,50,100].indexOf(a[0])],a[1],a[2]]),P0[1],v=>{ titlePlace(P0[0]+v); paneStyle(); })));
+        b.appendChild(UI.fld('세로',UI.seg(ART_Y.map(a=>[['t','m','b'][[0,50,100].indexOf(a[0])],a[1],a[2]]),P0[0],v=>{ titlePlace(v+P0[1]); paneStyle(); })));
+      }
+      b.appendChild(el('div','hint','미리보기에서 제목을 꾹(PC는 두 번) 눌러 끌어 옮겨도 됩니다 — 가장자리 · 가운데에 붙습니다.'));
+    }
     if(th.sign.show) more('title',b,[{p:'sign.pos',l:'서명 자리',t:'seg',opts:[['br','오른쪽 아래'],['bc','가운데 아래'],['bl','왼쪽 아래'],['tr','오른쪽 위']],stack:true}]);
   });
   sec('art','art','아스키아트 입력',function(t){
@@ -824,6 +846,49 @@ function paneStyle(){
   if(sc) sc.scrollTop=keep;
 }
 
+/* 제목 자리 정하기: 'flow' 또는 t·m·b + l·c·r — 가장자리는 장의 바깥 여백에 맞추고 가운데 어긋남은 0 */
+function titlePlace(pos){
+  const th=TH(), id=S.doc.theme, pd=th.page.pad||{t:0,r:0,b:0,l:0};
+  Themes.setOv(id,'title.pos',pos);
+  if(pos!=='flow'){
+    Themes.setOv(id,'title.mx',pos[1]==='r'?(+pd.r||0):(+pd.l||0));
+    Themes.setOv(id,'title.my',pos[0]==='b'?(+pd.b||0):(+pd.t||0));
+    Themes.setOv(id,'title.cx',0); Themes.setOv(id,'title.cy',0);
+  }
+  themeCommit();
+}
+/* ── 프사 여러 장: o.avatars=[{a:에셋, s:자르기 전 원본}] 가운데 o.avatar 가 지금 쓰는 것.
+   o 는 캐릭터든 프로필 창의 초안이든 같은 꼴 (avatar · avatarSrc · avatars) ── */
+function avList(o){
+  const L=(Array.isArray(o.avatars)?o.avatars:[]).filter(x=>x&&x.a&&Assets.url(x.a)).map(x=>({a:x.a,s:x.s||''}));
+  if(o.avatar&&Assets.url(o.avatar)&&!L.some(x=>x.a===o.avatar)) L.unshift({a:o.avatar,s:o.avatarSrc||''});
+  return L;
+}
+function avAdd(o,a,s){ const L=avList(o); if(!L.some(x=>x.a===a)) L.push({a:a,s:s||''}); o.avatars=L; o.avatar=a; o.avatarSrc=s||''; }
+function avUse(o,a){ const x=avList(o).find(v=>v.a===a); if(!x) return; o.avatars=avList(o); o.avatar=x.a; o.avatarSrc=x.s; }
+function avDel(o,a){ const L=avList(o).filter(x=>x.a!==a); o.avatars=L; if(o.avatar===a){ o.avatar=L[0]?L[0].a:''; o.avatarSrc=L[0]?L[0].s:''; } }
+function avSwap(o,oldA,newA){ const L=avList(o); const x=L.find(v=>v.a===oldA); if(x) x.a=newA; else L.push({a:newA,s:''}); o.avatars=L; if(o.avatar===oldA||!o.avatar) o.avatar=newA; }
+/* 프사 모음 줄: 눌러서 쓸 사진 고르기 · ＋ 더 올리기 · ✕ 빼기. changed() 는 바꾼 뒤 부른다 */
+function avGallery(o,opt){
+  opt=opt||{};
+  const w=el('div','avg'), L=avList(o);
+  const shape=({circle:'50%',round:'28%',square:'6px'})[opt.shape]||'50%';
+  L.forEach(function(x){
+    const b=el('button','avg-it'+(x.a===o.avatar?' on':'')); b.title=x.a===o.avatar?'지금 쓰는 프사':'이 프사로 바꾸기'; b.setAttribute('aria-label',b.title);
+    b.innerHTML='<img alt="" src="'+Assets.url(x.a)+'">'; $('img',b).style.borderRadius=shape;
+    on(b,'click',e=>{ if(e.target.closest('.x')) return; if(x.a===o.avatar) return; avUse(o,x.a); opt.changed&&opt.changed(); });
+    if(L.length>1||opt.allowEmpty){
+      const d=el('span','x','✕'); d.title='이 프사 빼기'; d.setAttribute('aria-label','이 프사 빼기');
+      on(d,'click',async e=>{ e.stopPropagation(); if(!(await Modal.confirm('이 프사를 뺄까요?','목록에서만 빠지고, 다른 곳에 쓴 사진은 그대로입니다.','빼기'))) return; avDel(o,x.a); opt.changed&&opt.changed(); });
+      b.appendChild(d);
+    }
+    w.appendChild(b);
+  });
+  const add=el('button','avg-add','＋'); add.title='프사 더 올리기'; add.setAttribute('aria-label','프사 더 올리기');
+  on(add,'click',async()=>{ let src=''; const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,title:(o.name||'캐릭터')+' 프로필 사진 더하기',onSource:v=>{ src=v; }}); if(!id) return; avAdd(o,id,src); opt.changed&&opt.changed(); });
+  w.appendChild(add);
+  return w;
+}
 /* 기존 프로필 찾기: 이름 · 다른 이름으로 검색해 하나 고른다 (exceptId 는 목록에서 뺌) */
 function pickProfile(exceptId,q0){
   return new Promise(function(res){
@@ -890,13 +955,13 @@ function paneSettings(){
     if(c.avatar&&Assets.url(c.avatar)) av.innerHTML='<img alt="" src="'+Assets.url(c.avatar)+'">'; else av.textContent=initials(c.name||'?');
     av.title='프로필 사진 바꾸기';
     if(c.shape) av.style.borderRadius=({circle:'50%',round:'28%',square:'7px'})[c.shape];
-    on(av,'click',async()=>{ let src=''; const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,title:(c.name||'캐릭터')+' 프로필 사진',onSource:x=>{ src=x; }}); if(!id) return; c.avatar=id; c.avatarSrc=src; await Chars.save(c); paneSettings(); scheduleRender(); });
+    on(av,'click',async()=>{ let src=''; const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,title:(c.name||'캐릭터')+' 프로필 사진',onSource:x=>{ src=x; }}); if(!id) return; avAdd(c,id,src); await Chars.save(c); paneSettings(); scheduleRender(); });
     it.appendChild(av);
     if(c.avatar&&Assets.url(c.avatar)){
       /* 이미 올린 프사 다시 고치기 */
       const fx=el('button','av-fix','✂'); fx.title='프로필 사진 고치기'; fx.setAttribute('aria-label','프로필 사진 고치기');
       on(fx,'click',async()=>{ const u=Assets.url(c.avatarSrc)||Assets.url(c.avatar); const r=await Crop.open(u,{aspect:1,maxSide:512,title:(c.name||'캐릭터')+' 프로필 사진 고치기'}); if(!r) return;
-        c.avatar=await Assets.add(r.data,{w:r.w,h:r.h}); await Chars.save(c); paneSettings(); scheduleRender(); });
+        const nid=await Assets.add(r.data,{w:r.w,h:r.h}); avSwap(c,c.avatar,nid); await Chars.save(c); paneSettings(); scheduleRender(); });
       it.appendChild(fx);
     }
     const mid=el('div','mid');
@@ -917,6 +982,10 @@ function paneSettings(){
     kc.appendChild(cb); kc.appendChild(el('span',null,'다른 이름 그대로 사용'));
     kc.title='켜면 글에 다른 이름(예: 별명)으로 나와도 그 이름 그대로 씁니다. 끄면 프로필 이름으로 바꿔 씁니다.';
     r2.appendChild(kc); r2.appendChild(el('span','sp')); r2.appendChild(shp); mid.appendChild(r2);
+    /* 프사 모음: 여러 장 올려 두고 눌러서 바꿔 쓰기 */
+    const rg=el('div','row avg-row'); rg.appendChild(el('span','lbl-s','프사'));
+    rg.appendChild(avGallery(c,{shape:c.shape,changed:async()=>{ await Chars.save(c); PCache.k=''; paneSettings(); scheduleRender(); }}));
+    mid.appendChild(rg);
     /* 기존 프로필과 연동: 이 카드의 이름들을 다른 프로필의 다른 이름으로 합친다 */
     if(Chars.list().length>1){
       const r3=el('div','row');
