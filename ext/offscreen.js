@@ -7,7 +7,8 @@ chrome.runtime.onMessage.addListener(function (msg, sender, send) {
       await window.MM.ready;
       if (msg.type === 'mm-reload') { await window.MM.reload(); return true; }
       if (msg.type === 'mm-analyze') return await window.MM.analyze(msg.clip);
-      if (msg.type === 'mm-render') return await window.MM.render(msg.clip, { noMissing: msg.noMissing, scale: msg.scale });
+      if (msg.type === 'mm-plan') return await window.MM.plan(msg.clip);
+      if (msg.type === 'mm-render') return await window.MM.render(msg.clip, { noMissing: msg.noMissing, scale: msg.scale, doc: msg.doc || null });
       return null;
     } catch (e) { return { error: String(e && e.message || e) }; }
   })().then(send);

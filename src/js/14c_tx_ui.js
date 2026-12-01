@@ -328,9 +328,9 @@ function txPaneName(){
     const f=el('div','fld stack'); f.appendChild(g); if(hint) f.appendChild(el('div','hint',hint));
     return f;
   };
-  const gu=UI.grp('유저 · 인풋');
-  gu.body.appendChild(who('유저','sp.user','내 이름 (비우면 ‘유저’)','유저가 보낸 글은 인풋으로 보고, 그 안의 대사는 이 이름이 말한 것으로 둡니다'));
-  gu.body.appendChild(UI.fld('인풋으로 묶기',UI.toggle(sp.inputBox,v=>txSetF('sp.inputBox',v)),{hint:'유저 응답을 한 덩어리로 — 결과 · HTML · EPUB 에서는 상자로, TXT 에서는 빈 줄 없이'}));
+  const gu=UI.grp('유저');
+  gu.body.appendChild(who('유저','sp.user','내 이름 (비우면 ‘유저’)','유저가 보낸 응답의 대사는 이 이름이 말한 것으로 둡니다'));
+  gu.body.appendChild(UI.fld('유저 응답 묶기',UI.toggle(sp.inputBox,v=>txSetF('sp.inputBox',v)),{hint:'유저 응답을 한 덩어리로 — 결과 · HTML · EPUB 에서는 옅은 상자로, TXT 에서는 빈 줄 없이. 끄면 화자 이름만 구별합니다'}));
   p.appendChild(gu);
   const gc=UI.grp(story?'캐릭터 응답':'캐릭터');
   gc.body.appendChild(who(story?'기본 화자':'캐릭터','sp.char',story?'비우면 이름 없이':'비우면 ‘캐릭터’',story?'이름: 대사 · [이름] · ■ 이름 줄 · 이름 "대사" 를 읽어 대사마다 화자를 붙입니다':''));
@@ -546,6 +546,7 @@ const Mode={
     try{ m=localStorage.getItem('mm.mode')||'img'; }catch(e){}
     if(/#text\b/.test(location.hash)) m='tx';
     if(ENV.popup||ENV.clip||ENV.manage||ENV.offscreen) m='img';
+    if(ENV.tx) m='tx';
     Mode.set(m,true);
   }
 };

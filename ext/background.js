@@ -8,7 +8,7 @@ const DEFAULT_EXT = {
   sites: ['https://crack.wrtn.ai/*', 'https://rofan.ai/*', 'https://*.rofan.ai/*', 'https://zeta-ai.io/*', 'https://babechat.ai/*',
     'https://character.ai/*', 'https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*', 'https://janitorai.com/*'],
   siteUrl: 'https://sung-undarum.github.io/Mongmongup/',
-  labels: { quick: true, edit: true, site: true }
+  labels: { quick: true, text: true, edit: true, site: true, range: true }
 };
 const STATIC_BRIDGE = /^https:\/\/sung-undarum\.github\.io\/Mongmongup\//;
 
@@ -78,6 +78,13 @@ async function openEditor(clip) {
   const id = await saveClip(clip);
   await chrome.windows.create({ url: chrome.runtime.getURL('index.html?mode=popup&clip=' + id), type: 'popup', width: 480, height: 860 });
 }
+/* 텍스트 발췌: 텍스트 발췌기 탭으로 (사이트 주소가 있으면 사이트, 없으면 확장 안 편집기) */
+async function openText(clip) {
+  const X = await extSettings();
+  const id = await saveClip(Object.assign({}, clip, { mode: 'text' }));
+  const url = X.siteUrl ? X.siteUrl.replace(/#.*$/, '') + '#clip=' + id + '&tx' : chrome.runtime.getURL('index.html?tx=1&clip=' + id);
+  await chrome.tabs.create({ url });
+}
 async function openSite(clip) {
   const X = await extSettings();
   const id = await saveClip(clip);
@@ -105,6 +112,12 @@ async function handle(msg, sender) {
     case 'store-del': await chrome.storage.local.remove(msg.k); return true;
     case 'sites-changed': await registerScripts(); return true;
     case 'labels': { const X = await extSettings(); return { enabled: X.enabled, labels: X.labels, pick: X.quickPick !== false, favs: X.favList || [], quickTheme: X.quickTheme || '' }; }
+    case 'plan': {   /* 긴 글이면 어디서 나눌지 미리 재 본다 */
+      const X = await extSettings();
+      const clip = Object.assign({}, msg.clip, { theme: msg.theme || X.quickTheme || '' });
+      await toOffscreen({ type: 'mm-reload' });
+      return await toOffscreen({ type: 'mm-plan', clip });
+    }
     case 'quick': {
       const X = await extSettings();
       const clip = Object.assign({}, msg.clip, { theme: msg.theme || X.quickTheme || '' });
@@ -113,7 +126,7 @@ async function handle(msg, sender) {
         const a = await toOffscreen({ type: 'mm-analyze', clip });
         if (a && a.avatar && a.missing && a.missing.length) return { need: 'choice', missing: a.missing, themeName: a.themeName };
       }
-      const files = await toOffscreen({ type: 'mm-render', clip, noMissing: !!msg.noMissing, scale: X.quickScale || 2 });
+      const files = await toOffscreen({ type: 'mm-render', clip, noMissing: !!msg.noMissing, scale: X.quickScale || 2, doc: Array.isArray(msg.breaks) ? { breaks: msg.breaks } : null });
       let i = 0;
       for (const f of (files || [])) {
         await saveDownload(f, ++i);
@@ -121,6 +134,7 @@ async function handle(msg, sender) {
       return { ok: true, n: (files || []).length };
     }
     case 'edit': await openEditor(msg.clip); return true;
+    case 'text': await openText(msg.clip); return true;
     case 'open-site': await openSite(msg.clip); return true;
     default: return undefined;
   }
@@ -137,6 +151,8 @@ function grabSelection() {
   if (!sel || sel.isCollapsed) return null;
   const div = document.createElement('div');
   for (let i = 0; i < sel.rangeCount; i++) div.appendChild(sel.getRangeAt(i).cloneContents());
+  let html = '';
+  try { html = div.innerHTML.length < 6e6 ? div.innerHTML : ''; } catch (e) { html = ''; }
   let out = '';
   (function walk(n) {
     if (n.nodeType === 3) { out += n.nodeValue.replace(/\s+/g, ' '); return; }
@@ -152,7 +168,7 @@ function grabSelection() {
     if (it) out += '*';
     if (block && !/\n$/.test(out)) out += '\n';
   })(div);
-  return { text: out.replace(/\*\s*\*/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim(), title: document.title, url: location.href };
+  return { text: out.replace(/\*\s*\*/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim(), html: html, title: document.title, url: location.href };
 }
 chrome.contextMenus.onClicked.addListener(async function (info, tab) {
   let clip = { text: info.selectionText || '', title: tab && tab.title || '' };
@@ -165,6 +181,7 @@ chrome.contextMenus.onClicked.addListener(async function (info, tab) {
     const res = await handle({ type: 'quick', clip, noMissing: true, theme: qt }).catch(e => ({ error: e.message }));
     if (res && res.error) console.warn(res.error);
   } else if (info.menuItemId === 'mm-site') openSite(clip);
+  else if (info.menuItemId === 'mm-text') openText(clip);
   else openEditor(clip);
 });
 
@@ -179,6 +196,7 @@ async function buildMenus(force) {
   await new Promise(r => chrome.contextMenus.removeAll(r));
   chrome.contextMenus.create({ id: 'mm-edit', title: '먼백업: 발췌 이미지 편집', contexts: ['selection'] });
   chrome.contextMenus.create({ id: 'mm-quick', title: '먼백업: 바로 내보내기', contexts: ['selection'] });
+  chrome.contextMenus.create({ id: 'mm-text', title: '먼백업: 텍스트 발췌', contexts: ['selection'] });
   if (favs.length) {
     chrome.contextMenus.create({ id: 'mm-qpick', title: '먼백업: 테마 골라 내보내기', contexts: ['selection'] });
     favs.forEach(f => chrome.contextMenus.create({ id: 'mm-q:' + f.id, parentId: 'mm-qpick', title: '★ ' + f.name, contexts: ['selection'] }));

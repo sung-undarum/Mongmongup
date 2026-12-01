@@ -3,7 +3,7 @@
   const $ = s => document.querySelector(s);
   const st = await chrome.storage.local.get('settings');
   const S = st.settings || {};
-  S.ext = Object.assign({ enabled: true, sites: [], labels: { quick: true, edit: true, site: true }, siteUrl: 'https://sung-undarum.github.io/Mongmongup/', quickTheme: '', quickScale: 2 }, S.ext || {});
+  S.ext = Object.assign({ enabled: true, sites: [], labels: { quick: true, text: true, edit: true, site: true, range: true }, siteUrl: 'https://sung-undarum.github.io/Mongmongup/', quickTheme: '', quickScale: 2 }, S.ext || {});
   if (!S.ext.sites.length && !st.settings) {
     S.ext.sites = ['https://crack.wrtn.ai/*', 'https://rofan.ai/*', 'https://*.rofan.ai/*', 'https://zeta-ai.io/*', 'https://babechat.ai/*', 'https://character.ai/*', 'https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*', 'https://janitorai.com/*'];
   }

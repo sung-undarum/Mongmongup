@@ -255,7 +255,7 @@ function extPane(){
   }
   g.body.appendChild(UI.fld('바로 내보내기 배율',UI.seg([[1,'1×'],[2,'2×'],[3,'3×']],X.quickScale,v=>{ X.quickScale=+v; Set_.save(); })));
   g.body.appendChild(el('div','cp-lbl','긁었을 때 뜨는 단추'));
-  [['quick','바로 내보내기'],['edit','발췌 이미지 편집'],['site','발췌짤 사이트로']].forEach(function(b){
+  [['quick','바로 내보내기'],['text','텍스트 발췌'],['edit','발췌 이미지 편집'],['site','발췌짤 사이트로'],['range','범위 지정']].forEach(function(b){
     g.body.appendChild(UI.fld(b[1],UI.toggle(X.labels[b[0]]!==false,v=>{ X.labels[b[0]]=v; Set_.save(); })));
   });
   g.body.appendChild(UI.fld('사이트 주소',UI.text(X.siteUrl,v=>{ X.siteUrl=v.trim(); Set_.save(); extNotify(); },{ph:'https://…'}),{stack:true,hint:'‘발췌짤 사이트로’가 여는 주소입니다. 비우면 확장앱 안의 편집기를 엽니다.'}));

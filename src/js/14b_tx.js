@@ -14,7 +14,7 @@ const TX0={
     deleteContainsEnabled:false,deleteContainsToken:'',deleteContainsMode:'review',removeTables:false,
     reviewDup:true,reviewOoc:true,oocCascadeMode:'next',chapterSeparator:'',chapterSplitMode:'none'},
   dec:{dup:{},ooc:{},kw:{}},
-  sp:{on:false,mode:'one',style:'above',marker:'none',custom:'',paint:'name',scope:'output',inputBox:true,guess:true,
+  sp:{on:true,mode:'story',style:'above',marker:'none',custom:'',paint:'name',scope:'output',inputBox:false,guess:true,
     user:{name:'',color:'#3B82F6'},char:{name:'',color:'#F26B5B'},narr:{label:false,name:'나레이션',color:'#8E8E93'},
     names:[],ovr:{}},
   view:{size:16,mode:'read'},
@@ -31,7 +31,8 @@ const TX={
     this.st=merge(clone(TX0),v||{});
     this.ready=true;
     txUi();
-    txRun();
+    if(this.pendingClip){ const c=this.pendingClip; this.pendingClip=null; txLoadClip(c); }
+    else txRun();
   },
   save:debounce(function(){ if(!TX.st) return; TX.st.t=Date.now(); Store.set(TX_KEY,TX.st).catch(()=>{}); },500),
   set:function(path,v,later){ setPath(this.st,path,v); this.save(); if(later) txRunSoon(); else txRun(); }
@@ -268,7 +269,7 @@ function txGroups(target){
           if(i===0){ p.lab=own; p.labRole=role; }
           if(p.kind==='normal'&&who&&who!==own&&p.whoSrc){ p.inl=who; }
         }
-      }else if(g.owner==='user'){
+      }else if(g.owner==='user'&&g.input){
         if(sp.style==='inline'){ if(p.kind==='normal'&&!p.asNarr) { p.lab=txUserName(); p.labRole='user'; } }
         else if(i===0){ p.lab=txUserName(); p.labRole='user'; }
       }else{
@@ -330,7 +331,7 @@ function txBodyHtml(target){
       const p0=g.paras[0], nm=!inline&&p0&&p0.lab?p0.lab:'';
       if(nm) p0.lab='';
       const col=txColor(txUserName(),'user');
-      head='<div class="in-h">'+(nm?'<b'+(TX.st.sp.paint!=='none'?' style="color:'+col+'"':'')+'>'+esc(txLabelText(nm))+'</b>':'')+'<span>인풋</span></div>';
+      head=nm?'<div class="in-h"><b'+(TX.st.sp.paint!=='none'?' style="color:'+col+'"':'')+'>'+esc(txLabelText(nm))+'</b></div>':'';
     }
     const inner=g.paras.map(p=>txParaHtml(p,{target:target})).join('');
     return '<section class="blk '+(g.owner==='user'?'u':'c')+(g.input?' input':'')+'">'+head+inner+'</section>';
@@ -485,7 +486,7 @@ async function txEpub(){
     const id='ch'+String(i+1).padStart(3,'0');
     const body=c.groups.map(function(g){
       let head='';
-      if(g.input){ const p0=g.paras[0]; const nm=TX.st.sp.style!=='inline'&&p0&&p0.lab?p0.lab:''; if(nm) p0.lab=''; head='<div class="in-h">'+(nm?'<b>'+X(txLabelText(nm))+'</b>':'')+'<span>인풋</span></div>'; }
+      if(g.input){ const p0=g.paras[0]; const nm=TX.st.sp.style!=='inline'&&p0&&p0.lab?p0.lab:''; if(nm) p0.lab=''; head=nm?'<div class="in-h"><b>'+X(txLabelText(nm))+'</b></div>':''; }
       return '<div class="blk'+(g.input?' input':'')+'">'+head+g.paras.map(p=>txXhtmlInline(txParaHtml(p,{target:'epub'}))).join('')+'</div>';
     }).join('');
     files.push({name:'OEBPS/'+id+'.xhtml',data:page(c.title,(chs.length>1?'<h2>'+X(c.title)+'</h2>':'')+body)});
@@ -533,6 +534,17 @@ async function txLoadFile(file){
     txLoadText(TXL.decodeBytesSmart(bytes),name);
   }catch(e){ console.warn(e); toast('파일을 읽지 못했습니다','warn'); }
   finally{ busy(false); }
+}
+/* 확장앱 · 사이트에서 긁어 온 글 (서식째) */
+function txLoadClip(c){
+  const html=c.html?TXL.sanitizePastedHTML(c.html):TXL.plainTextToHtml(c.text||'');
+  if(!TXL.htmlToPlainText(html).trim()){ toast('가져온 글이 비어 있습니다','warn'); txRun(); return; }
+  TX.st.src={html:html,name:c.title||''};
+  TX.st.dec={dup:{},ooc:{},kw:{}};
+  TX.st.file=(c.title||'').trim();
+  TX.st.range={start:'',end:''};
+  TX.save(); txSrcPaint(); txRun();
+  toast('가져왔습니다 — '+(TX.res?TX.res.items.length:0)+'문단');
 }
 function txLoadText(raw,name){
   const st=TX.st;

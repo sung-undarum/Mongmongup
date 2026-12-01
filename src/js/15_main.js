@@ -88,7 +88,8 @@ function showHelp(){
   '<li>왼쪽 <b>내용</b>에 AI 채팅에서 긁은 글을 붙여넣으면 <b>기본 테마</b>로 바로 그려집니다. <b>PNG 저장</b>으로 이미지가 됩니다.</li>'+
   '<li><code>이름: 대사</code>, <code>"대사"</code> 와 지문, <code>*지문*</code>, <code>**이름 |** 대사</code> 를 읽습니다. 화자 이름이 등록한 캐릭터면 그 프로필 사진과 색이 들어갑니다.</li>'+
   '<li>HTML 은 그대로 그립니다. <code>&lt; 보낸사람 / 시간 / 받는사람 &gt;</code> 와 <code>[ 문자 ]</code> 는 채팅, <code>&lt; 날짜 / 제목 &gt;</code> 은 메모로 읽습니다.</li>'+
-  '<li>문단 목록에서 대사/지문/속마음과 화자를 바꾸고, 문단을 빼거나 그 뒤에서 이미지를 나눌 수 있습니다.</li></ul>'+
+  '<li>문단 목록에서 대사/지문/속마음과 화자를 바꾸고, 문단을 빼거나 그 뒤에서 이미지를 나눌 수 있습니다.</li>'+
+  '<li>위쪽 <b>텍스트 발췌</b>: 채팅방 통째(서식째 붙여넣기 · MHT · HTML · Markdown · TXT)를 정리해 TXT · HTML · Markdown · EPUB 으로. 중복 답변 · OOC 검토, 대사마다 화자 이름 · 색, 결과에서 문단을 누르면 화자를 바꿉니다.</li></ul>'+
   '<h4>미리보기에서</h4><ul>'+
   '<li><b>가장자리 ＋</b>: 그 쪽에 사진 창을 더합니다. 여러 번 누르면 여러 장이 쌓입니다. 사진을 <b>꾹(PC는 두 번)</b> 누르면 폭과 자르는 위치를 고칩니다.</li>'+
   '<li><b>비율</b>: 미리보기 위 <b>비율</b> 알약을 누르면 장 크기 손잡이와 1:1 · 4:5 · 9:16 같은 비율 단추가 뜹니다.</li>'+
@@ -136,7 +137,8 @@ async function boot(){
   let doc=items[DOC_KEY];
   if(ENV.clip){
     const c=ENV.ext?await Store.get('clip:'+ENV.clip):await Bridge.clip(ENV.clip);
-    if(c) doc=docFromClip(c);
+    if(c&&(ENV.tx||c.mode==='text')){ ENV.tx=true; TX.pendingClip=c; }   /* 텍스트 발췌로 온 것 */
+    else if(c) doc=docFromClip(c);
     if(c&&!ENV.ext) history.replaceState(null,'',location.pathname+location.search);
   }
   S.doc=migrateDoc(doc&&doc.v?merge(newDoc(),doc):newDoc());
@@ -231,6 +233,24 @@ function wirePopup(){
   }
 }
 
+/* 긁은 서식(HTML)에서 응답 경계를 찾아 문단마다 응답 번호를 붙인다 (못 찾으면 null) */
+function clipResponses(clip,paras){
+  if(!clip||!clip.html) return null;
+  let P=null;
+  const h=el('div','tx-holder'); document.body.appendChild(h);
+  try{ h.innerHTML=TXL.sanitizePastedHTML(clip.html); TXL.openAllFolds(h); P=TXL.parseChat(h); }catch(e){ P=null; }
+  h.remove();
+  if(!P||!P.blocks||P.blocks.length<2) return null;
+  const nz=s=>String(s||'').replace(/<[^>]+>/g,'').replace(/[\s"'“”‘’*「」『』_~]/g,'');
+  const R=P.blocks.map(b=>nz(b.text));
+  let ri=0; const out=[];
+  paras.forEach(function(p){
+    const t=nz(p.full).slice(0,16);
+    if(t){ let j=ri; while(j<R.length&&R[j].indexOf(t)<0) j++; if(j<R.length) ri=j; }
+    out.push(ri);
+  });
+  return new Set(out).size>1?out:null;
+}
 /* ---------- 확장 오프스크린이 부르는 것 ---------- */
 window.MM={
   ready:null,
@@ -256,6 +276,39 @@ window.MM={
     for(const f of files) out.push({name:f.name,url:await blobToDataUrl(f.blob),w:f.w,h:f.h});
     return out;
   },
-  reload:async function(){ await loadLibrary(); }
+  reload:async function(){ await loadLibrary(); },
+  /* 바로 내보내기 전에: 문단 높이를 재서 어디서 나눌 수 있는지 (긴 글이면 나누기 창) */
+  plan:async function(clip){
+    await this.ready;
+    const doc=docFromClip(clip), id=clip.theme||Settings.ext.quickTheme||Settings.defaultTheme;
+    doc.theme=Themes.exists(id)?id:'novel';
+    const th=Themes.eff(doc.theme), fixed=th.page.h>0;
+    const r=renderDoc(doc,merge(JSON.parse(JSON.stringify(th)),{page:{h:0}}),{one:true,markEdit:true,noMissing:true});
+    const host=exportHost(); host.appendChild(r.pages[0]);
+    await raf();
+    const page=r.pages[0], pr=page.getBoundingClientRect();
+    const items=$$('.mm-flow [data-k]',page).filter(x=>!x.parentNode.closest('[data-k]'));
+    const tops=[], keys=[];
+    items.forEach(x=>{ const k=x.getAttribute('data-k'); if(keys[keys.length-1]===k) return; keys.push(k); tops.push(x.getBoundingClientRect().top-pr.top); });
+    const total=page.offsetHeight;
+    host.remove();
+    const ext=tops.concat([total]);
+    const by={}; docBlocks(doc).blocks.forEach(b=>{ by[b.key]=b; });
+    const full=b=>b?(b.segs?b.segs.map(g=>g.s).join(''):(b.text||b.title||'')).replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim():'';
+    const ctx=makeCtx(doc,th,{});
+    const paras=keys.map(function(k,i){
+      const b=by[k], who=b&&b.who&&b.kind!=='n'?whoInfo(b.who,ctx):null;
+      return {k:k,h:Math.round(ext[i+1]-ext[i]),t:full(b).slice(0,90),w:who?who.name:'',full:full(b)};
+    });
+    let fit=null;
+    if(fixed&&keys.length>1){
+      fit=[]; const cap=th.page.h-(th.page.pad.t+th.page.pad.b+60); let start=ext[0];
+      for(let i=1;i<keys.length;i++){ if(ext[i+1]-start>cap){ fit.push(keys[i-1]); start=ext[i]; } }
+    }
+    const resp=clipResponses(clip,paras);
+    paras.forEach(p=>{ delete p.full; });
+    const long=keys.length>1&&(fixed?!!(fit&&fit.length):(total-ext[0])>th.page.w*1.6);
+    return {theme:doc.theme,themeName:th.name,fixed:fixed,pageW:th.page.w,top:Math.round(ext[0]||0),total:Math.round(total),paras:paras,fit:fit,resp:resp,long:long};
+  }
 };
 window.MM.ready=boot().catch(function(e){ console.error(e); if(!ENV.offscreen) toast('시작하지 못했습니다: '+e.message,'warn'); });
