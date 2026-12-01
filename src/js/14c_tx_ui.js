@@ -45,13 +45,13 @@ function txGrips(){
   const sg=$('#txSGrip');
   if(sg){
     let st=null;
-    const wide=()=>innerWidth>860;
+    const wide=()=>txSplitDir()==='h';
     on(sg,'pointerdown',function(e){ e.preventDefault(); sg.setPointerCapture(e.pointerId); sg.classList.add('drag'); const b=$('.tx-pane-src').getBoundingClientRect(); st={p:wide()?e.clientX:e.clientY,b:wide()?b.width:b.height,w:wide()}; st.v=st.b; });
     on(sg,'pointermove',function(e){
       if(!st) return;
       const S2=$('#txSplit').getBoundingClientRect();
-      if(st.w){ st.v=clamp(st.b+e.clientX-st.p,220,Math.max(240,S2.width-300)); root.style.setProperty('--tx-src-w',Math.round(st.v)+'px'); }
-      else{ st.v=clamp(st.b+e.clientY-st.p,120,Math.max(140,S2.height-140)); root.style.setProperty('--tx-src-h',Math.round(st.v)+'px'); }
+      if(st.w){ const lo=Math.min(220,S2.width*.3), hi=S2.width-Math.min(300,S2.width*.32); st.v=clamp(st.b+e.clientX-st.p,lo,Math.max(lo+20,hi)); root.style.setProperty('--tx-src-w',Math.round(st.v)+'px'); }
+      else{ st.v=clamp(st.b+e.clientY-st.p,110,Math.max(130,S2.height-140)); root.style.setProperty('--tx-src-h',Math.round(st.v)+'px'); }
     });
     const up=function(){ if(!st) return; sg.classList.remove('drag'); try{ localStorage.setItem(st.w?'mm.txSrcW':'mm.txSrcH',Math.round(st.v)); }catch(e){} st=null; };
     on(sg,'pointerup',up); on(sg,'pointercancel',up);
@@ -60,6 +60,7 @@ function txGrips(){
 }
 function txUi(){
   txGrips();
+  txSplitApply(); on(window,'resize',debounce(txSplitApply,150));
   txSrcWire(); txSrcPaint();
   if(!$('#txDocCss')){ const s=el('style'); s.id='txDocCss'; s.textContent=TX_DOC_CSS; document.head.appendChild(s); }
   $$('#txTabs button').forEach(b=>on(b,'click',()=>{ TX.tab=b.getAttribute('data-tab'); try{ localStorage.setItem('mm.txTab',TX.tab); }catch(e){} txTabs(); $('#txScroll').scrollTop=0; }));
@@ -257,10 +258,21 @@ function txSrcWire(){
   bar.appendChild(el('b','tx-pt','원본'));
   bar.appendChild(el('span','tx-srcinfo',''));
   const r=el('div','tx-bar-r');
+  /* 원본 | 결과 나누는 방향 */
+  const dw=el('span','tx-dir'); dw.title='원본 · 결과를 좌우로 / 위아래로';
+  dw.appendChild(UI.seg([['h','좌우'],['v','위아래']],txSplitDir(),v=>{ try{ localStorage.setItem('mm.txSplit',v); }catch(e){} txSplitApply(); }));
+  r.appendChild(dw);
   r.appendChild(UI.btn(ico('file')+'<span class="tl">파일</span>',txOpenFile,'ghost sm'));
   r.appendChild(UI.btn(ico('paste')+'<span class="tl">붙여넣기</span>',txPasteBtn,'ghost sm'));
   r.appendChild(UI.btn('비우기',txClear,'ghost sm'));
   bar.appendChild(r);
+}
+/* 원본 | 결과 방향: 고른 것이 있으면 그것, 없으면 넓은 화면은 좌우 · 폰은 위아래 */
+function txSplitDir(){ let v=''; try{ v=localStorage.getItem('mm.txSplit')||''; }catch(e){} return v==='h'||v==='v'?v:(innerWidth>860?'h':'v'); }
+function txSplitApply(){
+  const s=$('#txSplit'); if(!s) return;
+  const v=txSplitDir(); s.classList.toggle('dir-v',v==='v'); s.classList.toggle('dir-h',v==='h');
+  const sg=$('#txSGrip'); if(sg) sg.title=v==='v'?'끌어서 위아래 나누기 · 두 번 누르면 반반':'끌어서 좌우 나누기 · 두 번 누르면 반반';
 }
 function txInsert(box,html){
   const sel=getSelection();
