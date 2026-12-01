@@ -1,9 +1,9 @@
-/* 몽몽업 · 발췌 이미지 메이커 — 빌드 20261201.0524 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 몽몽업 · 발췌 이미지 메이커 — 빌드 20261201.0528 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='20261201.0524';
+const VERSION='20261201.0528';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -3692,6 +3692,7 @@ const Preview={
       const r=ratioName(pw,ph);
       lbl.textContent=pw+' × '+ph+(r?' · '+r:'')+(TH().page.h>0?'':' · 자동 높이');
       lbl.classList.toggle('snap',!!r);
+      const rp=$('#bgBar .ratio span'); if(rp) rp.textContent=ratioLabel(TH());
     }
     follow();
     let d=null;
@@ -3725,7 +3726,7 @@ const Preview={
       const b=el('button',null,r[0]); on(b,'click',()=>{ const w=TH().page.w; setOv('page.h',Math.round(w*r[2]/r[1])); });
       bar.appendChild(b);
     });
-    const done=el('button','pri','완료'); on(done,'click',()=>{ S.ui.pageEdit=false; scheduleRender(); }); bar.appendChild(done);
+    const done=el('button','pri','완료'); on(done,'click',()=>{ S.ui.pageEdit=false; scheduleRender(); bgBar(); }); bar.appendChild(done);
     o.appendChild(bar);
     const ph=page.offsetHeight*s;
     bar.style.left=((page.offsetWidth*s-bar.offsetWidth)/2)+'px';
@@ -4247,7 +4248,7 @@ function wireStage(){
       clearTimeout(hold); hold=setTimeout(()=>{ hold=0;
         if(rg){ holdWho=Date.now(); openRgnEdit(); if(Preview.rgnDrag) Preview.rgnDrag.start(hx,hy); }
         else if(wh){ holdWho=Date.now(); openProfile(wh.getAttribute('data-who')); }
-        else if(holdTarget) openPanelEdit(holdTarget); else openPageEdit(); },480);
+        else if(holdTarget) openPanelEdit(holdTarget); },480);
     }
     if(e.pointerType!=='mouse'&&S.pages>1) swipe={x:e.clientX,y:e.clientY,t:Date.now()};
   });
@@ -4273,7 +4274,7 @@ function wireStage(){
     const wh=t.closest('[data-who]');
     if(wh){ clearTimeout(whoTap); openProfile(wh.getAttribute('data-who')); return; }
     const ph=slotHit(e.clientX,e.clientY);
-    if(ph) openPanelEdit(ph); else openPageEdit();
+    if(ph) openPanelEdit(ph);
   });
   on(host,'contextmenu',e=>{ if(IS_TOUCH&&!S.ui.mark) e.preventDefault(); });
   /* 마크: 고른 글에 바로 / 표시를 누르면 지움 */
@@ -4310,9 +4311,10 @@ function wireStage(){
     if(S.ui.bgOpen&&!t.closest('#bgBar')){ S.ui.bgOpen=false; bgBar(); }
     if(!(S.ui.pageEdit||S.ui.panel||S.ui.rgn||S.ui.addPhoto)) return;
     if(t.closest('.ovl')||t.closest('#bgBar')) return;
+    const wasPage=S.ui.pageEdit;
     S.ui.pageEdit=false; S.ui.panel=null; S.ui.addPhoto=false;
     if(S.ui.rgn){ S.ui.rgn=false; Preview.rgnDrag=null; Preview._rgnSt=null; }
-    Preview.overlays(); Preview.under();
+    Preview.overlays(); Preview.under(); if(wasPage) bgBar();
   },true);
   on(document,'keydown',function(e){
     if(!S.ui.sel||/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
@@ -4374,9 +4376,12 @@ function openRgnEdit(){
   if(!was&&innerWidth<=860) toast('끌어서 옮기기 · 오른쪽 끝 손잡이로 폭');
   refreshInspector(); Preview.overlays(); Preview.under();
 }
+/* 비율 알약 글자: 1:1 · 4:5 … / 맞는 게 없으면 폭×높이 / 높이 자동 */
+function ratioLabel(th){ const P=th.page; return '비율 · '+(P.h>0?(ratioName(P.w,P.h)||(P.w+'×'+P.h)):'자동 높이'); }
 function openPageEdit(){
   if(S.ui.split||S.ui.mark||!Preview.page) return;
-  S.ui.pageEdit=true; S.ui.rgn=false; S.ui.sel=null; S.ui.panel=null; S.ui.addPhoto=false;
+  S.ui.pageEdit=true; S.ui.rgn=false; S.ui.sel=null; S.ui.panel=null; S.ui.addPhoto=false; S.ui.bgOpen=false;
+  bgBar();
   if(navigator.vibrate) try{ navigator.vibrate(12); }catch(e){}
   refreshInspector(); Preview.overlays(); Preview.under();
 }
@@ -4594,6 +4599,11 @@ function bgBar(){
   $('i',dot).style.background=sw;
   on(dot,'click',()=>{ S.ui.bgOpen=!S.ui.bgOpen; bgBar(); });
   b.appendChild(dot);
+  /* 비율: 누르면 장 크기 손잡이 · 비율 단추가 뜬다 (다시 누르거나 다른 곳을 누르면 닫힘) */
+  const rp=el('button','bgdot pic ratio'+(S.ui.pageEdit?' on':''),'<i>'+ico('ratio')+'</i><span>'+esc(ratioLabel(th))+'</span>');
+  rp.title='발췌 이미지 비율 바꾸기';
+  on(rp,'click',()=>{ if(S.ui.pageEdit){ S.ui.pageEdit=false; Preview.overlays(); Preview.under(); bgBar(); } else openPageEdit(); });
+  b.appendChild(rp);
   /* 사진이 들어가는 테마: 사진 변경 (기본 사진이 있는 테마는 되돌리기도) */
   const slots=Themes.slots(th);
   if(slots.length){
@@ -5762,6 +5772,7 @@ function showHelp(){
   '<li>문단 목록에서 대사/지문/속마음과 화자를 바꾸고, 문단을 빼거나 그 뒤에서 이미지를 나눌 수 있습니다.</li></ul>'+
   '<h4>미리보기에서</h4><ul>'+
   '<li><b>가장자리 ＋</b>: 그 쪽에 사진 창을 더합니다. 여러 번 누르면 여러 장이 쌓입니다. 사진을 <b>꾹(PC는 두 번)</b> 누르면 폭과 자르는 위치를 고칩니다.</li>'+
+  '<li><b>비율</b>: 미리보기 위 <b>비율</b> 알약을 누르면 장 크기 손잡이와 1:1 · 4:5 · 9:16 같은 비율 단추가 뜹니다.</li>'+
   '<li><b>흑백 판화</b>: 글을 <b>꾹(PC는 두 번)</b> 누르면 글 자리를 옮길 수 있습니다. 반대 명도로 옮기면 글자도 반전되고, ‘자동 자리’로 되돌립니다.</li>'+
   '<li><b>이미지 나누기</b>: 문단 사이 ✂ 로 다음 장을 만들고, 다시 누르면 합칩니다. 나뉜 장은 ‹ › 나 밀어서 넘겨 봅니다.</li>'+
   '<li><b>삭제 · 가리기 · 형광펜</b>: 도구를 고르고 글을 끌어 고르면 바로 칠합니다. 칠한 곳을 누르면 지워집니다.</li>'+

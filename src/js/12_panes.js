@@ -204,6 +204,11 @@ function bgBar(){
   $('i',dot).style.background=sw;
   on(dot,'click',()=>{ S.ui.bgOpen=!S.ui.bgOpen; bgBar(); });
   b.appendChild(dot);
+  /* 비율: 누르면 장 크기 손잡이 · 비율 단추가 뜬다 (다시 누르거나 다른 곳을 누르면 닫힘) */
+  const rp=el('button','bgdot pic ratio'+(S.ui.pageEdit?' on':''),'<i>'+ico('ratio')+'</i><span>'+esc(ratioLabel(th))+'</span>');
+  rp.title='발췌 이미지 비율 바꾸기';
+  on(rp,'click',()=>{ if(S.ui.pageEdit){ S.ui.pageEdit=false; Preview.overlays(); Preview.under(); bgBar(); } else openPageEdit(); });
+  b.appendChild(rp);
   /* 사진이 들어가는 테마: 사진 변경 (기본 사진이 있는 테마는 되돌리기도) */
   const slots=Themes.slots(th);
   if(slots.length){
