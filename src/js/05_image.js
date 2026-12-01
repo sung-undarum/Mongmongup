@@ -246,26 +246,37 @@ function placeRegion(page){
     const bw=clamp(Math.round((+P.manual.w||.5)*P.w),160,P.w);
     box.style.width=bw+'px';
     const bh=box.offsetHeight;
+    /* 장보다 긴 글이면 위에서부터 (넘친 만큼은 아래로 — 넘침 안내가 뜬다) */
     const L=clamp((+P.manual.x||0)*P.w,0,Math.max(0,P.w-bw)), T=clamp((+P.manual.y||0)*P.h,0,Math.max(0,P.h-bh));
     box.style.left=(L-co.x)+'px'; box.style.top=(T-co.y)+'px';
     inkRegion(page); return;
   }
-  const widths=P.fixedW?[P.fixedW]:[.5,.6,.72].map(f=>Math.round(AW*f));
   const want=P.invert?(R.tone||'dark'):'';
-  let best=null;
-  widths.forEach(function(bw){
-    box.style.width=bw+'px';
-    const bh=box.offsetHeight;
-    const wc=Math.max(1,Math.round(bw/cw)), hc=Math.max(1,Math.min(g.rows,Math.round(bh/ch)));
-    const x0=Math.ceil(co.x/cw), x1=Math.max(x0,Math.floor((co.x+AW)/cw)-wc);
-    const y0=Math.ceil(co.y/ch), y1=Math.max(y0,Math.floor((co.y+AH)/ch)-hc);
-    for(let y=y0;y<=y1;y++) for(let xx=x0;xx<=x1;xx++){
-      if(xx+wc>g.cols||y+hc>g.rows) continue;
-      const f=darkIn(g,xx,y,xx+wc,y+hc)/(wc*hc);
-      const sc=want?(want==='dark'?f:1-f):P.boxAuto?Math.max(f,1-f):Math.max(f,1-f-.12);
-      if(!best||sc>best.sc) best={sc:sc,bw:bw,bh:bh,x:xx,y:y};
-    }
-  });
+  /* 자리 찾기: 상자가 들어가는 자리 중 명도가 고른 곳. 긴 글이라 안 들어가면 더 넓은 상자로,
+     그래도 안 들어가면 위에서부터 놓고(넘친 만큼은 넘침 안내) 가로 자리만 고른다 */
+  function search(widths,allowClip){
+    let best=null;
+    widths.forEach(function(bw){
+      box.style.width=bw+'px';
+      const bh=box.offsetHeight;
+      const wc=Math.max(1,Math.round(bw/cw)), hc=Math.max(1,Math.round(bh/ch));
+      const x0=Math.ceil(co.x/cw), x1=Math.max(x0,Math.floor((co.x+AW)/cw)-wc);
+      const y0=Math.ceil(co.y/ch), y1=Math.max(y0,Math.floor((co.y+AH)/ch)-hc);
+      for(let y=y0;y<=y1;y++) for(let xx=x0;xx<=x1;xx++){
+        if(xx+wc>g.cols) continue;
+        const hcc=Math.min(hc,g.rows-y);
+        if(hcc<1||(hcc<hc&&!allowClip)) continue;
+        const f=darkIn(g,xx,y,xx+wc,y+hcc)/(wc*hcc);
+        const sc=want?(want==='dark'?f:1-f):P.boxAuto?Math.max(f,1-f):Math.max(f,1-f-.12);
+        if(!best||sc>best.sc) best={sc:sc,bw:bw,bh:bh,x:xx,y:y};
+      }
+    });
+    return best;
+  }
+  const base=P.fixedW?[P.fixedW]:[.5,.6,.72].map(f=>Math.round(AW*f));
+  let best=search(base,false);
+  if(!best&&!P.fixedW) best=search([.86,1].map(f=>Math.round(AW*f)),false);
+  if(!best) best=search([P.fixedW||Math.round(AW)],true);
   if(!best) return;
   box.style.width=best.bw+'px';
   const L=clamp(best.x*cw,co.x,Math.max(co.x,co.x+AW-best.bw)), T=clamp(best.y*ch,co.y,Math.max(co.y,co.y+AH-best.bh));

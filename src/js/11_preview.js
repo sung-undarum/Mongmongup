@@ -373,14 +373,17 @@ const Preview={
     const sync=function(){ const q=self.rectOf(n); self.place(box,q.x,q.y,q.w,q.h); };
     const save=function(){
       const q=self.rectOf(n);
-      change(d=>{ d.rgnT=d.rgnT||{}; const rr=d.rgnT[d.theme]=d.rgnT[d.theme]||{}; rr[S.page]={x:round(q.x/P.w,4),y:round(q.y/P.h,4),w:round(q.w/P.w,4)}; });
+      change(d=>{ d.rgnT=d.rgnT||{}; const rr=d.rgnT[d.theme]=d.rgnT[d.theme]||{}; rr[S.page]={x:round(clamp(q.x/P.w,0,1),4),y:round(clamp(q.y/P.h,0,1),4),w:round(clamp(q.w/P.w,.1,1),4)}; });
     };
     /* 끄는 중인 상태는 Preview 에 둔다 — 그리는 도중 이 막대가 다시 만들어져도 이어지게 */
     const D=this.rgnDrag={
       start:function(cx,cy){ const q=self.rectOf(n); self._rgnSt={x:cx,y:cy,l:q.x,t:q.y,bl:parseFloat(n.style.left)||0,bt:parseFloat(n.style.top)||0}; },
       move:function(cx,cy){
         const st=self._rgnSt; if(!st) return;
-        const dx=clamp((cx-st.x)/s,-st.l,P.w-n.offsetWidth-st.l), dy=clamp((cy-st.y)/s,-st.t,P.h-n.offsetHeight-st.t);
+        /* 장 안에서만 — 장보다 큰 상자는 위 · 왼쪽 끝에 붙인 채로 (예전엔 범위가 뒤집혀 아래로 끌면 위로 튀었다) */
+        const w=n.offsetWidth, h=n.offsetHeight;
+        const lo=v=>Math.min(0,v), hi=v=>Math.max(0,v);
+        const dx=clamp((cx-st.x)/s,lo(0)-st.l,hi(P.w-w)-st.l), dy=clamp((cy-st.y)/s,lo(0)-st.t,hi(P.h-h)-st.t);
         n.style.left=(st.bl+dx)+'px'; n.style.top=(st.bt+dy)+'px'; inkRegion(page); sync();
       },
       end:function(){ if(!self._rgnSt) return; self._rgnSt=null; save(); },
@@ -402,9 +405,10 @@ const Preview={
     if(P.manual){ const a=el('button',null,'자동 자리'); on(a,'click',()=>change(d=>{ const rr=(d.rgnT||{})[d.theme]; if(rr) delete rr[S.page]; })); bar.appendChild(a); }
     const done=el('button','pri','완료'); on(done,'click',()=>{ S.ui.rgn=false; self.rgnDrag=null; self._rgnSt=null; scheduleRender(); }); bar.appendChild(done);
     o.appendChild(bar);
-    const ph=page.offsetHeight*s, top=r.y*s+r.h*s+10;
+    /* 막대: 글상자 아래 → 위 → 둘 다 자리가 없으면(긴 글) 장 바로 아래 — 글을 가리지 않게 */
+    const ph=page.offsetHeight*s, below=r.y*s+r.h*s+10, above=r.y*s-bar.offsetHeight-10;
     bar.style.left=((page.offsetWidth*s-bar.offsetWidth)/2)+'px';
-    bar.style.top=(top+bar.offsetHeight<ph?top:Math.max(6,r.y*s-bar.offsetHeight-10))+'px';
+    bar.style.top=(below+bar.offsetHeight<ph?below:above>=6?above:ph+10)+'px';
     clampBar(bar);
   },
   /* 사진 창 고치기: 꾹 / 두 번 눌러서 */
@@ -1048,9 +1052,8 @@ function snapRatio(w,h,k){
 }
 function dockPlace(){
   const d=$('#rcol'), bb=$('#bgBar'), st=$('#stage'); if(!d||!st) return;
-  if(innerWidth>860){ d.style.top=''; return; }
-  /* 폰: 위 배경 줄 아래부터 아래 끝까지 — 도구함이 길면 그 안에서 밀린다 */
-  d.style.top=(bb&&!bb.hidden?bb.offsetTop+bb.offsetHeight+6:12)+'px';
+  /* 위 배경 줄 바로 아래부터 (화면이 길어도 도구함 · 배율이 미리보기 곁에) — 길면 그 안에서 밀린다 */
+  d.style.top=(bb&&!bb.hidden?bb.offsetTop+bb.offsetHeight+8:12)+'px';
 }
 /* 그 자리 아래 깔린 사진 (배경 사진은 글 칸 밑에 있다) */
 function slotHit(x,y){

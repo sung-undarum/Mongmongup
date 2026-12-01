@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.0801 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.0813 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='20261201.0801';
+const VERSION='20261201.0813';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -1884,26 +1884,37 @@ function placeRegion(page){
     const bw=clamp(Math.round((+P.manual.w||.5)*P.w),160,P.w);
     box.style.width=bw+'px';
     const bh=box.offsetHeight;
+    /* 장보다 긴 글이면 위에서부터 (넘친 만큼은 아래로 — 넘침 안내가 뜬다) */
     const L=clamp((+P.manual.x||0)*P.w,0,Math.max(0,P.w-bw)), T=clamp((+P.manual.y||0)*P.h,0,Math.max(0,P.h-bh));
     box.style.left=(L-co.x)+'px'; box.style.top=(T-co.y)+'px';
     inkRegion(page); return;
   }
-  const widths=P.fixedW?[P.fixedW]:[.5,.6,.72].map(f=>Math.round(AW*f));
   const want=P.invert?(R.tone||'dark'):'';
-  let best=null;
-  widths.forEach(function(bw){
-    box.style.width=bw+'px';
-    const bh=box.offsetHeight;
-    const wc=Math.max(1,Math.round(bw/cw)), hc=Math.max(1,Math.min(g.rows,Math.round(bh/ch)));
-    const x0=Math.ceil(co.x/cw), x1=Math.max(x0,Math.floor((co.x+AW)/cw)-wc);
-    const y0=Math.ceil(co.y/ch), y1=Math.max(y0,Math.floor((co.y+AH)/ch)-hc);
-    for(let y=y0;y<=y1;y++) for(let xx=x0;xx<=x1;xx++){
-      if(xx+wc>g.cols||y+hc>g.rows) continue;
-      const f=darkIn(g,xx,y,xx+wc,y+hc)/(wc*hc);
-      const sc=want?(want==='dark'?f:1-f):P.boxAuto?Math.max(f,1-f):Math.max(f,1-f-.12);
-      if(!best||sc>best.sc) best={sc:sc,bw:bw,bh:bh,x:xx,y:y};
-    }
-  });
+  /* 자리 찾기: 상자가 들어가는 자리 중 명도가 고른 곳. 긴 글이라 안 들어가면 더 넓은 상자로,
+     그래도 안 들어가면 위에서부터 놓고(넘친 만큼은 넘침 안내) 가로 자리만 고른다 */
+  function search(widths,allowClip){
+    let best=null;
+    widths.forEach(function(bw){
+      box.style.width=bw+'px';
+      const bh=box.offsetHeight;
+      const wc=Math.max(1,Math.round(bw/cw)), hc=Math.max(1,Math.round(bh/ch));
+      const x0=Math.ceil(co.x/cw), x1=Math.max(x0,Math.floor((co.x+AW)/cw)-wc);
+      const y0=Math.ceil(co.y/ch), y1=Math.max(y0,Math.floor((co.y+AH)/ch)-hc);
+      for(let y=y0;y<=y1;y++) for(let xx=x0;xx<=x1;xx++){
+        if(xx+wc>g.cols) continue;
+        const hcc=Math.min(hc,g.rows-y);
+        if(hcc<1||(hcc<hc&&!allowClip)) continue;
+        const f=darkIn(g,xx,y,xx+wc,y+hcc)/(wc*hcc);
+        const sc=want?(want==='dark'?f:1-f):P.boxAuto?Math.max(f,1-f):Math.max(f,1-f-.12);
+        if(!best||sc>best.sc) best={sc:sc,bw:bw,bh:bh,x:xx,y:y};
+      }
+    });
+    return best;
+  }
+  const base=P.fixedW?[P.fixedW]:[.5,.6,.72].map(f=>Math.round(AW*f));
+  let best=search(base,false);
+  if(!best&&!P.fixedW) best=search([.86,1].map(f=>Math.round(AW*f)),false);
+  if(!best) best=search([P.fixedW||Math.round(AW)],true);
   if(!best) return;
   box.style.width=best.bw+'px';
   const L=clamp(best.x*cw,co.x,Math.max(co.x,co.x+AW-best.bw)), T=clamp(best.y*ch,co.y,Math.max(co.y,co.y+AH-best.bh));
@@ -4280,14 +4291,17 @@ const Preview={
     const sync=function(){ const q=self.rectOf(n); self.place(box,q.x,q.y,q.w,q.h); };
     const save=function(){
       const q=self.rectOf(n);
-      change(d=>{ d.rgnT=d.rgnT||{}; const rr=d.rgnT[d.theme]=d.rgnT[d.theme]||{}; rr[S.page]={x:round(q.x/P.w,4),y:round(q.y/P.h,4),w:round(q.w/P.w,4)}; });
+      change(d=>{ d.rgnT=d.rgnT||{}; const rr=d.rgnT[d.theme]=d.rgnT[d.theme]||{}; rr[S.page]={x:round(clamp(q.x/P.w,0,1),4),y:round(clamp(q.y/P.h,0,1),4),w:round(clamp(q.w/P.w,.1,1),4)}; });
     };
     /* 끄는 중인 상태는 Preview 에 둔다 — 그리는 도중 이 막대가 다시 만들어져도 이어지게 */
     const D=this.rgnDrag={
       start:function(cx,cy){ const q=self.rectOf(n); self._rgnSt={x:cx,y:cy,l:q.x,t:q.y,bl:parseFloat(n.style.left)||0,bt:parseFloat(n.style.top)||0}; },
       move:function(cx,cy){
         const st=self._rgnSt; if(!st) return;
-        const dx=clamp((cx-st.x)/s,-st.l,P.w-n.offsetWidth-st.l), dy=clamp((cy-st.y)/s,-st.t,P.h-n.offsetHeight-st.t);
+        /* 장 안에서만 — 장보다 큰 상자는 위 · 왼쪽 끝에 붙인 채로 (예전엔 범위가 뒤집혀 아래로 끌면 위로 튀었다) */
+        const w=n.offsetWidth, h=n.offsetHeight;
+        const lo=v=>Math.min(0,v), hi=v=>Math.max(0,v);
+        const dx=clamp((cx-st.x)/s,lo(0)-st.l,hi(P.w-w)-st.l), dy=clamp((cy-st.y)/s,lo(0)-st.t,hi(P.h-h)-st.t);
         n.style.left=(st.bl+dx)+'px'; n.style.top=(st.bt+dy)+'px'; inkRegion(page); sync();
       },
       end:function(){ if(!self._rgnSt) return; self._rgnSt=null; save(); },
@@ -4309,9 +4323,10 @@ const Preview={
     if(P.manual){ const a=el('button',null,'자동 자리'); on(a,'click',()=>change(d=>{ const rr=(d.rgnT||{})[d.theme]; if(rr) delete rr[S.page]; })); bar.appendChild(a); }
     const done=el('button','pri','완료'); on(done,'click',()=>{ S.ui.rgn=false; self.rgnDrag=null; self._rgnSt=null; scheduleRender(); }); bar.appendChild(done);
     o.appendChild(bar);
-    const ph=page.offsetHeight*s, top=r.y*s+r.h*s+10;
+    /* 막대: 글상자 아래 → 위 → 둘 다 자리가 없으면(긴 글) 장 바로 아래 — 글을 가리지 않게 */
+    const ph=page.offsetHeight*s, below=r.y*s+r.h*s+10, above=r.y*s-bar.offsetHeight-10;
     bar.style.left=((page.offsetWidth*s-bar.offsetWidth)/2)+'px';
-    bar.style.top=(top+bar.offsetHeight<ph?top:Math.max(6,r.y*s-bar.offsetHeight-10))+'px';
+    bar.style.top=(below+bar.offsetHeight<ph?below:above>=6?above:ph+10)+'px';
     clampBar(bar);
   },
   /* 사진 창 고치기: 꾹 / 두 번 눌러서 */
@@ -4955,9 +4970,8 @@ function snapRatio(w,h,k){
 }
 function dockPlace(){
   const d=$('#rcol'), bb=$('#bgBar'), st=$('#stage'); if(!d||!st) return;
-  if(innerWidth>860){ d.style.top=''; return; }
-  /* 폰: 위 배경 줄 아래부터 아래 끝까지 — 도구함이 길면 그 안에서 밀린다 */
-  d.style.top=(bb&&!bb.hidden?bb.offsetTop+bb.offsetHeight+6:12)+'px';
+  /* 위 배경 줄 바로 아래부터 (화면이 길어도 도구함 · 배율이 미리보기 곁에) — 길면 그 안에서 밀린다 */
+  d.style.top=(bb&&!bb.hidden?bb.offsetTop+bb.offsetHeight+8:12)+'px';
 }
 /* 그 자리 아래 깔린 사진 (배경 사진은 글 칸 밑에 있다) */
 function slotHit(x,y){
