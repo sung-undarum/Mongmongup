@@ -81,7 +81,7 @@ const Hist={
   },
   undo:function(){ this.commit.flush(); if(!this.past.length) return; this.fut.push(this.cur); this.apply(this.past.pop()); this.ui(); },
   redo:function(){ if(!this.fut.length) return; this.past.push(this.cur); this.apply(this.fut.pop()); this.ui(); },
-  ui:function(){ const u=$('#btnUndo'),r=$('#btnRedo'); if(u) u.disabled=!this.past.length; if(r) r.disabled=!this.fut.length; }
+  ui:function(){ const p=!this.past.length, f=!this.fut.length; ['#btnUndo','#btnUndoM'].forEach(s=>{ const n=$(s); if(n) n.disabled=p; }); ['#btnRedo','#btnRedoM'].forEach(s=>{ const n=$(s); if(n) n.disabled=f; }); }
 };
 
 const saveDoc=debounce(function(){ if(S.doc&&!ENV.offscreen) Store.set('local:doc',S.doc); },400);

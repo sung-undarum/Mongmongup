@@ -519,6 +519,15 @@ html.dark .toast{background:rgba(240,240,245,.95);color:#1b1b1d}
 .zoombar{position:static;display:flex;align-items:center;gap:4px;padding:4px 8px 4px 4px;
   background:var(--panel-solid);border-radius:99px;box-shadow:var(--shadow-1);font-size:11.5px;color:var(--ink-2)}
 .zoombar[hidden]{display:none}
+/* 배율 줄 + (폰) 되돌리기 묶음: 한 줄 — 넓은 화면은 배율 줄이 무대로 옮겨 가고 묶음은 숨는다 */
+.zrow{display:flex;align-items:center;gap:6px}
+.zrow:empty,.zrow:not(:has(>:not([hidden]))){display:none}
+.hist-pill{display:flex;align-items:center;gap:2px;padding:3px;border-radius:12px;background:var(--panel-solid);box-shadow:var(--shadow-1);color:var(--ink-2)}
+.hist-pill[hidden]{display:none!important}
+.hist-pill button{width:30px;height:28px;border-radius:8px;display:grid;place-items:center;color:inherit}
+.hist-pill button:disabled{opacity:.32}
+.hist-pill svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@media (min-width:861px){ .hist-pill{display:none!important} }
 .zoombar.zb-float{position:absolute;right:12px;z-index:25}
 .zoombar .zb{width:26px;height:26px;border-radius:99px;font-size:15px;line-height:1;color:var(--ink-2)}
 .zoombar .zb:hover,.zoombar .zf:hover{background:var(--fill)}
@@ -541,9 +550,12 @@ html.dark .toast{background:rgba(240,240,245,.95);color:#1b1b1d}
   .ub-mrow .spk-strip,.ub-mrow .hlpal{flex:1 1 auto;min-width:0;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;scrollbar-width:none}
   .ub-mrow .spk-strip::-webkit-scrollbar{display:none}
   .ub-mrow .spk{flex:0 0 auto}
-  .zoombar.mini{flex-direction:column;padding:3px;gap:1px;border-radius:12px;width:48px}
-  .zoombar.mini .zb{width:40px;height:24px;border-radius:8px}
-  .zoombar.mini .zv{width:40px;min-width:0;height:21px;padding:0;border-radius:7px;text-align:center;font-size:10.5px;font-weight:650;color:var(--ink-2)}
+  /* 폰 배율: 가로(− % +), 왼쪽 같은 줄에 되돌리기 묶음 — 둘 다 70% 진하기 · 80% 크기 */
+  .zrow{opacity:.7;zoom:.8;transition:opacity .15s}
+  .zrow:active{opacity:1}
+  .zoombar.mini{flex-direction:row-reverse;padding:3px;gap:2px;border-radius:12px;width:auto}
+  .zoombar.mini .zb{width:30px;height:28px;border-radius:8px}
+  .zoombar.mini .zv{width:auto;min-width:42px;height:24px;padding:0 6px;border-radius:7px;text-align:center;font-size:11px;font-weight:650;color:var(--ink-2)}
   .zoombar.mini .zv.fit{background:var(--accent);color:#fff}
   .ub-row .hint{display:none}
   body.m-edit .ub-mrow{visibility:hidden}
