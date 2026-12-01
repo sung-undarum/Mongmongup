@@ -69,8 +69,9 @@ function mainChars(ctx){
   ctx.blocks.forEach(function(b){ if(!b.who) return; const i=whoInfo(b.who,ctx); if(i.me||(i.char&&i.char.role==='user')) return; n[i.name]=(n[i.name]||0)+1; });
   return Object.keys(n).sort((a,b)=>n[b]-n[a]).slice(0,2).join(', ');
 }
-function signText(th,ctx){
-  const t=String(th.sign.text||'').replace(/^@(?=\{캐릭터\})/,''); if(!t.trim()) return '';
+function signText(th,ctx){ return tokenText(th.sign.text,ctx); }
+function tokenText(src,ctx){
+  const t=String(src||'').replace(/^@(?=\{캐릭터\})/,''); if(!t.trim()) return '';
   const au=(Settings.author||'').trim();
   const val={'캐릭터':mainChars(ctx),'제작자':au,'작성자':au};
   const out=[];
@@ -265,7 +266,8 @@ const LAYOUT={
     blocks.forEach(function(b){
       let n=commonBlock(b,ctx);
       if(n){ flow.appendChild(n); return; }
-      const turn=b.who&&b.who!==cur;
+      const rule=(th.log&&th.log.rule)||'turn';
+      const turn=b.who&&(b.who!==cur||(rule==='line'&&b.kind!=='n'));
       n=blkEl(b,'k-'+b.kind+(turn?' mm-turn':''));
       if(turn&&sp.name){
         cur=b.who;
@@ -484,13 +486,14 @@ function buildPage(blocks,ctx,pi,total){
       const dk=two?B.f.duoA:'#1f1f1f', lt=two?B.f.duoB:'#f2f2f2';
       const boxBack=th.ovl.on&&th.ovl.mode==='box';
       const inv=th.text.blend==='invert'&&!boxBack;
+      const boxAuto=boxBack&&th.ovl.color==='auto';
       if(th.ovl.color==='auto') th.ovl=Object.assign({},th.ovl,{color:dk});
       /* 반전: 글자를 사진과 ‘차이’로 섞는다 — 어두운 면에선 밝게, 밝은 면에 걸친 곳은 어둡게 */
       regionInk=inv?addHex(dk,lt):boxBack?(lum(th.ovl.color)>.42?'#141414':'#f4f4f4'):'#f4f4f4';
       regionHalo=th.text.halo&&!boxBack&&!inv?dk:'';
       if(inv) page.style.isolation='isolate';
       page._rgn=region;
-      page._rgnP={w:P.w,h:P.h,pad:P.pad,fixedW:+th.box.w||0,dark:dk,light:lt,ink:!boxBack&&!inv,halo:!!regionHalo,invert:inv,
+      page._rgnP={w:P.w,h:P.h,pad:P.pad,fixedW:+th.box.w||0,dark:dk,light:lt,ink:!boxBack&&!inv,halo:!!regionHalo,invert:inv,boxAuto:boxAuto,op:th.ovl.op,
         manual:((doc.rgn||{})[pi])||null};
     }
   }
@@ -523,7 +526,8 @@ function buildPage(blocks,ctx,pi,total){
   const cell=el('div','mm-cell');
   if(page._rgnP&&page._rgnP.invert) cell.style.mixBlendMode='difference';
   cell.style.gridColumn=(cnt.left+1)+' / '+(cnt.left+2); cell.style.gridRow=(cnt.top+1)+' / '+(cnt.top+2);
-  cell.style.padding=P.pad.t+'px '+P.pad.r+'px '+P.pad.b+'px '+P.pad.l+'px';
+  const W0=(th.term&&th.term.win)?{t:56,r:12,b:12,l:12}:{t:0,r:0,b:0,l:0};
+  cell.style.padding=(P.pad.t+W0.t)+'px '+(P.pad.r+W0.r)+'px '+(P.pad.b+W0.b)+'px '+(P.pad.l+W0.l)+'px';
   const ttx=th.title.show?titleText(th,ctx):'';
   if(ttx&&th.title.pos==='flow'&&(pi===0||th.title.every)){
     const t=el('div','mm-title-flow'); t.textContent=ttx;
@@ -592,7 +596,7 @@ function buildPage(blocks,ctx,pi,total){
     const tt=el('span','mm-term-tt'); tt.textContent=T.title||ctx.doc.title||'발췌'; boxes.appendChild(tt);
   }
   if(T.on){
-    const h=el('div','mm-term-h'); h.innerHTML='<span>'+esc(T.head||'')+'</span><b>'+(T.frame?'':esc(T.title||ctx.doc.title||''))+'</b><span>'+esc(T.right||'')+'</span>';
+    const h=el('div','mm-term-h'); h.innerHTML='<span>'+esc(tokenText(T.head,ctx))+'</span><b>'+(T.frame?'':esc(T.title||ctx.doc.title||''))+'</b><span>'+esc(T.right||'')+'</span>';
     cell.insertBefore(h,cell.firstChild);
   }
   cell.appendChild(boxes);
@@ -606,6 +610,11 @@ function buildPage(blocks,ctx,pi,total){
 
   /* 장식 */
   const deco=el('div','mm-deco');
+  if(T.win){
+    const w=el('div','mm-win');
+    w.innerHTML='<div class="mm-win-in"></div><div class="mm-win-t"><i class="ic"></i><b>'+esc(T.app||ctx.doc.title||'')+'</b><span class="bt"><i class="mn"></i><i class="mx"></i><i class="cl"></i></span></div>';
+    deco.appendChild(w);
+  }
   if(th.frame.on){ const f=el('div','mm-frame'); const i=th.frame.inset; f.style.cssText='left:'+i+'px;top:'+i+'px;right:'+i+'px;bottom:'+i+'px;border:'+th.frame.w+'px solid '+th.frame.color+';border-radius:'+(th.frame.radius||0)+'px'; deco.appendChild(f); }
   if(ttx&&th.title.pos!=='flow'&&(pi===0||th.title.every)){
     const t=el('div','mm-title'); t.textContent=ttx; posAbs(t,th.title.pos,th.title.mx,th.title.my);

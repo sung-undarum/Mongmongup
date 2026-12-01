@@ -138,7 +138,7 @@ function paneTheme(){
     const c=el('div','tcard'+(S.doc.theme===t.id?' on':''));
     c.tabIndex=0; c.setAttribute('role','button');
     c.appendChild(themeThumb(t));
-    const nm=el('div','nm',esc(t.name)+'<small>'+esc(t.builtin?(t.desc||''):'내 테마')+'</small>'); c.appendChild(nm);
+    const nm=el('div','nm',esc(t.name)); c.appendChild(nm);
     const fav=el('button','star'+(Settings.favs.indexOf(t.id)>=0?' on':''),'★'); fav.title='즐겨찾기';
     on(fav,'click',e=>{ e.stopPropagation(); const f=Settings.favs; const i=f.indexOf(t.id); if(i>=0) f.splice(i,1); else f.push(t.id); Set_.save(); paneTheme(); favBar(); });
     const df=el('button','dflt'+(Settings.defaultTheme===t.id?' on':''),'기본'); df.title='새 글을 넣으면 이 테마로';
@@ -213,6 +213,21 @@ function bgBar(){
     const used=slots.filter(sl=>((S.doc.photos||{})[sl]||{}).asset);
     if(used.length&&th.sampleImg){ const rb=el('button','bgdot txt','기본 사진'); rb.title='테마의 기본 사진으로 되돌리기'; on(rb,'click',()=>resetPhoto(used)); b.appendChild(rb); }
   }
+  /* 사진 창(테마 것 · 더한 것)이 있으면: 그라데이션 얹기 켜고 끄기 */
+  const pans=(th.panels||[]).map(p=>({fade:(((S.doc.photos||{})[p.slot]||{}).fade)||p.fade})).concat((S.doc.panels||[]).map(p=>({fade:p.fade})));
+  if(pans.length){
+    const onF=pans.every(p=>p.fade&&p.fade!=='none');
+    b.appendChild(tgl('그라데이션',onF,()=>{
+      const v=onF?'none':'end';
+      change(d=>{ d.photos=d.photos||{}; (th.panels||[]).forEach(p=>{ d.photos[p.slot]=Object.assign({},d.photos[p.slot]||{},{fade:v}); }); (d.panels||[]).forEach(p=>{ p.fade=v; if(v!=='none'&&!p.fadeSize) p.fadeSize=45; }); });
+      bgBar();
+    },'사진 창 안쪽 가장자리를 바탕으로 번지게'));
+  }
+  /* 테두리: PC통신은 바깥 창, 테두리 테마는 선 */
+  const T=th.term||{};
+  if(T.on||T.frame||T.win) b.appendChild(tgl('테두리',!!T.win,()=>{ setOv('term.win',!T.win); bgBar(); },'옛 창틀 켜고 끄기'));
+  else if(S.doc.theme==='frame'||th.frame.on) b.appendChild(tgl('테두리',!!th.frame.on,()=>{ setOv('frame.on',!th.frame.on); bgBar(); },'테두리 선 켜고 끄기'));
+  function tgl(label,v,fn,title){ const t=el('button','bgdot tg'+(v?' on':''),'<span class="sw"></span><span>'+label+'</span>'); t.title=title||label; t.setAttribute('role','switch'); t.setAttribute('aria-checked',!!v); on(t,'click',fn); return t; }
   if(!S.ui.bgOpen) return;
   const pill=el('div','bgpill');
   function chip(bg,title,fn,onx,cls){ const c=el('button','bgc'+(onx?' on':'')+(cls?' '+cls:'')); c.title=title; c.setAttribute('aria-label',title); if(bg) c.style.background=bg; on(c,'click',fn); pill.appendChild(c); return c; }
@@ -249,6 +264,7 @@ function applyBg(c){
   if(th.dlg.bub){ set('dlg.bubBg',dark?mix(c,'#ffffff',.09):(lum(c)>.95?'#f2f3f5':'#ffffff')); set('dlg.bubBc',dark?mix(c,'#ffffff',.14):mix(c,'#000000',.08)); }
   if(th.sp.nameColor!=='char'&&contrast(th.sp.nameColor,c)<3) set('sp.nameColor','char');
   if(th.term&&(th.term.on||th.term.frame)){ set('term.frameC',dark?'#e6e6f2':'#3a3a48'); }
+  if(th.frame.on) set('frame.color',dark?mix(c,'#ffffff',.3):mix(c,'#000000',.25));
   themeCommit();
 }
 function applyChatSkin(k){ const s=CHAT_SKINS[k], id=S.doc.theme; Object.keys(s).forEach(kk=>{ if(kk!=='n') Themes.setOv(id,'chat.'+kk,s[kk]); }); Themes.setOv(id,'bg.type','solid'); Themes.setOv(id,'bg.color',s.bg); themeCommit(); }
@@ -478,15 +494,23 @@ function paneStyle(){
   if(th.term&&(th.term.on||th.term.frame||Themes.base(S.doc.theme).term)){
     const gt=UI.grp('PC통신 화면');
     UI.form([
-      {p:'term.frame',l:'창 테두리',t:'toggle'},
+      {p:'term.win',l:'바깥 창 (테두리)',t:'toggle'},
+      {p:'term.app',l:'창 이름',t:'text',ph:'비우면 글 제목',if:g=>g('term.win')},
+      {p:'term.frame',l:'안쪽 테두리',t:'toggle'},
       {p:'term.on',l:'윗줄 · 명령줄',t:'toggle'},
-      {p:'term.title',l:'창 제목',t:'text',ph:'비우면 글 제목'},
-      {p:'term.head',l:'윗줄 왼쪽',t:'text',if:g=>g('term.on')},
+      {p:'term.title',l:'안쪽 테두리 제목',t:'text',ph:'비우면 글 제목'},
+      {p:'term.head',l:'윗줄 왼쪽',t:'text',ph:'{캐릭터} | {제작자}',if:g=>g('term.on')},
       {p:'term.right',l:'윗줄 오른쪽',t:'text',if:g=>g('term.on')},
       {p:'term.status',l:'명령줄',t:'text',if:g=>g('term.on')},
       {p:'term.prompt',l:'입력줄',t:'text',if:g=>g('term.on')}
     ],ovGet,ovSet,gt.body);
     p.appendChild(gt);
+  }
+  if(th.layout==='log'){
+    const gl=UI.grp('대화 내역');
+    UI.form([{p:'log.rule',l:'가로줄',t:'seg',opts:[['turn','응답마다'],['line','대사마다']]}],ovGet,ovSet,gl.body);
+    gl.body.appendChild(el('div','hint','응답마다: 말하는 사람이 바뀔 때만 이름 줄 · 대사마다: 대사가 나올 때마다 이름 줄'));
+    p.appendChild(gl);
   }
   const g5=UI.grp('제목 · 서명',{fold:true,key:'title',open:th.title.show||th.sign.show});
   g5.body.appendChild(UI.fld('제작자 (내 이름)',UI.text(Settings.author||'',v=>{ Set_.set('author',v.trim()); scheduleRender(); },{ph:'예: 몽몽'}),

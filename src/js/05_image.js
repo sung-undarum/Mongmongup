@@ -261,7 +261,7 @@ function placeRegion(page){
     for(let y=y0;y<=y1;y++) for(let xx=x0;xx<=x1;xx++){
       if(xx+wc>g.cols||y+hc>g.rows) continue;
       const f=darkIn(g,xx,y,xx+wc,y+hc)/(wc*hc);
-      const sc=want?(want==='dark'?f:1-f):Math.max(f,1-f-.12);
+      const sc=want?(want==='dark'?f:1-f):P.boxAuto?Math.max(f,1-f):Math.max(f,1-f-.12);
       if(!best||sc>best.sc) best={sc:sc,bw:bw,bh:bh,x:xx,y:y};
     }
   });
@@ -274,12 +274,20 @@ function placeRegion(page){
 /* 판화 1: 글상자가 덮은 자리의 명도로 글자색 · 번짐을 정한다 (옮기면 바로 바뀜) */
 function inkRegion(page){
   const box=page.querySelector('.mm-box[data-rgn]'); if(!box) return;
-  const R=page._rgn, P=page._rgnP; if(!R||!R.grid||!P||!P.ink) return;
+  const R=page._rgn, P=page._rgnP; if(!R||!R.grid||!P||(!P.ink&&!P.boxAuto)) return;
   const g=R.grid, cw=P.w/g.cols, ch=P.h/g.rows, o=offIn(box,page);
   const x0=clamp(Math.floor(o.x/cw),0,g.cols-1), y0=clamp(Math.floor(o.y/ch),0,g.rows-1);
   const x1=clamp(Math.ceil((o.x+box.offsetWidth)/cw),x0+1,g.cols), y1=clamp(Math.ceil((o.y+box.offsetHeight)/ch),y0+1,g.rows);
   const f=darkIn(g,x0,y0,x1,y1)/((x1-x0)*(y1-y0));
-  const dark=f>=.5, ink=dark?'#f4f4f4':'#141414', halo=dark?P.dark:P.light;
+  const dark=f>=.5;
+  if(P.boxAuto){
+    /* 글상자 바탕을 놓인 면의 명도로 — 면에 스며들고, 글자는 그 반대 */
+    const fill=dark?P.dark:P.light, ink2=lum(fill)>.42?'#141414':'#f4f4f4';
+    const fe=box.querySelector('.mm-fill'); if(fe) fe.style.background=withAlpha(fill,P.op==null?.9:P.op);
+    box.style.color=ink2; ['--c-text','--dlg-c','--nar-c'].forEach(v=>box.style.setProperty(v,ink2));
+    return;
+  }
+  const ink=dark?'#f4f4f4':'#141414', halo=dark?P.dark:P.light;
   box.style.color=ink; ['--c-text','--dlg-c','--nar-c'].forEach(v=>box.style.setProperty(v,ink));
   const fl=box.querySelector('.mm-flow');
   if(fl&&P.halo) fl.style.textShadow='0 0 .18em '+withAlpha(halo,.9)+',0 0 .5em '+withAlpha(halo,.7);

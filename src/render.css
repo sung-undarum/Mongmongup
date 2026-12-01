@@ -114,7 +114,7 @@
 .L-log .mm-turn{margin-top:calc(var(--pgap) * 2 + 1.1em)}
 .L-log .mm-blk:first-child.mm-turn{margin-top:0}
 .mm-spk{display:flex;align-items:center;gap:.5em;margin-bottom:.65em}
-.mm-spk i{width:.42em;height:.42em;background:var(--who-c);flex:0 0 auto}
+.mm-spk i{width:.26em;height:.26em;background:var(--who-c);flex:0 0 auto}
 .mm-spk b{font-family:var(--f-name);font-size:var(--nm-fs);font-weight:700;color:var(--who-c);letter-spacing:.01em}
 .mm-spk s{flex:1 1 auto;height:2px;text-decoration:none;
   background:linear-gradient(90deg,var(--who-c) 0%,var(--who-fade) 100%)}
@@ -210,6 +210,24 @@
 .mm-term-h span{flex:0 0 auto}
 .mm-boxes.mm-term-win{border:.22em double var(--term-frame);margin:1.5em 1.3em .6em;padding-top:.4em}
 .mm-term-tt{position:absolute;top:-.82em;left:50%;transform:translateX(-50%);background:var(--page-bg);color:var(--term-frame);padding:0 .6em;white-space:nowrap;line-height:1.5;z-index:2}
+/* PC통신 바깥 창 — 옛 창틀 (회색 입체 테두리 · 남색 제목 줄 · 단추 셋) */
+.mm-win{position:absolute;inset:0;border:12px solid #c0c0c0;border-top-width:56px;box-sizing:border-box;pointer-events:none}
+.mm-win::before{content:"";position:absolute;left:-12px;top:-56px;right:-12px;bottom:-12px;
+  box-shadow:inset 2px 2px 0 #ffffff,inset -2px -2px 0 #404040,inset 4px 4px 0 #dfdfdf,inset -4px -4px 0 #808080}
+.mm-win-in{position:absolute;inset:-4px;border:2px solid;border-color:#808080 #ffffff #ffffff #808080;
+  box-shadow:inset 2px 2px 0 #404040,inset -2px -2px 0 #dfdfdf}
+.mm-win-t{position:absolute;left:-6px;right:-6px;top:-50px;height:40px;display:flex;align-items:center;gap:10px;padding:0 6px 0 9px;
+  background:linear-gradient(90deg,#000080,#1084d0);color:#fff;font-size:20px;line-height:1;white-space:nowrap}
+.mm-win-t b{font-weight:700;letter-spacing:.02em;overflow:hidden;text-overflow:ellipsis;flex:1 1 auto;min-width:0}
+.mm-win-t .ic{display:block;width:22px;height:18px;background:#000;box-shadow:0 0 0 2px #c0c0c0,inset 0 -4px 0 #1084d0;flex:0 0 auto}
+.mm-win-t .bt{display:flex;gap:3px;flex:0 0 auto}
+.mm-win-t .bt i{display:block;position:relative;width:30px;height:27px;background:#c0c0c0;
+  box-shadow:inset -2px -2px 0 #404040,inset 2px 2px 0 #ffffff,inset -4px -4px 0 #808080}
+.mm-win-t .bt i.cl{margin-left:3px}
+.mm-win-t .bt i.mn::after{content:"";position:absolute;left:8px;width:12px;bottom:7px;height:3px;background:#000}
+.mm-win-t .bt i.mx::after{content:"";position:absolute;left:7px;top:5px;width:12px;height:11px;border:2px solid #000;border-top-width:4px}
+.mm-win-t .bt i.cl::before,.mm-win-t .bt i.cl::after{content:"";position:absolute;left:13px;top:5px;width:3px;height:16px;background:#000;transform:rotate(45deg)}
+.mm-win-t .bt i.cl::after{transform:rotate(-45deg)}
 .mm-term-f{padding:.5em 1.1em 1em;font-size:.92em;line-height:1.7}
 .mm-term-f .cmd{color:var(--c-text);opacity:.92}
 .mm-term-f .pr{color:var(--c-text)}
