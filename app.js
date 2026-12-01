@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.1735 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.1745 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='20261201.1735';
+const VERSION='20261201.1745';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -3885,7 +3885,9 @@ const UI={
 
 /* ---------- 자르기 ---------- */
 const Crop={
-  /* src: dataURL. o:{aspect:null|n, title, maxSide} -> Promise<{data,w,h}|null> */
+  /* src: dataURL. o:{aspect:null|n, title, maxSide, start, guide} -> Promise<{data,w,h,crop}|null>
+     start: 지난번 자르기(crop) — {a: 90° 돌린 횟수, f: 뒤집기, x,y,w,h: 돌리고 뒤집은 사진에서의 비율}. 주면 그 배치에서 시작한다
+     guide: 'circle' | 'round' — 프사가 동그라미(둥근 네모)면 보이는 자리를 흰 점선으로, 그 밖 모서리는 옅게 가린다 */
   open:function(src,o){
     o=o||{};
     return loadImage(src).then(im=>new Promise(function(res){
@@ -3912,6 +3914,8 @@ const Crop={
       let done=false;
       const m=Modal.open({title:o.title||'사진 자르기',body:wrap,sticky:true,buttons:[{t:'취소'},{t:'이대로 쓰기',pri:true,fn:()=>{ done=true; finish(); }}],onClose:()=>{ if(!done) res(null); }});
       let rect={x:0,y:0,w:base.width,h:base.height}, view={k:1,x:0,y:0}, W=0,H=0, dpr=Math.min(2,window.devicePixelRatio||1);
+      /* 돌리기 · 뒤집기 기록: 지금 사진 = R^rotQ(F^flipQ(원본)) — 다음에 같은 배치로 다시 열 수 있게 */
+      let rotQ=0, flipQ=false, started=false;
       function layout(){ const r=st.getBoundingClientRect(); W=r.width; H=r.height; cv.width=W*dpr; cv.height=H*dpr; fitView(); }
       function fitView(){ const k=Math.min((W-40)/base.width,(H-40)/base.height); view={k:k,x:(W-base.width*k)/2,y:(H-base.height*k)/2}; }
       function fitRect(){
@@ -3930,17 +3934,40 @@ const Crop={
         c.strokeStyle='rgba(255,255,255,.35)'; c.lineWidth=1; c.beginPath();
         for(let i=1;i<3;i++){ c.moveTo(a[0]+rw*i/3,a[1]); c.lineTo(a[0]+rw*i/3,a[1]+rh); c.moveTo(a[0],a[1]+rh*i/3); c.lineTo(a[0]+rw,a[1]+rh*i/3); }
         c.stroke();
+        if(o.guide==='circle'||o.guide==='round'){
+          /* 프사로 보이는 자리: 바깥 모서리는 옅게 가리고 흰 점선 */
+          const shape=()=>{ c.beginPath(); if(o.guide==='circle') c.ellipse(a[0]+rw/2,a[1]+rh/2,rw/2,rh/2,0,0,Math.PI*2); else if(c.roundRect) c.roundRect(a[0],a[1],rw,rh,Math.min(rw,rh)*.28); else c.rect(a[0],a[1],rw,rh); };
+          c.save(); c.beginPath(); c.rect(a[0],a[1],rw,rh); if(o.guide==='circle') c.ellipse(a[0]+rw/2,a[1]+rh/2,rw/2,rh/2,0,0,Math.PI*2); else if(c.roundRect) c.roundRect(a[0],a[1],rw,rh,Math.min(rw,rh)*.28);
+          c.fillStyle='rgba(0,0,0,.32)'; c.fill('evenodd');
+          shape(); c.setLineDash([6,5]); c.strokeStyle='rgba(255,255,255,.95)'; c.lineWidth=1.6; c.stroke(); c.restore();
+        }
         c.fillStyle='#fff';
         handles().forEach(h=>{ c.beginPath(); c.arc(h[0],h[1],6,0,Math.PI*2); c.fill(); });
+        st.setAttribute('data-crop',[rect.x/base.width,rect.y/base.height,rect.w/base.width,rect.h/base.height].map(v=>v.toFixed(4)).join(','));
+        if(o.guide) st.setAttribute('data-guide',o.guide);
       }
       function handles(){ const a=toS(rect.x,rect.y), b=toS(rect.x+rect.w,rect.y+rect.h), mx=(a[0]+b[0])/2, my=(a[1]+b[1])/2;
         return [[a[0],a[1],'nw'],[b[0],a[1],'ne'],[a[0],b[1],'sw'],[b[0],b[1],'se'],[mx,a[1],'n'],[mx,b[1],'s'],[a[0],my,'w'],[b[0],my,'e']]; }
-      function rotate(d){
+      function rotate(d,quiet){
         const c=document.createElement('canvas'); c.width=base.height; c.height=base.width;
         const x=c.getContext('2d'); x.translate(c.width/2,c.height/2); x.rotate(d*Math.PI/2); x.drawImage(base,-base.width/2,-base.height/2);
-        base=c; rect={x:0,y:0,w:base.width,h:base.height}; if(asp) fitRect(); fitView(); draw();
+        base=c; rotQ=(rotQ+d+4)%4; rect={x:0,y:0,w:base.width,h:base.height}; if(asp) fitRect(); if(quiet) return; fitView(); draw();
       }
-      function flip(){ const c=document.createElement('canvas'); c.width=base.width; c.height=base.height; const x=c.getContext('2d'); x.translate(c.width,0); x.scale(-1,1); x.drawImage(base,0,0); base=c; draw(); }
+      function flip(quiet){ const c=document.createElement('canvas'); c.width=base.width; c.height=base.height; const x=c.getContext('2d'); x.translate(c.width,0); x.scale(-1,1); x.drawImage(base,0,0); base=c;
+        flipQ=!flipQ; rotQ=(4-rotQ)%4; if(quiet) return; draw(); }
+      /* 지난 배치에서 시작: 뒤집고 → 돌리고 → 그 자리 틀 */
+      if(o.start&&typeof o.start==='object'){
+        try{
+          const s0=o.start;
+          if(s0.f) flip(true);
+          for(let i=0;i<((s0.a|0)%4+4)%4;i++) rotate(1,true);
+          const W0=base.width,H0=base.height, cl=(v,a,b)=>Math.max(a,Math.min(b,+v||0));
+          const w=cl(s0.w,.01,1)*W0, h=cl(s0.h,.01,1)*H0;
+          rect={x:cl(s0.x,0,1)*W0,y:cl(s0.y,0,1)*H0,w:w,h:h};
+          rect.x=Math.min(rect.x,W0-rect.w); rect.y=Math.min(rect.y,H0-rect.h);
+          started=true;
+        }catch(e){ started=false; rect={x:0,y:0,w:base.width,h:base.height}; }
+      }
       function trimAlpha(){ const b=alphaBounds(base,8); if(b){ rect={x:b.x,y:b.y,w:b.w,h:b.h}; asp=null; $$('button',seg).forEach((x,i)=>x.classList.toggle('on',ratios[i][0]==='free')); draw(); } }
       const pts=new Map(); let act=null;
       on(st,'pointerdown',function(e){
@@ -3983,9 +4010,10 @@ const Crop={
         const c=document.createElement('canvas'); c.width=Math.max(1,Math.round(rect.w*s)); c.height=Math.max(1,Math.round(rect.h*s));
         c.getContext('2d').drawImage(base,rect.x,rect.y,rect.w,rect.h,0,0,c.width,c.height);
         const out=o.trim&&alpha?trimCanvas(c,8):c;
-        res({data:canvasOut(out,alpha),w:out.width,h:out.height,alpha:alpha});
+        res({data:canvasOut(out,alpha),w:out.width,h:out.height,alpha:alpha,
+          crop:{a:rotQ,f:flipQ,x:+(rect.x/base.width).toFixed(5),y:+(rect.y/base.height).toFixed(5),w:+(rect.w/base.width).toFixed(5),h:+(rect.h/base.height).toFixed(5)}});
       }
-      requestAnimationFrame(()=>{ layout(); if(asp) fitRect(); draw(); });
+      requestAnimationFrame(()=>{ layout(); if(asp&&!started) fitRect(); draw(); });
     }));
   }
 };
@@ -4048,11 +4076,11 @@ const PhotoPick={
       async function upload(){
         const f=await pickFile('image/*'); if(!f) return;
         let data=await readFile(f);
-        let w=0,h=0;
+        let w=0,h=0,cropK=null;
         const orig=data;
         if(o.crop!=='never'){
-          const r=await Crop.open(data,{aspect:o.aspect,maxSide:o.maxSide||2400,trim:kind==='stickers'||o.trim,title:kind==='stickers'?'스티커 다듬기':'사진 자르기'});
-          if(!r) return; data=r.data; w=r.w; h=r.h;
+          const r=await Crop.open(data,{aspect:o.aspect,maxSide:o.maxSide||2400,trim:kind==='stickers'||o.trim,title:kind==='stickers'?'스티커 다듬기':'사진 자르기',guide:o.guide});
+          if(!r) return; data=r.data; w=r.w; h=r.h; cropK=r.crop;
         }else if(kind==='stickers'){
           const im=await loadImage(data); const c=trimCanvas(toCanvas(im,1600),8); data=c.toDataURL('image/png'); w=c.width; h=c.height;
         }
@@ -4063,7 +4091,7 @@ const PhotoPick={
         const id=await Assets.add(data,w?{w:w,h:h}:{});
         if(keep==='keep') Lib.add(kind,id);
         /* 프사: 자르기 전 사진도 (긴 변 1600 으로 줄여) 남겨 두어 나중에 「사진 고치기」 로 다시 넓게 자를 수 있게 */
-        if(o.onSource&&o.crop!=='never'){ try{ const im=await loadImage(orig), c=toCanvas(im,1600); o.onSource(await Assets.add(canvasOut(c,hasAlpha(c),.92),{w:c.width,h:c.height})); }catch(e){} }
+        if(o.onSource&&o.crop!=='never'){ try{ const im=await loadImage(orig), c=toCanvas(im,1600); o.onSource(await Assets.add(canvasOut(c,hasAlpha(c),.92),{w:c.width,h:c.height}),cropK); }catch(e){} }
         finish(id);
       }
       /* 이모지: 입력하거나 고르면 트위모지로 그려서 스티커로 */
@@ -5197,11 +5225,11 @@ function openProfile(name,raw){
     av.style.borderRadius=({circle:'50%',round:'28%',square:'8px'})[d.shape||th.sp.shape]||'50%';
   };
   const btns=el('div','prof-btns');
-  const ch=UI.btn(ico('img')+'사진 바꾸기',async()=>{ let src=''; const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,title:(d.name||'캐릭터')+' 프로필 사진',onSource:x=>{ src=x; }}); if(id){ avAdd(d,id,src); paint(); } });
+  const ch=UI.btn(ico('img')+'사진 바꾸기',async()=>{ let src='',k=null; const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,title:(d.name||'캐릭터')+' 프로필 사진',guide:avGuide(d.shape||th.sp.shape),onSource:(x,kk)=>{ src=x; k=kk; }}); if(id){ avAdd(d,id,src,k); paint(); } });
   /* 이미 올린 프사 다시 고치기(자르기 · 확대 · 자리): 자르기 전 사진이 남아 있으면 그것으로, 없으면 지금 프사로 */
   const fx=UI.btn('사진 고치기',async()=>{ const u=Assets.url(d.avatarSrc)||Assets.url(d.avatar); if(!u) return;
-    const r=await Crop.open(u,{aspect:1,maxSide:512,title:(d.name||'캐릭터')+' 프로필 사진 고치기'}); if(!r) return;
-    const nid=await Assets.add(r.data,{w:r.w,h:r.h}); avSwap(d,d.avatar,nid); paint(); },'ghost');
+    const r=await Crop.open(u,avCropOpts(d,d.shape||th.sp.shape,(d.name||'캐릭터')+' 프로필 사진 고치기')); if(!r) return;
+    const nid=await Assets.add(r.data,{w:r.w,h:r.h}); avSwap(d,d.avatar,nid,Assets.url(d.avatarSrc)?r.crop:null); paint(); },'ghost');
   const rm=UI.btn('사진 빼기',()=>{ avDel(d,d.avatar); paint(); },'ghost');
   btns.appendChild(ch); btns.appendChild(fx); btns.appendChild(rm);
   top.appendChild(av); top.appendChild(btns); body.appendChild(top);
@@ -6507,17 +6535,23 @@ function titlePlace(pos){
   }
   themeCommit();
 }
-/* ── 프사 여러 장: o.avatars=[{a:에셋, s:자르기 전 원본}] 가운데 o.avatar 가 지금 쓰는 것.
+/* ── 프사 여러 장: o.avatars=[{a:에셋, s:자르기 전 원본, k:자르기 배치}] 가운데 o.avatar 가 지금 쓰는 것.
    o 는 캐릭터든 프로필 창의 초안이든 같은 꼴 (avatar · avatarSrc · avatars) ── */
 function avList(o){
-  const L=(Array.isArray(o.avatars)?o.avatars:[]).filter(x=>x&&x.a&&Assets.url(x.a)).map(x=>({a:x.a,s:x.s||''}));
+  const L=(Array.isArray(o.avatars)?o.avatars:[]).filter(x=>x&&x.a&&Assets.url(x.a)).map(x=>x.k&&typeof x.k==='object'?{a:x.a,s:x.s||'',k:x.k}:{a:x.a,s:x.s||''});
   if(o.avatar&&Assets.url(o.avatar)&&!L.some(x=>x.a===o.avatar)) L.unshift({a:o.avatar,s:o.avatarSrc||''});
   return L;
 }
-function avAdd(o,a,s){ const L=avList(o); if(!L.some(x=>x.a===a)) L.push({a:a,s:s||''}); o.avatars=L; o.avatar=a; o.avatarSrc=s||''; }
+function avAdd(o,a,s,k){ const L=avList(o); if(!L.some(x=>x.a===a)) L.push(k?{a:a,s:s||'',k:k}:{a:a,s:s||''}); o.avatars=L; o.avatar=a; o.avatarSrc=s||''; }
 function avUse(o,a){ const x=avList(o).find(v=>v.a===a); if(!x) return; o.avatars=avList(o); o.avatar=x.a; o.avatarSrc=x.s; }
 function avDel(o,a){ const L=avList(o).filter(x=>x.a!==a); o.avatars=L; if(o.avatar===a){ o.avatar=L[0]?L[0].a:''; o.avatarSrc=L[0]?L[0].s:''; } }
-function avSwap(o,oldA,newA){ const L=avList(o); const x=L.find(v=>v.a===oldA); if(x) x.a=newA; else L.push({a:newA,s:''}); o.avatars=L; if(o.avatar===oldA||!o.avatar) o.avatar=newA; }
+function avSwap(o,oldA,newA,k){ const L=avList(o); const x=L.find(v=>v.a===oldA); if(x){ x.a=newA; if(k) x.k=k; } else L.push(k?{a:newA,s:'',k:k}:{a:newA,s:''}); o.avatars=L; if(o.avatar===oldA||!o.avatar) o.avatar=newA; }
+/* [v37 앱 요청] 프사 다시 고치기: 자르기 전 사진이 있으면 지난번 배치(돌리기 · 뒤집기 · 틀)에서 시작, 프사 모양(동그라미 · 둥근 네모)대로 흰 점선 가이드 */
+function avCropOpts(o,shape,title){
+  const cur=avList(o).find(x=>x.a===o.avatar), src=Assets.url(o.avatarSrc)?o.avatarSrc:'';
+  return {aspect:1,maxSide:512,title:title,start:src&&cur&&cur.k?cur.k:null,guide:shape==='circle'?'circle':shape==='round'?'round':null};
+}
+function avGuide(shape){ return shape==='circle'?'circle':shape==='round'?'round':null; }
 /* 프사 모음 줄: 눌러서 쓸 사진 고르기 · ＋ 더 올리기 · ✕ 빼기. changed() 는 바꾼 뒤 부른다 */
 function avGallery(o,opt){
   opt=opt||{};
@@ -6605,13 +6639,13 @@ function paneSettings(){
     if(c.avatar&&Assets.url(c.avatar)) av.innerHTML='<img alt="" src="'+Assets.url(c.avatar)+'">'; else av.textContent=initials(c.name||'?');
     av.title='프로필 사진 바꾸기';
     if(c.shape) av.style.borderRadius=({circle:'50%',round:'28%',square:'7px'})[c.shape];
-    on(av,'click',async()=>{ let src=''; const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,title:(c.name||'캐릭터')+' 프로필 사진',onSource:x=>{ src=x; }}); if(!id) return; avAdd(c,id,src); await Chars.save(c); paneSettings(); scheduleRender(); });
+    on(av,'click',async()=>{ let src='',k=null; const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,title:(c.name||'캐릭터')+' 프로필 사진',guide:avGuide(c.shape||TH().sp.shape),onSource:(x,kk)=>{ src=x; k=kk; }}); if(!id) return; avAdd(c,id,src,k); await Chars.save(c); paneSettings(); scheduleRender(); });
     it.appendChild(av);
     if(c.avatar&&Assets.url(c.avatar)){
       /* 이미 올린 프사 다시 고치기 */
       const fx=el('button','av-fix','✂'); fx.title='프로필 사진 고치기'; fx.setAttribute('aria-label','프로필 사진 고치기');
-      on(fx,'click',async()=>{ const u=Assets.url(c.avatarSrc)||Assets.url(c.avatar); const r=await Crop.open(u,{aspect:1,maxSide:512,title:(c.name||'캐릭터')+' 프로필 사진 고치기'}); if(!r) return;
-        const nid=await Assets.add(r.data,{w:r.w,h:r.h}); avSwap(c,c.avatar,nid); await Chars.save(c); paneSettings(); scheduleRender(); });
+      on(fx,'click',async()=>{ const u=Assets.url(c.avatarSrc)||Assets.url(c.avatar); const r=await Crop.open(u,avCropOpts(c,c.shape||TH().sp.shape,(c.name||'캐릭터')+' 프로필 사진 고치기')); if(!r) return;
+        const nid=await Assets.add(r.data,{w:r.w,h:r.h}); avSwap(c,c.avatar,nid,Assets.url(c.avatarSrc)?r.crop:null); await Chars.save(c); paneSettings(); scheduleRender(); });
       it.appendChild(fx);
     }
     const mid=el('div','mid');
