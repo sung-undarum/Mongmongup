@@ -40,7 +40,7 @@ function paneContent(){
   const acts=el('div','src-acts');
   acts.appendChild(UI.btn(ico('paste')+'붙여넣기',()=>pasteFromClipboard(),'ghost sm'));
   acts.appendChild(UI.btn(ico('file')+'파일 열기',async()=>{ const f=await pickFile('.txt,.html,.htm,.md,text/*'); if(!f) return; const t=await readFile(f,'text'); loadText(t,f.name.replace(/\.[^.]+$/,'')); },'ghost sm'));
-  acts.appendChild(UI.btn('새로 시작',async()=>{ if(S.doc.raw&&!(await Modal.confirm('새로 시작할까요?','지금 글과 표시 · 스티커 · 나누기를 비웁니다. (되돌리기로 살릴 수 있습니다)','비우기'))) return; const t=S.doc.theme; S.doc=newDoc(''); S.doc.theme=t; S.page=0; saveDoc(); Hist.commit(); refreshAll(); },'ghost sm'));
+  acts.appendChild(UI.btn('새로 시작',async()=>{ if(S.doc.raw&&!(await Modal.confirm('새로 시작할까요?','지금 글과 표시 · 스티커 · 나누기를 비웁니다. (되돌리기로 살릴 수 있습니다)','비우기'))) return; const t=S.doc.theme, ts=S.doc.themeSet; S.doc=newDoc(''); S.doc.theme=t; S.doc.themeSet=ts; S.page=0; saveDoc(); Hist.commit(); refreshAll(); },'ghost sm'));
   acts.appendChild(UI.btn('예시',()=>loadSample(),'ghost sm'));
   box.appendChild(acts);
   g.body.appendChild(box);
@@ -513,7 +513,7 @@ function applyBoxFill(c){
 }
 async function applyTheme(id){
   if(S.doc.theme===id) return;
-  change(d=>{ d.theme=id; });
+  change(d=>{ d.theme=id; d.themeSet=true; });
   S.page=0; S.ui.sel=null; S.ui.panel=null; S.ui.rgn=false; Preview.rgnDrag=null;
   refreshPanes(['theme','style','content']); refreshInspector();
   const th=TH();

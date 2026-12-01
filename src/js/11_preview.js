@@ -63,7 +63,7 @@ const Preview={
     if(this.drag&&this.drag.keepScale&&this.scale) s=this.scale;
     this.scale=s;
     this.wrap.style.transform='scale('+s+')'; this.wrap.style.transformOrigin='0 0'; this.wrap.style.width=pw+'px';
-    host.style.width=Math.round(pw*s)+'px'; host.style.height=Math.round(ph*s)+'px';
+    host.style.width=Math.floor(pw*s)+'px'; host.style.height=Math.floor(ph*s)+'px';
     this.ovl.style.width=host.style.width; this.ovl.style.height=host.style.height;
     this.zoomUi();
     this.zbPlace();
@@ -702,6 +702,7 @@ const Preview={
     }
     function up(){ if(d){ d=null; Hist.commit(); self.drag=null; scheduleRender(); refreshInspector(); } }
     [mv,rot].concat(corners).forEach(x=>{ on(x,'pointermove',move); on(x,'pointerup',up); on(x,'pointercancel',up); });
+    self._stkUp=up;
   },
   /* 테마 편집: 글상자를 끌어 옮기고 폭을 바꾼다 */
   boxDrag:function(){
@@ -1177,6 +1178,13 @@ function wireStage(){
   on(vp,'scroll',()=>{ Preview.zbPlace(); const b=$('.inl-ebar'); if(b&&b._anchor&&innerWidth<=860) clampBar(b); },{passive:true});
   on(window,'resize',debounce(()=>Preview.zbPlace(),120));
   let hold=0, hx=0, hy=0, holdTarget=null, swipe=null, holdWho=0, whoTap=0;
+  on(document,'pointerdown',function(e){
+    if(!S.ui.sel) return;
+    const t=e.target; if(!t||!t.closest) return;
+    if(t.closest('#pageHost,.hbox,#railR,.modal,.cpick,.toast,.sheet-grip,#rszR,#rszX,#rszY,#zoomBar,#zoomRow,#histPill,.zoombar')) return;   /* 배율 · 되돌리기 · 손잡이는 고르기를 두고 쓴다 */
+    S.ui.sel=null; Preview.drag=null; Preview.overlays(); refreshInspector();
+  },true);
+  on(document,'pointerup',function(){ if(Preview._stkUp) Preview._stkUp(); });
   on(host,'pointerdown',function(e){
     if(!Preview.page) return;
     if(!Preview.page.contains(e.target)){
