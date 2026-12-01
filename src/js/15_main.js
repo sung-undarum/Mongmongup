@@ -182,7 +182,7 @@ function wire(){
     if(typing) return;
     if(mod&&e.key.toLowerCase()==='z'){ e.preventDefault(); if(e.shiftKey) Hist.redo(); else Hist.undo(); }
     if(mod&&e.key.toLowerCase()==='y'){ e.preventDefault(); Hist.redo(); }
-    if(e.key==='Escape'){ if(S.ui.mark) setMarkTool(null); else if(S.ui.split){ S.ui.split=false; scheduleRender(); } else if(S.ui.panel){ S.ui.panel=null; scheduleRender(); } }
+    if(e.key==='Escape'){ if(S.ui.mark) setMarkTool(null); else if(S.ui.split){ S.ui.split=false; scheduleRender(); } else if(S.ui.panel){ S.ui.panel=null; scheduleRender(); } else if(S.ui.pageEdit||S.ui.addPhoto){ S.ui.pageEdit=false; S.ui.addPhoto=false; scheduleRender(); } }
     if(!S.ui.sel&&S.pages>1&&(e.key==='ArrowRight'||e.key==='ArrowLeft')) gotoPage(S.page+(e.key==='ArrowRight'?1:-1));
   });
   /* 글 칸이 아닌 곳에 붙여넣어도 받아 준다 */

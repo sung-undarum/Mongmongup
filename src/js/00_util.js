@@ -95,6 +95,11 @@ const ICONS={
   file:'<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/>',
   x:'<path d="M6 6l12 12M18 6L6 18"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',
+  al:'<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>',
+  ac:'<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>',
+  ar:'<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>',
+  aj:'<path d="M4 6h16M4 10h16M4 14h16M4 18h16"/>',
+  ratio:'<rect x="4" y="6" width="16" height="12" rx="1.5"/><path d="M15 18v-4h5"/>',
   gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>'
 };
 function ico(n,sz){ return '<svg viewBox="0 0 24 24" width="'+(sz||15)+'" height="'+(sz||15)+'">'+(ICONS[n]||'')+'</svg>'; }

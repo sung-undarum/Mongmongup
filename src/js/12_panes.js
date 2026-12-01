@@ -241,19 +241,21 @@ function paneStyle(){
   const extra=()=>[th.text.color,th.dlg.color,th.nar.color,th.bg.color,th.bg.grad.a,th.bg.grad.b].filter(Boolean);
 
   if(L!=='memo'){
-    const g=UI.grp('프로필 · 이름');
-    UI.form([
-      {p:'sp.avatar',l:'프로필 사진',t:'toggle',if:()=>L!=='prose'},
+    const g=UI.grp('대사 표시');
+    g.body.appendChild(el('p','grp-d','대사에 따옴표 · 이름 · 프로필 사진을 각각 켜고 끕니다. 대사만 보이게 하려면 셋 다 끄세요.'));
+    UI.form(QUOTE_FIELDS.concat([
       {p:'sp.name',l:'이름',t:'toggle'},
-      {p:'sp.inline',l:'본문 앞에 이름',t:'toggle',if:()=>L==='prose'},
-      {p:'sp.shape',l:'사진 모양',t:'seg',opts:[['circle','동그라미'],['round','둥근 네모'],['square','네모']],if:g=>g('sp.avatar')&&L!=='prose'},
-      {p:'sp.size',l:'사진 크기',t:'slider',min:30,max:180,step:1,u:'px',if:g=>g('sp.avatar')&&(L==='novel'||L==='ooc')},
+      {p:'sp.namePos',l:'이름 자리',t:'seg',opts:[['top','위에 따로'],['inline','대사 앞에']],if:g=>g('sp.name')&&L!=='chat'&&L!=='log'},
+      {p:'sp.sep',l:'이름 뒤 기호',t:'seg',opts:[['|','|'],[':',':'],['·','·'],['»','»'],['','없음']],if:g=>g('sp.name')&&g('sp.namePos')==='inline'&&L!=='chat'&&L!=='log'},
+      {p:'sp.avatar',l:'프로필 사진',t:'toggle',if:()=>L!=='log'},
+      {p:'sp.shape',l:'사진 모양',t:'seg',opts:[['circle','동그라미'],['round','둥근 네모'],['square','네모']],if:g=>g('sp.avatar')&&L!=='log'},
+      {p:'sp.size',l:'사진 크기',t:'slider',min:30,max:180,step:1,u:'px',if:g=>g('sp.avatar')&&(L==='novel'||L==='ooc'||L==='prose')},
       {p:'sp.nameColor',l:'이름 색',t:'seg',opts:[['char','캐릭터 색'],[th.sp.nameColor==='char'?th.text.color:th.sp.nameColor,'한 색']],if:g=>g('sp.name')},
       {p:'sp.nameColor',l:'',t:'color',if:g=>g('sp.name')&&g('sp.nameColor')!=='char',extra:extra},
       {p:'sp.nameSize',l:'이름 크기',t:'slider',min:10,max:60,step:1,u:'px',if:g=>g('sp.name')&&L!=='chat'},
       {p:'sp.group',l:'같은 사람 묶기',t:'toggle',if:()=>L==='novel'},
-      {p:'sp.userRight',l:'‘나’는 오른쪽',t:'toggle',if:()=>L==='novel'||L==='ooc'}
-    ],ovGet,ovSet,g.body);
+      {p:'sp.userRight',l:'‘나’는 오른쪽',t:'toggle',if:g=>L==='novel'||L==='ooc'||(L==='prose'&&g('sp.avatar'))}
+    ]),ovGet,ovSet,g.body);
     p.appendChild(g);
   }
   if(L!=='memo'&&L!=='chat'){
@@ -276,7 +278,7 @@ function paneStyle(){
       {p:'dlg.bubBc',l:'말풍선 테두리',t:'color',if:g=>g('dlg.bub')&&(L==='novel'||L==='ooc')&&!g('dlg.tint')},
       {p:'dlg.bubBw',l:'테두리 두께',t:'slider',min:0,max:8,step:.5,u:'px',if:g=>g('dlg.bub')&&(L==='novel'||L==='ooc')},
       {p:'dlg.tint',l:'테두리를 캐릭터 색으로',t:'toggle',if:g=>g('dlg.bub')&&L==='ooc'},
-    ].concat(QUOTE_FIELDS),ovGet,ovSet,g.body);
+    ],ovGet,ovSet,g.body);
     p.appendChild(g);
   }
   if(L==='chat'){

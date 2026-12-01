@@ -43,7 +43,7 @@
 .mm-sys{text-align:center;opacity:.7;font-size:.86em}
 .mm-html{white-space:normal;line-height:1.5}
 .mm-html details>summary{cursor:default}
-.mm-inl-name{font-weight:700;color:var(--nm-c);margin-right:.35em}
+.mm-inl-name{font-family:var(--f-name);font-weight:var(--nm-w);color:var(--nm-c);margin-right:.4em;font-style:normal}
 
 /* 문장 강조 (* # 기호) */
 .mm-page b,.mm-page strong{font-weight:700}
@@ -73,13 +73,13 @@
 .mm-hd .mm-p,.mm-hd{text-indent:0}
 
 /* ── 웹소설형 ── */
-.L-novel .mm-row{display:flex;gap:var(--av-gap);align-items:flex-start}
+.mm-row{display:flex;gap:var(--av-gap);align-items:flex-start}
 .L-novel .mm-blk+.mm-blk{margin-top:var(--pgap)}
 .L-novel .mm-blk.after-gap{margin-top:calc(var(--pgap) + var(--gap-blank))}
 .L-novel .mm-blk.cont{margin-top:var(--cgap)}
-.L-novel .mm-row.right{flex-direction:row-reverse}
-.L-novel .mm-row.right .mm-rc{display:flex;flex-direction:column;align-items:flex-end}
-.L-novel .mm-row.right .mm-nm{text-align:right}
+.mm-row.right{flex-direction:row-reverse}
+.mm-row.right .mm-rc{display:flex;flex-direction:column;align-items:flex-end}
+.mm-row.right .mm-nm{text-align:right}
 .mm-av{flex:0 0 auto;width:var(--av);height:var(--av);border-radius:var(--av-r);object-fit:cover;
   overflow:hidden;background:var(--av-bg,#d9d9de)}
 .mm-av.ph{display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;

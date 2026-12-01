@@ -1,4 +1,4 @@
-/* 몽몽업 — 빌드 20261201.0327 */
+/* 몽몽업 — 빌드 20261201.0358 */
 /* ══════════════════════════════════════════════════════════
    몽몽업 — 앱 화면: 연회색 바탕 · 반투명 레일 · 12px 라운드.
    용지(발췌 이미지)는 render.css 가 따로 그린다.
@@ -294,6 +294,20 @@ body.touch .edge-add{opacity:.8}
 .pnl-bar{position:absolute;display:flex;gap:4px;padding:4px;background:var(--panel-solid);border-radius:10px;box-shadow:var(--shadow-2);z-index:15;white-space:nowrap}
 .pnl-bar button{height:28px;padding:0 10px;border-radius:7px;font-size:12px;font-weight:550;background:var(--fill)}
 .pnl-bar button.pri{background:var(--accent);color:#fff}
+.pg-edit{position:absolute;outline:2px solid var(--accent);z-index:13;pointer-events:none}
+.pg-lbl{position:absolute;left:0;top:-30px;font-size:11.5px;font-weight:650;background:var(--accent);color:#fff;padding:4px 9px;border-radius:6px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pg-lbl.snap{background:#ff2d78}
+.pg-h{position:absolute;background:#fff;box-shadow:0 0 0 2px var(--accent),0 1px 4px rgba(0,0,0,.25);pointer-events:auto;touch-action:none;border-radius:99px}
+.pg-h::after{content:"";position:absolute;inset:-14px}
+.pg-h.r{right:-7px;top:50%;width:12px;height:44px;margin-top:-22px;cursor:ew-resize}
+.pg-h.b{bottom:-7px;left:50%;height:12px;width:44px;margin-left:-22px;cursor:ns-resize}
+.pg-h.rb{right:-9px;bottom:-9px;width:18px;height:18px;cursor:nwse-resize;background:var(--accent);box-shadow:0 0 0 2px #fff,0 1px 4px rgba(0,0,0,.25)}
+.pg-bar{flex-wrap:wrap;white-space:normal;max-width:min(560px,calc(100vw - 24px))}
+.pg-bar button.on{background:var(--ink);color:var(--bg)}
+.seg-tool{padding:0 4px;gap:2px}
+.seg-tool button{width:28px;height:24px;border-radius:99px;display:flex;align-items:center;justify-content:center;color:var(--label)}
+.seg-tool button:hover{color:var(--ink)}
+.seg-tool button.on{background:var(--ink);color:var(--bg)}
 .overflow-badge{position:absolute;right:8px;bottom:8px;background:#ff3b30;color:#fff;font-size:11px;font-weight:650;padding:4px 9px;border-radius:99px;z-index:12;pointer-events:none}
 
 /* 마크 편집 중 */

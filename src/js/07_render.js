@@ -100,20 +100,39 @@ function commonBlock(b,ctx){
   return null;
 }
 
+/* 이름(위에 따로 / 대사 앞에) + 대사 (+ 말풍선) — 따옴표 · 이름 · 프사는 따로 켠다 */
+function nameEl(info,th,tag,cls){ const nm=el(tag,cls); nm.textContent=info.name; nm.style.color=th.sp.nameColor==='char'?info.color:th.sp.nameColor; return nm; }
+function speechBody(into,b,info,ctx,o){
+  o=o||{};
+  const th=ctx.th, sp=th.sp;
+  const inline=sp.namePos==='inline';
+  const show=!!(info&&sp.name&&(inline||!o.cont));
+  if(show&&!inline) into.appendChild(nameEl(info,th,'div','mm-nm'));
+  let t;
+  if(show&&inline){
+    t=el('div','mm-p');
+    const nm=nameEl(info,th,'span','mm-inl-name'); nm.textContent=info.name+(sp.sep?' '+sp.sep:'');
+    t.appendChild(nm); t.appendChild(textEl(b,th,'span',''));
+  }else t=textEl(b,th);
+  if(o.bub){
+    const bb=el('div','mm-bub');
+    if(o.tint&&info){ bb.style.borderColor=mix(info.color,'#ffffff',.2); if(!(+th.dlg.bubBw)) bb.style.borderWidth='2px'; }
+    bb.appendChild(t); into.appendChild(bb);
+  }else into.appendChild(t);
+}
 /* ---------- 레이아웃별 ---------- */
 const LAYOUT={
   prose:function(blocks,ctx,flow){
-    const th=ctx.th;
+    const th=ctx.th, sp=th.sp;
     blocks.forEach(function(b){
       let n=commonBlock(b,ctx);
       if(!n){
-        n=blkEl(b,'k-'+b.kind);
-        const info=th.sp.inline&&b.who&&b.kind!=='n'?whoInfo(b.who,ctx):null;
-        if(info){
-          const p=el('div','mm-p'); const nm=el('span','mm-inl-name',esc(info.name)); nm.style.color=th.sp.nameColor==='char'?info.color:th.sp.nameColor;
-          p.appendChild(nm); p.appendChild(textEl(b,th,'span',''));
-          n.appendChild(p);
-        }else n.appendChild(textEl(b,th));
+        const info=b.who&&b.kind!=='n'?whoInfo(b.who,ctx):null;
+        if(info&&sp.avatar){
+          n=blkEl(b,'mm-row dlg k-'+b.kind+(sp.userRight&&info.me?' right':''));
+          const av=avatarEl(info,ctx); if(av) n.appendChild(av);
+          const rc=el('div','mm-rc'); speechBody(rc,b,info,ctx); n.appendChild(rc);
+        }else{ n=blkEl(b,'k-'+b.kind); speechBody(n,b,info,ctx); }
       }
       flow.appendChild(n);
     });
@@ -137,9 +156,7 @@ const LAYOUT={
         if(av){ if(cont) av.classList.add('hide'); n.appendChild(av); }
       }
       const rc=el('div','mm-rc');
-      if(sp.name&&!cont){ const nm=el('div','mm-nm'); nm.textContent=info.name; nm.style.color=sp.nameColor==='char'?info.color:sp.nameColor; rc.appendChild(nm); }
-      const t=textEl(b,th);
-      if(th.dlg.bub){ const bb=el('div','mm-bub'); bb.appendChild(t); rc.appendChild(bb); } else rc.appendChild(t);
+      speechBody(rc,b,info,ctx,{cont:cont,bub:th.dlg.bub});
       n.appendChild(rc);
       flow.appendChild(n); prev=b;
     });
@@ -154,13 +171,7 @@ const LAYOUT={
       n=blkEl(b,'mm-line'+(sp.userRight&&info.me?' right':''));
       if(sp.avatar){ const av=avatarEl(info,ctx); if(av) n.appendChild(av); }
       const rc=el('div','mm-rc');
-      if(sp.name){ const nm=el('div','mm-nm'); nm.textContent=info.name; nm.style.color=sp.nameColor==='char'?info.color:sp.nameColor; rc.appendChild(nm); }
-      const t=textEl(b,th);
-      if(th.dlg.bub){
-        const ob=el('div','mm-bub');
-        if(th.dlg.tint){ ob.style.borderColor=mix(info.color,'#ffffff',.2); if(!(+th.dlg.bubBw)) ob.style.borderWidth='2px'; }
-        ob.appendChild(t); rc.appendChild(ob);
-      }else rc.appendChild(t);
+      speechBody(rc,b,info,ctx,{bub:th.dlg.bub,tint:th.dlg.tint});
       n.appendChild(rc);
       flow.appendChild(n);
     });

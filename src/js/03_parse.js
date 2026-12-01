@@ -126,17 +126,36 @@ function lineKind(segs,explicit){
 
 /* ---------- 화자 ---------- */
 const NOT_A_NAME=/[.,!?…"'“”‘’()[\]{}<>/\\~]|\d{1,2}\s*$|^(주의|참고|경고|팁|메모|시간|장소|날짜|상태|tip|note|ps|p\.s)$/i;
-function speakerOf(line,known){
+/* 이름 + 구분 기호 + 대사:  하킴 | "…"  /  이름: 대사  /  @이름 » 대사  /  **이름** ｜ 대사 */
+const SEP_CH='|｜:：/／>›»▶▷►→~∥·•⋮–—\\-';
+const SEP_RE=new RegExp('^\\s*@?\\**\\s*([^\\s"“”\'‘’「」『』(\\[<#*'+SEP_CH+'][^"“”\'‘’「『\\n*'+SEP_CH+']{0,15}?)\\s*\\**\\s*(\\|\\||>>|->|-{1,2}|[|｜:：/／>›»▶▷►→~∥·•⋮–—])\\s*\\**\\s*(\\S[\\s\\S]*)$');
+function okName(nm){
+  nm=String(nm||'').trim();
+  return nm.length>=1&&nm.length<=14&&nm.split(/\s+/).length<=2&&!NOT_A_NAME.test(nm)&&!/^https?$/i.test(nm)&&!/^\d+$/.test(nm);
+}
+/* 글 전체에서 어떤 기호가 이름과 대사를 가르는지 읽는다:
+   기호 바로 뒤에 따옴표가 온 적이 있거나, 같은 이름이 두 번 이상 / 이름 여럿이 그 기호를 쓰면 인정 */
+function learnSeps(lines){
+  const st={};
+  lines.forEach(function(L){
+    const m=SEP_RE.exec(L); if(!m||!okName(m[1])) return;
+    const nm=m[1].trim(), s=st[m[2]]||(st[m[2]]={n:0,q:0,names:{}});
+    s.n++; if(/^[“"「『‘'«]/.test(m[3])) s.q++; s.names[nm]=(s.names[nm]||0)+1;
+  });
+  const ok=new Set([':','：']);
+  Object.keys(st).forEach(function(sep){
+    const s=st[sep], c=Object.keys(s.names).map(k=>s.names[k]);
+    if(s.q>=1||(s.n>=2&&(c.some(x=>x>=2)||c.length>=2))) ok.add(sep);
+  });
+  return ok;
+}
+function speakerOf(line,known,seps){
   let m;
   /* **이름 |** 대사   /  **이름:** 대사 */
   m=/^\s*\*\*\s*([^*|:：\n]{1,20}?)\s*[|｜:：]?\s*\*\*\s*[|｜:：]?\s*(\S[\s\S]*)$/.exec(line);
   if(m&&!NOT_A_NAME.test(m[1].trim())) return {who:m[1].trim(),rest:m[2]};
-  /* 이름: 대사 */
-  m=/^\s*([^\s:：「『"“\[(<*#|][^:：\n]{0,13}?)\s*[:：]\s+?(\S[\s\S]*)$/.exec(line);
-  if(m){
-    const nm=m[1].trim();
-    if(nm.length<=14 && nm.split(/\s+/).length<=2 && !NOT_A_NAME.test(nm) && !/^https?$/i.test(nm)) return {who:nm,rest:m[2]};
-  }
+  m=SEP_RE.exec(line);
+  if(m&&okName(m[1])&&(seps||new Set([':','：'])).has(m[2])) return {who:m[1].trim(),rest:m[3]};
   /* [이름] 대사 */
   m=/^\s*[\[【]\s*([^\]】\n]{1,14}?)\s*[\]】]\s*(\S[\s\S]*)$/.exec(line);
   if(m&&!NOT_A_NAME.test(m[1])&&!/ooc/i.test(m[1])) return {who:m[1].trim(),rest:m[2]};
@@ -392,6 +411,7 @@ function htmlBlock(html,opt){
 function parseTextDoc(src,opt,known){
   const mode=opt.mode&&opt.mode!=='auto'?opt.mode:detectMode(src);
   const lines=src.split('\n');
+  const seps=learnSeps(lines);
   const blocks=[];
   let gap=false,label='';
   for(let i=0;i<lines.length;i++){
@@ -413,7 +433,7 @@ function parseTextDoc(src,opt,known){
     const lb=labelOf(L,known);
     if(lb){ label=lb; continue; }
     let who='',text=L,explicit=false;
-    const sp=speakerOf(L,known);
+    const sp=speakerOf(L,known,seps);
     if(sp){ who=sp.who; text=sp.rest; explicit=true; }
     else if(label) who=label;
     let segs=segment(text,mode,opt);
