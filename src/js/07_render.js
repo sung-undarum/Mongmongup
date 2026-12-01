@@ -109,7 +109,7 @@ function bgSource(doc,th){
   const ph=(doc.photos||{}).bg||{};
   const f=Object.assign({},th.bg.photo,ph.filter?{filter:ph.filter}:{});
   const src=ph.asset?Photo.get(ph.asset,f):((th.sampleImg&&Photo.sampleUrl(th.sampleImg,f))||Photo.sampleF(th.sample.a,th.sample.b,f));
-  return {ph:ph,f:f,src:src,o:{ox:ph.ox==null?th.bg.photo.ox:ph.ox,oy:ph.oy==null?th.bg.photo.oy:ph.oy,zoom:ph.zoom||th.bg.photo.zoom}};
+  return {ph:ph,f:f,src:src,o:{ox:ph.ox==null?th.bg.photo.ox:ph.ox,oy:ph.oy==null?th.bg.photo.oy:ph.oy,zoom:ph.zoom||th.bg.photo.zoom,dx:+ph.dx||0,dy:+ph.dy||0}};
 }
 /* 사진 배경: 오버레이 색을 ‘자동’으로 두면 사진의 평균색 · 밝기를 보고
    어두운 사진엔 깊은 색 + 밝은 글자, 밝은 사진엔 옅은 색 + 어두운 글자 */
@@ -445,9 +445,9 @@ function pageBgColor(th){
 }
 function photoImg(src,o){
   const im=el('img'); im.src=src; im.alt='';
-  const ox=o.ox==null?50:o.ox, oy=o.oy==null?50:o.oy, z=o.zoom||1;
+  const ox=o.ox==null?50:o.ox, oy=o.oy==null?50:o.oy, z=o.zoom||1, dx=+o.dx||0, dy=+o.dy||0;
   im.style.objectPosition=ox+'% '+oy+'%';
-  if(z!==1){ im.style.transform='scale('+z+')'; im.style.transformOrigin=ox+'% '+oy+'%'; }
+  if(z!==1||dx||dy){ im.style.transform=(dx||dy?'translate('+dx+'%,'+dy+'%) ':'')+(z!==1?'scale('+z+')':''); im.style.transformOrigin=ox+'% '+oy+'%'; }
   return im;
 }
 /* 바탕으로 자연스럽게 스미는 마스크 (부드러운 S자) */
@@ -467,7 +467,7 @@ function buildPage(blocks,ctx,pi,total){
   page.style.width=P.w+'px';
   if(P.h>0) page.style.height=P.h+'px';
   /* 사진 창: 테마 것 + 이 문서에서 모서리로 더한 것 — 더한 순서대로 바깥부터 깎는다 */
-  const panels=(th.panels||[]).map(function(p,i){ const ph=(doc.photos||{})[p.slot]||{}; return Object.assign({},p,ph,{id:'t'+i,theme:true,slot:p.slot}); })
+  const panels=(th.panels||[]).map(function(p,i){ const ph=(doc.photos||{})[p.slot]||{}; return Object.assign({},p,ph,{id:'t'+i,theme:true,slot:p.slot,filter:ph.filter||p.filter}); })
     .concat((doc.panels||[]).map(p=>Object.assign({},p)));
   const cnt={top:0,bottom:0,left:0,right:0};
   panels.forEach(p=>{ cnt[p.side]=(cnt[p.side]||0)+1; });

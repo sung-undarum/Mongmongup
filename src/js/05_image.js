@@ -173,7 +173,7 @@ function measureTone(im,W,H,o){
   const ox=(o.ox==null?50:o.ox)/100, oy=(o.oy==null?50:o.oy)/100;
   const s0=Math.max(cols/iw,rows/ih), dw=iw*s0, dh=ih*s0;
   const X0=(cols-dw)*ox, Y0=(rows-dh)*oy, Ox=cols*ox, Oy=rows*oy;
-  x.drawImage(im,Ox+(X0-Ox)*z,Oy+(Y0-Oy)*z,dw*z,dh*z);
+  x.drawImage(im,Ox+(X0-Ox)*z+(+o.dx||0)/100*cols,Oy+(Y0-Oy)*z+(+o.dy||0)/100*rows,dw*z,dh*z);
   const d=x.getImageData(0,0,cols,rows).data;
   let r=0,g=0,b=0,L=0,n=0;
   for(let yy=Math.floor(rows*.15);yy<Math.ceil(rows*.85);yy++) for(let xx=Math.floor(cols*.15);xx<Math.ceil(cols*.85);xx++){
@@ -183,7 +183,7 @@ function measureTone(im,W,H,o){
   return {avg:'#'+h(r)+h(g)+h(b),L:L/n};
 }
 Photo.tones={}; Photo.tjobs={};
-Photo.toneKey=function(src,W,H,o){ return hash(src.length+'|'+src.slice(-80))+'|'+W+'x'+H+'|'+[o.ox,o.oy,o.zoom].join(','); };
+Photo.toneKey=function(src,W,H,o){ return hash(src.length+'|'+src.slice(-80))+'|'+W+'x'+H+'|'+[o.ox,o.oy,o.zoom,o.dx,o.dy].join(','); };
 Photo.tone=function(src,W,H,o){
   const k=this.toneKey(src,W,H,o), self=this;
   if(k in this.tones) return this.tones[k];
@@ -198,7 +198,7 @@ Photo.toneReady=function(src,W,H,o){
   return this.tjobs[k]||Promise.resolve(this.tones[k]);
 };
 Photo.regions={}; Photo.rjobs={};
-Photo.regionKey=function(src,W,H,o){ return hash(src.length+'|'+src.slice(-80))+'|'+W+'x'+H+'|'+[o.ox,o.oy,o.zoom,Math.round(o.th||128)].join(','); };
+Photo.regionKey=function(src,W,H,o){ return hash(src.length+'|'+src.slice(-80))+'|'+W+'x'+H+'|'+[o.ox,o.oy,o.zoom,o.dx,o.dy,Math.round(o.th||128)].join(','); };
 Photo.region=function(src,W,H,o){
   const k=this.regionKey(src,W,H,o), self=this;
   if(k in this.regions) return this.regions[k];
@@ -221,7 +221,7 @@ function findRegion(im,W,H,o){
   const s0=Math.max(cols/iw,rows/ih), dw=iw*s0, dh=ih*s0;
   const X0=(cols-dw)*ox, Y0=(rows-dh)*oy, Ox=cols*ox, Oy=rows*oy;
   x.fillStyle='#808080'; x.fillRect(0,0,cols,rows);
-  x.drawImage(im,Ox+(X0-Ox)*z,Oy+(Y0-Oy)*z,dw*z,dh*z);
+  x.drawImage(im,Ox+(X0-Ox)*z+(+o.dx||0)/100*cols,Oy+(Y0-Oy)*z+(+o.dy||0)/100*rows,dw*z,dh*z);
   const d=x.getImageData(0,0,cols,rows).data, th=o.th==null?128:o.th;
   /* 어두운 칸의 누적합 — 어떤 네모든 어두운 비율을 바로 구한다 */
   const I=new Float64Array((cols+1)*(rows+1));
@@ -235,6 +235,7 @@ function offIn(n,root){ let x=0,y=0; while(n&&n!==root){ x+=n.offsetLeft; y+=n.o
 /* 글상자 크기를 실제로 재서, 덮는 자리가 가장 어두운(판화 2: 더 넓은 쪽 명도) 곳에 둔다.
    손으로 옮긴 자리(doc.rgn)가 있으면 그대로 */
 function placeRegion(page){
+  if(typeof Preview!=='undefined'&&Preview._rgnSt&&Preview.page===page) return;
   const box=page.querySelector('.mm-box[data-rgn]'); if(!box) return;
   const R=page._rgn, P=page._rgnP; if(!R||!R.grid||!P) return;
   const g=R.grid, cw=P.w/g.cols, ch=P.h/g.rows;

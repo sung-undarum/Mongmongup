@@ -258,7 +258,7 @@ const Preview={
     on(box,'pointermove',e=>D.move(e.clientX,e.clientY));
     on(box,'pointerup',()=>D.end()); on(box,'pointercancel',()=>D.end());
     /* 폭: 오른쪽 끝 */
-    const rz=el('div','rz'); rz.style.cssText='width:8px;height:44px;top:50%;margin-top:-22px;right:-5px;cursor:ew-resize'; box.appendChild(rz);
+    const rz=el('div','rz'); rz.style.cssText='width:12px;height:60px;top:50%;margin-top:-30px;right:-7px;cursor:ew-resize'; box.appendChild(rz);
     let rs=null;
     on(rz,'pointerdown',e=>{ e.stopPropagation(); rz.setPointerCapture(e.pointerId); rs={x:e.clientX,w:n.offsetWidth}; });
     on(rz,'pointermove',e=>{ if(!rs) return; const q=self.rectOf(n); n.style.width=clamp(Math.round(rs.w+(e.clientX-rs.x)/s),160,Math.round(P.w-q.x))+'px'; inkRegion(page); sync(); });
@@ -294,24 +294,23 @@ const Preview={
       Preview.drag={update:follow};
       const v=P.get();
       if(pts.size===2){ const p=Array.from(pts.values()); st={pinch:Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1]),z:v.zoom||1}; return; }
-      st={x:e.clientX,y:e.clientY,ox:v.ox==null?50:v.ox,oy:v.oy==null?50:v.oy,z:v.zoom||1};
+      st={x:e.clientX,y:e.clientY,dx:+v.dx||0,dy:+v.dy||0,z:v.zoom||1};
     });
     on(box,'pointermove',function(e){
       if(!st||!pts.has(e.pointerId)) return;
       pts.set(e.pointerId,[e.clientX,e.clientY]);
-      if(st.pinch){ const p=Array.from(pts.values()); if(p.length<2) return; P.set({zoom:clamp(round(st.z*Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1])/st.pinch,2),1,4)},true); return; }
-      const iw=info.w||480, ih=info.h||600, k=Math.max(r.w/iw,r.h/ih);
-      const ovx=Math.max(iw*k-r.w+r.w*(st.z-1),r.w*.05), ovy=Math.max(ih*k-r.h+r.h*(st.z-1),r.h*.05);
-      P.set({ox:clamp(round(st.ox-(e.clientX-st.x)/s/ovx*100,1),0,100),oy:clamp(round(st.oy-(e.clientY-st.y)/s/ovy*100,1),0,100)},true);
+      if(st.pinch){ const p=Array.from(pts.values()); if(p.length<2) return; P.set({zoom:clamp(round(st.z*Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1])/st.pinch,2),.2,5)},true); return; }
+      /* 손가락을 따라 그대로 — 틀 밖으로도 (빈 곳은 바탕이 보인다) */
+      P.set({dx:clamp(round(st.dx+(e.clientX-st.x)/s/r.w*100,1),-150,150),dy:clamp(round(st.dy+(e.clientY-st.y)/s/r.h*100,1),-150,150)},true);
     });
     const end=e=>{ pts.delete(e.pointerId); if(!pts.size){ st=null; Hist.commit(); Preview.drag=null; scheduleRender(); } };
     on(box,'pointerup',end); on(box,'pointercancel',end);
-    on(box,'wheel',function(e){ e.preventDefault(); const v=P.get(); P.set({zoom:clamp(round((v.zoom||1)*Math.pow(1.0015,-e.deltaY),2),1,4)},true); },{passive:false});
+    on(box,'wheel',function(e){ e.preventDefault(); const v=P.get(); P.set({zoom:clamp(round((v.zoom||1)*Math.pow(1.0015,-e.deltaY),2),.2,5)},true); },{passive:false});
     /* 폭 조정: 안쪽 가장자리 */
     if(side){
       const rz=el('div','rz'), hz=side==='left'||side==='right';
-      if(hz){ rz.style.cssText='width:8px;height:44px;top:50%;margin-top:-22px;'+(side==='left'?'right:-5px':'left:-5px')+';cursor:ew-resize'; }
-      else { rz.style.cssText='height:8px;width:44px;left:50%;margin-left:-22px;'+(side==='top'?'bottom:-5px':'top:-5px')+';cursor:ns-resize'; }
+      if(hz){ rz.style.cssText='width:12px;height:60px;top:50%;margin-top:-30px;'+(side==='left'?'right:-7px':'left:-7px')+';cursor:ew-resize'; }
+      else { rz.style.cssText='height:12px;width:60px;left:50%;margin-left:-30px;'+(side==='top'?'bottom:-7px':'top:-7px')+';cursor:ns-resize'; }
       box.appendChild(rz);
       let rs=null;
       on(rz,'pointerdown',e=>{ e.stopPropagation(); rz.setPointerCapture(e.pointerId); rs={x:e.clientX,y:e.clientY,v:+P.get().size||(panelSideSize(id))}; Preview.drag={update:follow}; });
@@ -335,7 +334,16 @@ const Preview={
       const v=P.get();
       bar.appendChild(btn((v.fade&&v.fade!=='none')?'그라데이션 끄기':'그라데이션 넣기',()=>{ P.set({fade:(P.get().fade&&P.get().fade!=='none')?'none':'end'}); }));
     }
-    bar.appendChild(btn('흑백',()=>{ const f=P.get().filter; P.set({filter:f==='mono'?'none':'mono'}); }));
+    /* 흑백: 테마의 사진 효과(판화 계조 · 흑백)를 끄고 켠다 — 다시 누르면 테마 효과로 돌아감 */
+    const thN=TH(), baseF=isBg?(thN.bg.photo.filter||'none'):/^slot:/.test(id)?(((thN.panels||[]).find(q=>q.slot===id.slice(5))||{}).filter||'none'):'none';
+    const ownF=P.get().filter, curF=ownF||baseF;
+    const fLabel=baseF==='none'?(curF==='none'?'흑백 켜기':'흑백 끄기'):(ownF&&ownF!==baseF?(/thresh|duo/.test(baseF)?'판화 효과 켜기':'흑백 켜기'):(/thresh|duo/.test(baseF)?'판화 효과 끄기':'흑백 끄기'));
+    bar.appendChild(btn(fLabel,()=>{
+      if(ownF&&ownF!==baseF) P.set({filter:''});
+      else P.set({filter:baseF==='none'?'mono':'none'});
+      Preview.overlays();
+    }));
+    bar.appendChild(btn('맞춤',()=>{ P.set({dx:0,dy:0,zoom:1,ox:50,oy:50}); Preview.overlays(); }));
     if(!isBg&&!/^slot:/.test(id)) bar.appendChild(btn('창 지우기',()=>{ change(d=>{ d.panels=d.panels.filter(p=>p.id!==id); }); S.ui.panel=null; scheduleRender(); }));
     const done=btn('완료',()=>{ S.ui.panel=null; scheduleRender(); }); done.className='pri'; bar.appendChild(done);
     o.appendChild(bar);
