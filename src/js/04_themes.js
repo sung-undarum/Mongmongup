@@ -34,7 +34,7 @@ const T0={
   mask:{kind:'blur',color:'#5a5a5a'},
   hl:{op:.5},
   chat:{bg:'#BACEE0',barBg:'#BACEE0',barC:'#1B2833',meBg:'#FEE500',meC:'#191919',youBg:'#FFFFFF',youC:'#191919',
-    nameC:'#3A4957',timeC:'#5C6E80',dateBg:'#9FB3C6',dateC:'#FFFFFF',inputBg:'#FFFFFF',r:1,avR:'38%',
+    nameC:'#3A4957',name2:'',timeC:'#5C6E80',dateBg:'#9FB3C6',dateC:'#FFFFFF',inputBg:'#FFFFFF',r:1,avR:'38%',
     status:true,top:true,input:true,time:true,clock:'9:41',title:'',date:''},
   memo:{bg:'#FFFFFF',barBg:'#FFFFFF',title:'#111114',body:'#2B2B30',sub:'#8E8E93',acc:'#E5A800',tagBg:'#FFF3C2',tagC:'#7A5A00',top:true,date:true,head:'',when:'',tag:'',status:true,clock:'9:41',line:true,home:true},
   thumb:''

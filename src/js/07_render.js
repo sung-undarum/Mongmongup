@@ -902,7 +902,7 @@ function setVars(page,th){
        (남색 바탕에 남색 이름). 단색 바탕이면 그 색에 맞춰 읽히는지 본다 */
     const B=th.bg&&th.bg.type==='solid'&&th.bg.color?th.bg.color:C.bg;
     v['--bar-bg']=C.barBg; v['--bar-c']=rd(C.barC,C.barBg,4.5); v['--me-bg']=C.meBg; v['--me-c']=rd(C.meC,C.meBg,4.5); v['--you-bg']=C.youBg; v['--you-c']=rd(C.youC,C.youBg,4.5);
-    v['--name-c']=rdSoft(C.nameC,B,3); v['--time-c']=rdSoft(C.timeC,B,2.2); v['--date-bg']=C.dateBg; v['--date-c']=rd(C.dateC,C.dateBg,3); v['--input-bg']=C.inputBg;
+    v['--name-c']=C.name2||rdSoft(C.nameC,B,3); v['--time-c']=rdSoft(C.timeC,B,2.2); v['--date-bg']=C.dateBg; v['--date-c']=rd(C.dateC,C.dateBg,3); v['--input-bg']=C.inputBg;
     v['--chat-r']=C.r+'em'; v['--chat-av-r']=sp.shape==='circle'?'50%':sp.shape==='square'?'6px':(C.avR||'38%');
     const darkChat=lum(B)<.35;
     v['--sys-bg']=darkChat?'rgba(255,255,255,.09)':'rgba(255,255,255,.66)'; v['--sys-c']=darkChat?'#e5e5ea':mix(C.barC,'#000000',.15);
