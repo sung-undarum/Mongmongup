@@ -65,7 +65,7 @@ const MEMO_SKINS={
 const BUILTIN=[
   {id:'plain',name:'기본',desc:'붙여넣은 그대로',layout:'prose',
     page:{w:1080,h:0,pad:{t:104,r:88,b:112,l:88}},
-    bg:{type:'solid',color:'#F9F8F5'},
+    bg:{type:'solid',color:'#ffffff'},
     text:{font:'pretendard',size:30,lh:1.75,color:'#2b2b30',pgap:1.0},
     dlg:{color:'#26262b',quote:'keep'},
     nar:{color:'#6e6e75'},tht:{color:'#7d7590'},

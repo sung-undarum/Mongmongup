@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.1057 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.1206 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='20261201.1057';
+const VERSION='20261201.1206';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -1394,7 +1394,7 @@ const MEMO_SKINS={
 const BUILTIN=[
   {id:'plain',name:'기본',desc:'붙여넣은 그대로',layout:'prose',
     page:{w:1080,h:0,pad:{t:104,r:88,b:112,l:88}},
-    bg:{type:'solid',color:'#F9F8F5'},
+    bg:{type:'solid',color:'#ffffff'},
     text:{font:'pretendard',size:30,lh:1.75,color:'#2b2b30',pgap:1.0},
     dlg:{color:'#26262b',quote:'keep'},
     nar:{color:'#6e6e75'},tht:{color:'#7d7590'},
