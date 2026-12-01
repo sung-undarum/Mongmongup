@@ -817,7 +817,7 @@ function buildPage(blocks,ctx,pi,total){
   }
   if(th.frame.on){ const f=el('div','mm-frame'); const i=th.frame.inset; f.style.cssText='left:'+i+'px;top:'+i+'px;right:'+i+'px;bottom:'+i+'px;border:'+th.frame.w+'px solid '+th.frame.color+';border-radius:'+(th.frame.radius||0)+'px'; deco.appendChild(f); }
   if(ttx&&th.title.pos!=='flow'&&(pi===0||th.title.every)){
-    const t=el('div','mm-title'); t.textContent=ttx; posAbs(t,th.title.pos,th.title.mx,th.title.my);
+    const t=el('div','mm-title'); t.textContent=ttx; posAbs(t,th.title.pos,th.title.mx,th.title.my,th.title.cx,th.title.cy);
     t.style.fontSize=th.title.size+'px'; t.style.fontWeight=th.title.weight; t.style.color=th.title.color||'inherit'; deco.appendChild(t);
   }
   const stx=th.sign.show?signText(th,ctx):'';
@@ -862,10 +862,12 @@ function ovlFill(n,o){
   }
   else n.style.background=withAlpha(o.color,o.op);
 }
-function posAbs(n,pos,mx,my){
-  const s=n.style; mx=+mx||0; my=+my||0;
-  if(pos[0]==='t') s.top=my+'px'; else s.bottom=my+'px';
-  if(pos[1]==='l') s.left=mx+'px'; else if(pos[1]==='r') s.right=mx+'px'; else { s.left='50%'; s.transform='translateX(-50%)'; }
+/* 자리: t · m · b(위 · 가운데 · 아래) × l · c · r(왼 · 가운데 · 오른). mx · my 는 가장자리에서, cx · cy 는 가운데에서 어긋남 */
+function posAbs(n,pos,mx,my,cx,cy){
+  const s=n.style; mx=+mx||0; my=+my||0; cx=+cx||0; cy=+cy||0; let tx='',ty='';
+  if(pos[0]==='t') s.top=my+'px'; else if(pos[0]==='m'){ s.top='calc(50% + '+cy+'px)'; ty='-50%'; } else s.bottom=my+'px';
+  if(pos[1]==='l') s.left=mx+'px'; else if(pos[1]==='r') s.right=mx+'px'; else { s.left='calc(50% + '+cx+'px)'; tx='-50%'; }
+  if(tx||ty) s.transform='translate('+(tx||'0')+','+(ty||'0')+')';
   if(pos[1]==='r') s.textAlign='right'; else if(pos[1]==='c') s.textAlign='center';
 }
 function setVars(page,th){

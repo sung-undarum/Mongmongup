@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.1527 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.1551 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='20261201.1527';
+const VERSION='20261201.1551';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -3222,7 +3222,7 @@ function buildPage(blocks,ctx,pi,total){
   }
   if(th.frame.on){ const f=el('div','mm-frame'); const i=th.frame.inset; f.style.cssText='left:'+i+'px;top:'+i+'px;right:'+i+'px;bottom:'+i+'px;border:'+th.frame.w+'px solid '+th.frame.color+';border-radius:'+(th.frame.radius||0)+'px'; deco.appendChild(f); }
   if(ttx&&th.title.pos!=='flow'&&(pi===0||th.title.every)){
-    const t=el('div','mm-title'); t.textContent=ttx; posAbs(t,th.title.pos,th.title.mx,th.title.my);
+    const t=el('div','mm-title'); t.textContent=ttx; posAbs(t,th.title.pos,th.title.mx,th.title.my,th.title.cx,th.title.cy);
     t.style.fontSize=th.title.size+'px'; t.style.fontWeight=th.title.weight; t.style.color=th.title.color||'inherit'; deco.appendChild(t);
   }
   const stx=th.sign.show?signText(th,ctx):'';
@@ -3267,10 +3267,12 @@ function ovlFill(n,o){
   }
   else n.style.background=withAlpha(o.color,o.op);
 }
-function posAbs(n,pos,mx,my){
-  const s=n.style; mx=+mx||0; my=+my||0;
-  if(pos[0]==='t') s.top=my+'px'; else s.bottom=my+'px';
-  if(pos[1]==='l') s.left=mx+'px'; else if(pos[1]==='r') s.right=mx+'px'; else { s.left='50%'; s.transform='translateX(-50%)'; }
+/* 자리: t · m · b(위 · 가운데 · 아래) × l · c · r(왼 · 가운데 · 오른). mx · my 는 가장자리에서, cx · cy 는 가운데에서 어긋남 */
+function posAbs(n,pos,mx,my,cx,cy){
+  const s=n.style; mx=+mx||0; my=+my||0; cx=+cx||0; cy=+cy||0; let tx='',ty='';
+  if(pos[0]==='t') s.top=my+'px'; else if(pos[0]==='m'){ s.top='calc(50% + '+cy+'px)'; ty='-50%'; } else s.bottom=my+'px';
+  if(pos[1]==='l') s.left=mx+'px'; else if(pos[1]==='r') s.right=mx+'px'; else { s.left='calc(50% + '+cx+'px)'; tx='-50%'; }
+  if(tx||ty) s.transform='translate('+(tx||'0')+','+(ty||'0')+')';
   if(pos[1]==='r') s.textAlign='right'; else if(pos[1]==='c') s.textAlign='center';
 }
 function setVars(page,th){
@@ -4298,6 +4300,7 @@ const Preview={
     if(S.ui.pageEdit){ this.pageEdit(); return; }
     if(S.ui.inl){ this.inlEdit(); return; }
     if(S.ui.rgn){ this.rgnEdit(); return; }
+    if(S.ui.ttl){ this.ttlEdit(); return; }
     const busyEdit=S.ui.panel||S.ui.sel;
     /* 모서리 + : 사진 창 더하기 — ‘사진 추가’를 눌렀을 때만 */
     if(!busyEdit&&S.ui.addPhoto&&!S.ui.addInl){
@@ -4588,6 +4591,56 @@ const Preview={
     bar.style.left=((page.offsetWidth*s-bar.offsetWidth)/2)+'px';
     bar.style.top=(ph-bar.offsetHeight-14)+'px';
     clampBar(bar); barGrip(bar,'page');
+  },
+  /* 제목 옮기기 — 꾹 / 두 번 눌러서. 끌면 가장자리(여백 안쪽) · 가운데에 붙고, 놓으면 가까운 자리(위 · 가운데 · 아래 × 왼 · 가운데 · 오른)
+     기준으로 어긋남을 테마에 남긴다. 글 위(흐름) 제목도 끌면 따로 놓기가 된다 */
+  ttlEdit:function(){
+    const o=this.ovl, s=this.scale, page=this.page, self=this, th=this.th;
+    const n=$('.mm-title',page)||$('.mm-title-flow',page);
+    if(!n){ S.ui.ttl=false; return; }
+    const P=th.page, pd=P.pad||{t:0,r:0,b:0,l:0}, PH=P.h>0?P.h:page.offsetHeight, flow=n.classList.contains('mm-title-flow');
+    const r=this.rectOf(n);
+    const box=el('div','pnl-edit ttl-edit'); this.place(box,r.x,r.y,r.w,r.h); o.appendChild(box);
+    const gv=el('div','snap-g v'), gh=el('div','snap-g h'); gv.hidden=gh.hidden=true; o.appendChild(gv); o.appendChild(gh);
+    let st=null;
+    on(box,'pointerdown',e=>{ e.preventDefault(); e.stopPropagation(); try{ box.setPointerCapture(e.pointerId); }catch(_){} const q=self.rectOf(n); st={x:e.clientX,y:e.clientY,l:q.x,t:q.y,w:q.w,h:q.h,L:q.x,T:q.y,moved:false}; });
+    on(box,'pointermove',e=>{
+      if(!st) return;
+      let L=clamp(st.l+(e.clientX-st.x)/s,0,Math.max(0,P.w-st.w)), T=clamp(st.t+(e.clientY-st.y)/s,0,Math.max(0,PH-st.h));
+      const tol=8/s; let gx=null, gy=null;
+      const XS=[[pd.l,pd.l],[(P.w-st.w)/2,P.w/2],[P.w-pd.r-st.w,P.w-pd.r]], YS=[[pd.t,pd.t],[(PH-st.h)/2,PH/2],[PH-pd.b-st.h,PH-pd.b]];
+      const sx=XS.find(a=>Math.abs(L-a[0])<tol); if(sx){ L=sx[0]; gx=sx[1]; }
+      const sy=YS.find(a=>Math.abs(T-a[0])<tol); if(sy){ T=sy[0]; gy=sy[1]; }
+      gv.hidden=gx==null; gh.hidden=gy==null; if(gx!=null) gv.style.left=(gx*s)+'px'; if(gy!=null) gh.style.top=(gy*s)+'px';
+      if(Math.abs(L-st.l)+Math.abs(T-st.t)>.5) st.moved=true;
+      st.L=L; st.T=T; n.style.translate=(L-st.l)+'px '+(T-st.t)+'px'; self.place(box,L,T,st.w,st.h);
+    });
+    const end=()=>{
+      if(!st) return; const q=st; st=null; gv.hidden=gh.hidden=true;
+      if(!q.moved) return;
+      /* 가까운 자리 기준으로 */
+      const cxm=q.L+q.w/2, cym=q.T+q.h/2, id=S.doc.theme;
+      const hx=cxm<P.w/3?'l':cxm>P.w*2/3?'r':'c', vy=cym<PH/3?'t':cym>PH*2/3?'b':'m';
+      Themes.setOv(id,'title.pos',vy+hx);
+      if(hx==='l') Themes.setOv(id,'title.mx',Math.round(q.L)); else if(hx==='r') Themes.setOv(id,'title.mx',Math.round(P.w-q.L-q.w)); else Themes.setOv(id,'title.cx',Math.round(cxm-P.w/2));
+      if(vy==='t') Themes.setOv(id,'title.my',Math.round(q.T)); else if(vy==='b') Themes.setOv(id,'title.my',Math.round(PH-q.T-q.h)); else Themes.setOv(id,'title.cy',Math.round(cym-PH/2));
+      themeCommit(); refreshPanes(['style']);
+    };
+    on(box,'pointerup',end); on(box,'pointercancel',end);
+    /* 막대 */
+    const bar=el('div','pnl-bar ttl-bar');
+    bar.appendChild(el('span','pnl-hint','끌어서 제목 옮기기'));
+    const pos=flow?'':th.title.pos;
+    const sx=UI.seg(ART_X.map(a=>[['l','c','r'][[0,50,100].indexOf(a[0])],a[1],a[2]]),pos?pos[1]:null,v=>{ titlePlace((pos?pos[0]:'t')+v); }); sx.title='가로 맞추기'; bar.appendChild(sx);
+    const sy=UI.seg(ART_Y.map(a=>[['t','m','b'][[0,50,100].indexOf(a[0])],a[1],a[2]]),pos?pos[0]:null,v=>{ titlePlace(v+(pos?pos[1]:'l')); }); sy.title='세로 맞추기'; bar.appendChild(sy);
+    if(!flow){ const fb=el('button',null,'글 위로'); fb.title='글 바로 위에 따라 흐르게'; on(fb,'click',()=>titlePlace('flow')); bar.appendChild(fb); }
+    const done=el('button','pri','완료'); on(done,'click',()=>{ S.ui.ttl=false; scheduleRender(); }); bar.appendChild(done);
+    o.appendChild(bar);
+    const ph=page.offsetHeight*s, below=(r.y+r.h)*s+10, above=r.y*s-bar.offsetHeight-10;
+    bar.style.left=Math.max(4,(page.offsetWidth*s-bar.offsetWidth)/2)+'px';
+    bar.style.top=(below+bar.offsetHeight<ph?below:above>=6?above:ph+10)+'px';
+    bar._anchor=()=>{ const a=box.getBoundingClientRect(); return {left:a.left,right:a.right,top:a.top,bottom:a.bottom,width:a.width}; };
+    clampBar(bar); barGrip(bar,'ttl');
   },
   /* 글상자 옮기기 — 꾹 / 두 번 눌러서 (판화: 반대 명도로 옮기면 글자도 반전 · 다른 테마: 높이가 정해진 장의 글상자).
      끌면 가장자리(여백 안쪽) · 가운데에 붙고, 막대에서 가로 좌 · 중 · 우 / 세로 상 · 중 · 하로 맞추거나 원래 자리로 */
@@ -5302,10 +5355,12 @@ function wireStage(){
     const rg=e.target.closest(MV_BOX);
     const wh=e.target.closest('[data-who]');
     const ip=e.target.closest('[data-inl]');
+    const tt=titleHit(e.clientX,e.clientY);
     if(e.pointerType!=='mouse'){
       holdTarget=ph; hx=e.clientX; hy=e.clientY;
       clearTimeout(hold); hold=setTimeout(()=>{ hold=0;
         if(ip){ holdWho=Date.now(); openInlEdit(ip.getAttribute('data-inl')); }
+        else if(tt){ holdWho=Date.now(); openTtlEdit(); }
         else if(rg){ holdWho=Date.now(); openRgnEdit(); if(Preview.rgnDrag) Preview.rgnDrag.start(hx,hy); }
         else if(wh){ holdWho=Date.now(); openProfile(wh.getAttribute('data-who')); }
         else if(holdTarget) openPanelEdit(holdTarget); },480);
@@ -5327,6 +5382,7 @@ function wireStage(){
   on(host,'touchmove',e=>{ if(S.ui.rgn&&Preview.rgnDrag&&Preview.rgnDrag.live()&&e.cancelable) e.preventDefault(); },{passive:false});
   on(host,'dblclick',function(e){
     if(S.ui.split||S.ui.mark||!Preview.page) return;
+    if(titleHit(e.clientX,e.clientY)&&!(pageHit(e.clientX,e.clientY)||{closest:()=>null}).closest('[data-inl]')){ clearTimeout(whoTap); openTtlEdit(); return; }
     const t=pageHit(e.clientX,e.clientY); if(!t) return;
     const onOvl=!Preview.page.contains(e.target);
     const ip=t.closest('[data-inl]');
@@ -5371,11 +5427,12 @@ function wireStage(){
     const t=e.target;
     if(t.closest('.modal,.cpick,.pop-al,#toolDock,.tools-row')) return;
     if(S.ui.bgOpen&&!t.closest('#bgBar')){ S.ui.bgOpen=false; bgBar(); }
-    if(!(S.ui.pageEdit||S.ui.panel||S.ui.rgn||S.ui.addPhoto||S.ui.inl)) return;
+    if(!(S.ui.pageEdit||S.ui.panel||S.ui.rgn||S.ui.addPhoto||S.ui.inl||S.ui.ttl)) return;
     if(t.closest('.ovl')||t.closest('#bgBar')||t.closest('.cpick')) return;
     const wasPage=S.ui.pageEdit;
     S.ui.pageEdit=false; S.ui.panel=null; S.ui.addPhoto=false; S.ui.inl=null;
     if(S.ui.rgn){ S.ui.rgn=false; Preview.rgnDrag=null; Preview._rgnSt=null; }
+    S.ui.ttl=false;
     Preview.overlays(); Preview.under(); if(wasPage) bgBar();
   },true);
   on(document,'keydown',function(e){
@@ -5402,8 +5459,14 @@ function snapRatio(w,h,k){
 }
 function dockPlace(){
   const d=$('#rcol'), bb=$('#bgBar'), st=$('#stage'); if(!d||!st) return;
-  /* 위 배경 줄 바로 아래부터 (화면이 길어도 도구함 · 배율이 미리보기 곁에) — 길면 그 안에서 밀린다 */
-  d.style.top=(bb&&!bb.hidden?bb.offsetTop+bb.offsetHeight+8:12)+'px';
+  /* 오른쪽 기둥(되돌리기 · 도구함 · 배율)은 미리보기 칸 맨 위부터 — 빈자리 없이. 위 배경 줄은 그 왼쪽까지만 펼쳐 겹치지 않게 */
+  d.style.top='8px';
+  if(bb){
+    const sr=st.getBoundingClientRect(); let L=sr.right;
+    $$('#histPill:not([hidden]), #rcol .dock-in').forEach(n=>{ if(!n.offsetWidth) return; L=Math.min(L,n.getBoundingClientRect().left); });
+    const pr=L<sr.right?Math.ceil(sr.right-L+6):0;
+    bb.style.paddingRight=pr?pr+'px':'';
+  }
 }
 /* 그 자리 아래 깔린 사진 (배경 사진은 글 칸 밑에 있다) */
 function slotHit(x,y){
@@ -5480,12 +5543,25 @@ function alignButtons(p,keep){
     p.appendChild(x);
   });
 }
+/* 그 자리에 제목이 있나 (제목은 누름을 받지 않는 층에 있어 자리로 본다) */
+function titleHit(x,y){
+  if(!Preview.page) return null;
+  const n=$('.mm-title',Preview.page)||$('.mm-title-flow',Preview.page); if(!n) return null;
+  const r=n.getBoundingClientRect(), pad=6;
+  return x>=r.left-pad&&x<=r.right+pad&&y>=r.top-pad&&y<=r.bottom+pad?n:null;
+}
+function openTtlEdit(){
+  if(S.ui.split||S.ui.mark||!Preview.page) return;
+  S.ui.ttl=true; S.ui.rgn=false; S.ui.inl=null; S.ui.pageEdit=false; S.ui.sel=null; S.ui.panel=null; S.ui.addPhoto=false; Preview.drag=null;
+  if(navigator.vibrate) try{ navigator.vibrate(12); }catch(e){}
+  refreshInspector(); Preview.overlays(); Preview.under();
+}
 function openRgnEdit(){
   if(S.ui.split||S.ui.mark||!Preview.page) return;
   /* 테마 편집 중에는 (판화가 아니면) 테마의 글상자 끌기를 쓴다 */
   if(S.ui.editTheme&&!$('.mm-box[data-rgn]',Preview.page)) return;
   const was=S.ui.rgn;
-  S.ui.rgn=true; S.ui.pageEdit=false; S.ui.sel=null; S.ui.panel=null; S.ui.addPhoto=false; Preview.drag=null;
+  S.ui.rgn=true; S.ui.ttl=false; S.ui.pageEdit=false; S.ui.sel=null; S.ui.panel=null; S.ui.addPhoto=false; Preview.drag=null;
   if(navigator.vibrate) try{ navigator.vibrate(12); }catch(e){}
   if(!was&&innerWidth<=860) toast('끌어서 옮기기 · 오른쪽 끝 손잡이로 폭');
   refreshInspector(); Preview.overlays(); Preview.under();
@@ -6294,6 +6370,19 @@ function paneStyle(){
       {p:'title.show',l:'제목',t:'toggle'},{p:'title.text',l:'제목 글',t:'text',ph:'{제목} = 위 제목 칸',if:g=>g('title.show')},
       {p:'sign.show',l:'서명',t:'toggle'},{p:'sign.text',l:'서명 글',t:'text',ph:'{캐릭터} | {제작자}',if:g=>g('sign.show')}
     ],ovGet,ovSet,b);
+    /* 제목 자리: 글 위(따라 흐름) / 장 위 따로 — 따로면 가로 좌 · 중 · 우 · 세로 상 · 중 · 하 (미리보기에서 꾹 눌러 끌어도 됨) */
+    if(th.title.show){
+      const fl=th.title.pos==='flow';
+      b.appendChild(UI.fld('제목 자리',UI.seg([['flow','글 위'],['free','따로 놓기']],fl?'flow':'free',v=>{ titlePlace(v==='flow'?'flow':(th.title.pos!=='flow'?th.title.pos:'tl')); paneStyle(); })));
+      if(fl){
+        b.appendChild(UI.fld('제목 정렬',UI.seg([['left','왼쪽','al'],['center','가운데','ac'],['right','오른쪽','ar']],th.title.align||'left',v=>{ ovSet('title.align',v); })));
+      }else{
+        const P0=th.title.pos;
+        b.appendChild(UI.fld('가로',UI.seg(ART_X.map(a=>[['l','c','r'][[0,50,100].indexOf(a[0])],a[1],a[2]]),P0[1],v=>{ titlePlace(P0[0]+v); paneStyle(); })));
+        b.appendChild(UI.fld('세로',UI.seg(ART_Y.map(a=>[['t','m','b'][[0,50,100].indexOf(a[0])],a[1],a[2]]),P0[0],v=>{ titlePlace(v+P0[1]); paneStyle(); })));
+      }
+      b.appendChild(el('div','hint','미리보기에서 제목을 꾹(PC는 두 번) 눌러 끌어 옮겨도 됩니다 — 가장자리 · 가운데에 붙습니다.'));
+    }
     if(th.sign.show) more('title',b,[{p:'sign.pos',l:'서명 자리',t:'seg',opts:[['br','오른쪽 아래'],['bc','가운데 아래'],['bl','왼쪽 아래'],['tr','오른쪽 위']],stack:true}]);
   });
   sec('art','art','아스키아트 입력',function(t){
@@ -6339,6 +6428,17 @@ function paneStyle(){
   if(sc) sc.scrollTop=keep;
 }
 
+/* 제목 자리 정하기: 'flow' 또는 t·m·b + l·c·r — 가장자리는 장의 바깥 여백에 맞추고 가운데 어긋남은 0 */
+function titlePlace(pos){
+  const th=TH(), id=S.doc.theme, pd=th.page.pad||{t:0,r:0,b:0,l:0};
+  Themes.setOv(id,'title.pos',pos);
+  if(pos!=='flow'){
+    Themes.setOv(id,'title.mx',pos[1]==='r'?(+pd.r||0):(+pd.l||0));
+    Themes.setOv(id,'title.my',pos[0]==='b'?(+pd.b||0):(+pd.t||0));
+    Themes.setOv(id,'title.cx',0); Themes.setOv(id,'title.cy',0);
+  }
+  themeCommit();
+}
 /* ── 프사 여러 장: o.avatars=[{a:에셋, s:자르기 전 원본}] 가운데 o.avatar 가 지금 쓰는 것.
    o 는 캐릭터든 프로필 창의 초안이든 같은 꼴 (avatar · avatarSrc · avatars) ── */
 function avList(o){
@@ -6816,7 +6916,7 @@ function themeEditor(box){
     {p:'title.show',l:'보이기',t:'toggle'},{p:'title.text',l:'글',t:'text',if:g=>g('title.show')},{p:'title.font',l:'글꼴',t:'font',inherit:'본문과 같게',if:g=>g('title.show')},
     {p:'title.size',l:'크기',t:'slider',min:10,max:200,step:1,u:'px',if:g=>g('title.show')},{p:'title.weight',l:'굵기',t:'seg',opts:[[400,'보통'],[700,'굵게']],if:g=>g('title.show')&&!fontVarRange(g('title.font')||g('text.font'))},{p:'title.weight',l:'굵기',t:'slider',min:100,max:900,step:10,def:700,if:g=>g('title.show')&&!!fontVarRange(g('title.font')||g('text.font'))},
     {p:'title.color',l:'색',t:'color',empty:true,extra:extra,if:g=>g('title.show')},
-    {p:'title.pos',l:'자리',t:'select',opts:[['flow','글 위 (따라 흐름)'],['tl','왼쪽 위'],['tc','가운데 위'],['tr','오른쪽 위'],['bl','왼쪽 아래'],['bc','가운데 아래'],['br','오른쪽 아래']],if:g=>g('title.show')},
+    {p:'title.pos',l:'자리',t:'select',opts:[['flow','글 위 (따라 흐름)'],['tl','왼쪽 위'],['tc','가운데 위'],['tr','오른쪽 위'],['ml','왼쪽 가운데'],['mc','정가운데'],['mr','오른쪽 가운데'],['bl','왼쪽 아래'],['bc','가운데 아래'],['br','오른쪽 아래']],if:g=>g('title.show')},
     {p:'title.align',l:'정렬',t:'seg',opts:[['left','왼쪽'],['center','가운데'],['right','오른쪽']],if:g=>g('title.show')&&g('title.pos')==='flow'},
     {p:'title.mx',l:'가장자리에서 가로',t:'num',if:g=>g('title.show')&&g('title.pos')!=='flow'},{p:'title.my',l:'가장자리에서 세로',t:'num',if:g=>g('title.show')&&g('title.pos')!=='flow'},
     {p:'title.every',l:'나눈 장마다',t:'toggle',if:g=>g('title.show')},
