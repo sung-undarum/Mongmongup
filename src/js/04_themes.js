@@ -35,7 +35,7 @@ const T0={
   chat:{bg:'#B2C7D9',barBg:'#B2C7D9',barC:'#1B2328',meBg:'#FEE500',meC:'#1B1B1B',youBg:'#FFFFFF',youC:'#1B1B1B',
     nameC:'#2F3A44',timeC:'#55636F',dateBg:'#8A9BAA',dateC:'#FFFFFF',inputBg:'#FFFFFF',r:1,avR:'38%',
     status:true,top:true,input:true,time:true,clock:'9:41',title:'',date:''},
-  memo:{bg:'#F6F6F8',barBg:'#F6F6F8',title:'#1C1C1E',body:'#3A3A3C',sub:'#8E8E93',acc:'#48484A',tagBg:'#E9E9ED',tagC:'#3A3A3C',top:true,date:true,head:'',when:'',tag:''},
+  memo:{bg:'#F6F6F8',barBg:'#F6F6F8',title:'#1C1C1E',body:'#3A3A3C',sub:'#8E8E93',acc:'#48484A',tagBg:'#E9E9ED',tagC:'#3A3A3C',top:true,date:true,head:'',when:'',tag:'',status:true,clock:'9:41',line:true,home:true},
   thumb:''
 };
 /* 채팅 색 조합 — 카톡 · 아이메시지 · 빨 파 노 초 보라 · 다크 */
@@ -78,7 +78,7 @@ const BUILTIN=[
   {id:'memo',name:'메모장',desc:'아이폰 메모 상세',layout:'memo',
     page:{w:1080,h:0,pad:{t:0,r:0,b:0,l:0}},
     bg:{type:'solid',color:'#F6F6F8'},
-    text:{font:'pretendard',size:36,lh:1.7,color:'#3A3A3C',pgap:.7},
+    text:{font:'pretendard',size:41,lh:1.66,ls:-.014,color:'#3A3A3C',pgap:.62},
     dlg:{color:'#3A3A3C'},nar:{color:'#3A3A3C'},
     sp:{avatar:false,name:false}},
   {id:'photo',name:'사진 배경',desc:'사진 위에 글',layout:'prose',
@@ -86,7 +86,7 @@ const BUILTIN=[
     bg:{type:'photo',color:'#16303a',photo:{filter:'none'}},
     sample:{a:'#3f6f7d',b:'#0f2a33'},
     sampleImg:'assets/samples/photo.jpg',
-    ovl:{on:true,mode:'full',color:'#0b1a21',op:.58},
+    ovl:{on:true,mode:'full',color:'auto',op:.58},
     box:{w:780,ah:'center',av:'middle'},
     text:{font:'kopubbatang',size:27,lh:1.85,color:'#e9f0f2',align:'justify',pgap:.55},
     dlg:{color:'#ffffff'},nar:{color:'#e5ecee'},
@@ -116,6 +116,7 @@ const BUILTIN=[
     bg:{type:'solid',color:'#ffffff'},
     panels:[{side:'left',size:40,fade:'end',fadeSize:42,slot:'p1',filter:'mono'}],
     sample:{a:'#f1f1f1',b:'#1b1b1b'},
+    sampleImg:'assets/samples/photo.jpg',
     text:{font:'kopubbatang',size:23,lh:1.8,color:'#1a1a1c',pgap:.6},
     dlg:{color:'#141416'},nar:{color:'#232327'},
     mask:{kind:'blur',color:'#6a6a6a'},

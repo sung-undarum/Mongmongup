@@ -164,6 +164,39 @@ const Photo={
 };
 
 /* ---------- 흑백 판화: 사진에서 가장 넓은 밝은 면 / 어두운 면 ---------- */
+/* 사진이 보이는 자리(가운데 70%)의 평균색과 밝기 — 사진 배경의 오버레이 · 글자색 자동 */
+function measureTone(im,W,H,o){
+  const cols=40, rows=Math.max(8,Math.round(cols*H/W));
+  const c=document.createElement('canvas'); c.width=cols; c.height=rows;
+  const x=c.getContext('2d');
+  const iw=im.naturalWidth||im.width, ih=im.naturalHeight||im.height, z=o.zoom||1;
+  const ox=(o.ox==null?50:o.ox)/100, oy=(o.oy==null?50:o.oy)/100;
+  const s0=Math.max(cols/iw,rows/ih), dw=iw*s0, dh=ih*s0;
+  const X0=(cols-dw)*ox, Y0=(rows-dh)*oy, Ox=cols*ox, Oy=rows*oy;
+  x.drawImage(im,Ox+(X0-Ox)*z,Oy+(Y0-Oy)*z,dw*z,dh*z);
+  const d=x.getImageData(0,0,cols,rows).data;
+  let r=0,g=0,b=0,L=0,n=0;
+  for(let yy=Math.floor(rows*.15);yy<Math.ceil(rows*.85);yy++) for(let xx=Math.floor(cols*.15);xx<Math.ceil(cols*.85);xx++){
+    const i=(yy*cols+xx)*4; r+=d[i]; g+=d[i+1]; b+=d[i+2]; L+=(.2126*d[i]+.7152*d[i+1]+.0722*d[i+2])/255; n++;
+  }
+  const h=v=>('0'+Math.round(v/n).toString(16)).slice(-2);
+  return {avg:'#'+h(r)+h(g)+h(b),L:L/n};
+}
+Photo.tones={}; Photo.tjobs={};
+Photo.toneKey=function(src,W,H,o){ return hash(src.length+'|'+src.slice(-80))+'|'+W+'x'+H+'|'+[o.ox,o.oy,o.zoom].join(','); };
+Photo.tone=function(src,W,H,o){
+  const k=this.toneKey(src,W,H,o), self=this;
+  if(k in this.tones) return this.tones[k];
+  if(!this.tjobs[k]) this.tjobs[k]=loadImage(src).then(function(im){ self.tones[k]=measureTone(im,W,H,o); delete self.tjobs[k]; if(typeof scheduleRender==='function'&&!ENV.offscreen) scheduleRender(); return self.tones[k]; })
+    .catch(function(){ self.tones[k]=null; delete self.tjobs[k]; return null; });
+  return null;
+};
+Photo.toneReady=function(src,W,H,o){
+  const k=this.toneKey(src,W,H,o);
+  if(k in this.tones) return Promise.resolve(this.tones[k]);
+  this.tone(src,W,H,o);
+  return this.tjobs[k]||Promise.resolve(this.tones[k]);
+};
 Photo.regions={}; Photo.rjobs={};
 Photo.regionKey=function(src,W,H,o){ return hash(src.length+'|'+src.slice(-80))+'|'+W+'x'+H+'|'+[o.ox,o.oy,o.zoom,Math.round(o.th||128)].join(','); };
 Photo.region=function(src,W,H,o){

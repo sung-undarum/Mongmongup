@@ -27,10 +27,10 @@ const Preview={
     const ovl=el('div','ovl');
     host.appendChild(wrap); host.appendChild(ovl);
     this.wrap=wrap; this.ovl=ovl;
+    this.under();
     placeRegion(page);
     this.fit();
     this.overlays();
-    this.under();
     Fonts.load(fontKeys(th),page.textContent).then(()=>{ if(this.page===page){ placeRegion(page); this.fit(); this.overlays(); } });
     $$('img',page).forEach(im=>{ if(!im.complete) im.onload=()=>{ if(this.page===page){ this.fit(); this.overlays(); } }; });
   },
@@ -51,7 +51,8 @@ const Preview={
     const mobile=innerWidth<=860;
     const cs=getComputedStyle(vp);
     const aw=vp.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);
-    const ah=vp.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom);
+    const ub=$('#underbar'), ubh=ub&&vp.contains(ub)?ub.offsetHeight:0;
+    const ah=vp.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom)-ubh;
     let s=Math.min(1,aw/pw);
     if(ph*s>ah&&ph/pw<2.2) s=Math.min(s,ah/ph);
     s=Math.max(.05,s);
@@ -397,6 +398,12 @@ const Preview={
   /* ---------- 아래 막대 ---------- */
   under:function(){
     const u=$('#underbar'); if(!u) return;
+    const h0=u.offsetHeight;
+    this._under(u);
+    /* 알약 줄 높이가 바뀌면 미리보기 크기를 다시 맞춘다 */
+    if(this.page&&u.offsetHeight!==h0){ this.fit(); this.overlays(); }
+  },
+  _under:function(u){
     u.innerHTML='';
     if(!S.doc.raw.trim()) return;
     const r1=el('div','ub-row');
@@ -456,9 +463,9 @@ const Preview={
         const r3=el('div','spk-strip');
         sps.slice(0,14).forEach(function(i){
           const b=el('button','spk'+(i.missing&&Themes.usesAvatar(th)?' miss':''));
-          b.innerHTML=(i.av?'<img alt="" src="'+i.av+'">':'<span class="av" style="background:'+i.color+'">'+esc(initials(i.name))+'</span>')+esc(i.name)+'<span class="cam">'+(i.av?'바꾸기':'사진 넣기')+'</span>';
-          b.title=i.name+' 프로필 사진 '+(i.av?'바꾸기':'넣기');
-          on(b,'click',()=>changeAvatar(i.raw));
+          b.innerHTML=(i.av?'<img alt="" src="'+i.av+'">':'<span class="av" style="background:'+i.color+'">'+esc(initials(i.name))+'</span>')+esc(i.name)+'<span class="cam">프로필</span>';
+          b.title=i.name+' 프로필 (이름 · 색 · 사진)';
+          on(b,'click',()=>openProfile(i.name,i.raw));
           r3.appendChild(b);
         });
         u.appendChild(r3);
@@ -515,6 +522,74 @@ async function addPanel(side){
   change(d=>{ d.panels=d.panels||[]; d.panels.push({id:'p'+uid(5),side:side,size:(side==='left'||side==='right')?36:40,fade:fade,fadeSize:45,asset:asset,ox:50,oy:50,zoom:1,filter:'none'}); });
   S.ui.addPhoto=false;
   toast('사진 창을 더했습니다 — 꾹(두 번) 누르면 폭 · 자르기 위치를 고칩니다');
+}
+/* 이 글에서만 그 캐릭터 프사 빼기 / 다시 넣기 */
+function toggleAvatar(name){
+  const th=TH(); if(!th.sp.avatar) return;
+  let off=false;
+  change(d=>{ d.noAv=d.noAv||[]; const i=d.noAv.indexOf(name); if(i>=0) d.noAv.splice(i,1); else { d.noAv.push(name); off=true; } });
+  toast(off?name+' 프사를 뺐습니다 — 이름을 다시 누르면 돌아옵니다':name+' 프사를 다시 넣었습니다');
+}
+/* 프로필: 이름에 붙는 색 · 사진 (캐릭터 목록에 저장 — 설정 → 캐릭터에서도 고침) */
+function openProfile(name,raw){
+  raw=raw||name;
+  const th=TH();
+  const c=Chars.find(raw)||Chars.find(name);
+  const d={name:c?c.name:name,aliases:c?(c.aliases||[]).slice():[],color:c&&c.color&&TINTS.indexOf(c.color)<0?c.color:'',avatar:c?c.avatar||'':'',role:c?c.role||'char':'char'};
+  let hide=(S.doc.noAv||[]).indexOf(name)>=0;
+  const body=el('div','prof');
+  const top=el('div','prof-top');
+  const av=el('div','prof-av');
+  const paint=function(){
+    av.innerHTML=''; av.style.background=''; av.style.color='';
+    const u=d.avatar&&Assets.url(d.avatar);
+    if(u){ const im=el('img'); im.src=u; im.alt=''; av.appendChild(im); }
+    else { const bg=d.color||neutralInk(th); av.style.background=bg; av.style.color=inkOn(bg); av.textContent=initials(d.name||'?'); }
+    rm.hidden=!d.avatar;
+  };
+  const btns=el('div','prof-btns');
+  const ch=UI.btn(ico('img')+'사진 바꾸기',async()=>{ const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,title:(d.name||'캐릭터')+' 프로필 사진'}); if(id){ d.avatar=id; paint(); } });
+  const rm=UI.btn('사진 빼기',()=>{ d.avatar=''; paint(); },'ghost');
+  btns.appendChild(ch); btns.appendChild(rm);
+  top.appendChild(av); top.appendChild(btns); body.appendChild(top);
+  body.appendChild(UI.fld('이름',UI.text(d.name,v=>{ d.name=v.trim()||name; paint(); },{live:true})));
+  body.appendChild(UI.fld('다른 이름',UI.text(d.aliases.join(', '),v=>{ d.aliases=v.split(/[,，]/).map(x=>x.trim()).filter(Boolean); },{ph:'쉼표로 — 이 이름들도 같은 프로필',live:true})));
+  body.appendChild(UI.fld('이름 색',UI.color(d.color,v=>{ d.color=v; paint(); },{allowEmpty:true}),{hint:'비우면 차분한 회색'}));
+  body.appendChild(UI.fld('역할',UI.seg([['char','캐릭터'],['user','나']],d.role,v=>{ d.role=v; })));
+  if(th.sp.avatar) body.appendChild(UI.fld('이 글에서 프사',UI.toggle(!hide,v=>{ hide=!v; })));
+  body.appendChild(el('div','hint','저장하면 이 이름이 나올 때마다 같은 프로필이 들어갑니다. 설정 → 캐릭터 · 프로필에서도 고칠 수 있어요.'));
+  paint();
+  Modal.open({title:name+' 프로필',body:body,cls:'small',buttons:[
+    {t:'취소'},
+    {t:'저장',pri:true,fn:function(){
+      const rec=c||{id:'c'+uid(6),ct:Date.now()};
+      rec.name=d.name; rec.color=d.color; rec.avatar=d.avatar; rec.role=d.role;
+      const al=d.aliases.slice();
+      [raw,name].forEach(n=>{ if(n&&norm(n)!==norm(d.name)&&!al.some(a=>norm(a)===norm(n))) al.push(n); });
+      rec.aliases=al;
+      if(c) Chars.save(rec); else Chars.add(rec);
+      const was=(S.doc.noAv||[]).indexOf(name)>=0;
+      change(dd=>{ dd.noAv=(dd.noAv||[]).filter(x=>x!==name&&x!==d.name); if(hide) dd.noAv.push(d.name); });
+      if(was===hide) scheduleRender();
+      PCache.k=''; refreshPanes(['settings','content']);
+      toast(d.name+' 프로필을 저장했습니다');
+    }}
+  ]});
+}
+/* 사진이 들어가는 테마: 사진 바꾸기 (테마를 바꿀 때 묻지 않고, 이 버튼으로) */
+async function changePhoto(){
+  const th=TH(), slots=Themes.slots(th); if(!slots.length) return;
+  let slot=slots[0];
+  if(slots.length>1){ slot=await Modal.choice('어느 사진을 바꿀까요?','',slots.map(s=>({t:s==='bg'?'배경 사진':'사진 창',v:s}))); if(!slot) return; }
+  const asset=await PhotoPick.open({kind:'photos',crop:'new',title:th.name+' — 사진 변경'});
+  if(!asset) return;
+  panelRef('slot:'+slot).set({asset:asset,ox:50,oy:50,zoom:1});
+  bgBar();
+  toast('사진을 바꿨습니다 — 사진을 꾹(두 번) 누르면 자르는 위치를 고칩니다');
+}
+function resetPhoto(slots){
+  change(d=>{ (slots||[]).forEach(s=>{ if(d.photos&&d.photos[s]){ delete d.photos[s].asset; d.photos[s].ox=50; d.photos[s].oy=50; d.photos[s].zoom=1; } }); });
+  bgBar(); toast('기본 사진으로 되돌렸습니다');
 }
 async function changeAvatar(name){
   const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,title:name+' 프로필 사진'});
@@ -607,7 +682,7 @@ function applySelectionMark(){
 /* ---------- 무대 이벤트 (하나로 모아서) ---------- */
 function wireStage(){
   const host=$('#pageHost'), vp=$('#viewport');
-  let hold=0, hx=0, hy=0, holdTarget=null, swipe=null;
+  let hold=0, hx=0, hy=0, holdTarget=null, swipe=null, holdWho=0, whoTap=0;
   on(host,'pointerdown',function(e){
     if(!Preview.page||!Preview.page.contains(e.target)) return;
     if(S.ui.split||S.ui.mark) return;
@@ -626,10 +701,12 @@ function wireStage(){
     if(S.ui.sel){ S.ui.sel=null; Preview.overlays(); refreshInspector(); }
     const ph=e.target.closest('[data-panel],[data-slot]');
     const rg=e.target.closest('.mm-box[data-rgn]');
+    const wh=e.target.closest('[data-who]');
     if(e.pointerType!=='mouse'){
       holdTarget=ph; hx=e.clientX; hy=e.clientY;
       clearTimeout(hold); hold=setTimeout(()=>{ hold=0;
-        if(rg){ openRgnEdit(); if(Preview.rgnDrag) Preview.rgnDrag.start(hx,hy); }
+        if(wh){ holdWho=Date.now(); openProfile(wh.getAttribute('data-who')); }
+        else if(rg){ openRgnEdit(); if(Preview.rgnDrag) Preview.rgnDrag.start(hx,hy); }
         else if(holdTarget) openPanelEdit(holdTarget); else openPageEdit(); },480);
     }
     if(e.pointerType!=='mouse'&&S.pages>1) swipe={x:e.clientX,y:e.clientY,t:Date.now()};
@@ -649,6 +726,8 @@ function wireStage(){
   on(host,'touchmove',e=>{ if(S.ui.rgn&&Preview.rgnDrag&&Preview.rgnDrag.live()&&e.cancelable) e.preventDefault(); },{passive:false});
   on(host,'dblclick',function(e){
     if(S.ui.split||S.ui.mark||!Preview.page) return;
+    const wh=e.target.closest('[data-who]');
+    if(wh){ clearTimeout(whoTap); openProfile(wh.getAttribute('data-who')); return; }
     if(e.target.closest('.mm-box[data-rgn]')){ openRgnEdit(); return; }
     const ph=e.target.closest('[data-panel],[data-slot]');
     if(ph) openPanelEdit(ph); else openPageEdit();
@@ -658,6 +737,16 @@ function wireStage(){
   on(host,'mouseup',()=>setTimeout(applySelectionMark,0));
   on(host,'touchend',()=>setTimeout(applySelectionMark,350));
   on(document,'selectionchange',debounce(function(){ if(S.ui.mark&&IS_TOUCH) applySelectionMark(); },900));
+  /* 이름(또는 프사)을 누르면 그 캐릭터 프사를 빼고 / 다시 넣는다 — 두 번 누르기와 헷갈리지 않게 잠깐 기다린다 */
+  on(host,'click',function(e){
+    if(S.ui.mark||S.ui.split||!Preview.page) return;
+    const wh=e.target.closest('[data-who]'); if(!wh||!Preview.page.contains(wh)) return;
+    if(Date.now()-holdWho<900) return;
+    const sel=getSelection(); if(sel&&!sel.isCollapsed) return;
+    const name=wh.getAttribute('data-who');
+    clearTimeout(whoTap); whoTap=setTimeout(()=>toggleAvatar(name),e.detail>1?0:260);
+    if(e.detail>1) clearTimeout(whoTap);
+  });
   on(host,'click',function(e){
     if(!S.ui.mark) return;
     const sel=getSelection(); if(sel&&!sel.isCollapsed) return;

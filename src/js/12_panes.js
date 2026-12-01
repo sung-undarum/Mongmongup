@@ -204,6 +204,15 @@ function bgBar(){
   $('i',dot).style.background=sw;
   on(dot,'click',()=>{ S.ui.bgOpen=!S.ui.bgOpen; bgBar(); });
   b.appendChild(dot);
+  /* 사진이 들어가는 테마: 사진 변경 (기본 사진이 있는 테마는 되돌리기도) */
+  const slots=Themes.slots(th);
+  if(slots.length){
+    const pb=el('button','bgdot pic','<i>'+ico('img')+'</i><span>사진 변경</span>');
+    on(pb,'click',()=>changePhoto());
+    b.appendChild(pb);
+    const used=slots.filter(sl=>((S.doc.photos||{})[sl]||{}).asset);
+    if(used.length&&th.sampleImg){ const rb=el('button','bgdot txt','기본 사진'); rb.title='테마의 기본 사진으로 되돌리기'; on(rb,'click',()=>resetPhoto(used)); b.appendChild(rb); }
+  }
   if(!S.ui.bgOpen) return;
   const pill=el('div','bgpill');
   function chip(bg,title,fn,onx,cls){ const c=el('button','bgc'+(onx?' on':'')+(cls?' '+cls:'')); c.title=title; c.setAttribute('aria-label',title); if(bg) c.style.background=bg; on(c,'click',fn); pill.appendChild(c); return c; }
@@ -220,7 +229,7 @@ function bgBar(){
     free(th.memo.acc,applyMemoColor);
   }else{
     chip('','오버레이 끄기',()=>applyOvl(null),!th.ovl.on,'off');
-    if(th.box.auto==='region'&&th.ovl.mode==='box') chip('linear-gradient(135deg,#e6e6e6 50%,#2a2a2a 50%)','사진 따라 자동',()=>applyOvl('auto'),th.ovl.on&&th.ovl.color==='auto');
+    if(th.box.auto==='region'?th.ovl.mode==='box':!gray) chip('linear-gradient(135deg,#e6e6e6 50%,#2a2a2a 50%)','사진 따라 자동',()=>applyOvl('auto'),th.ovl.on&&th.ovl.color==='auto','auto');
     (gray?OVL_GRAYS:OVL_PRESETS).forEach(p=>chip(p[0],p[1],()=>applyOvl(p[0]),th.ovl.on&&lc(th.ovl.color)===p[0]));
     if(!gray) free(th.ovl.color,applyOvl);
     if(th.ovl.on){
@@ -271,13 +280,7 @@ async function applyTheme(id){
   S.page=0; S.ui.sel=null; S.ui.panel=null; S.ui.rgn=false; Preview.rgnDrag=null;
   refreshPanes(['theme','style','content']); refreshInspector();
   const th=TH();
-  /* 사진이 들어가는 테마는 매번 넣을 사진을 고른다 */
-  const slots=Themes.slots(th).filter(s=>!((S.doc.photos||{})[s]||{}).asset);
-  if(slots.length&&Settings.askPhoto&&S.doc.raw.trim()){
-    await sleep(80);
-    const a=await PhotoPick.open({kind:'photos',crop:'new',title:th.name+' — 넣을 사진 고르기'});
-    if(a) change(d=>{ d.photos=d.photos||{}; d.photos[slots[0]]=Object.assign({},d.photos[slots[0]]||{},{asset:a,ox:50,oy:50,zoom:1}); });
-  }
+  bgBar();
 }
 
 /* ---------- 꾸미기 (테마 안에서 바꾸는 값 — 테마마다 기억) ---------- */
@@ -393,7 +396,7 @@ function paneStyle(){
       row.appendChild(c);
     });
     g.body.appendChild(row);
-    UI.form([{p:'memo.top',l:'윗줄',t:'toggle'},{p:'memo.date',l:'날짜',t:'toggle'},{p:'memo.head',l:'제목',t:'text',ph:'비우면 글 제목'},{p:'memo.when',l:'날짜 글',t:'text',ph:'예: 12월 4일 오후 11:58',if:g=>g('memo.date')},
+    UI.form([{p:'memo.status',l:'상태 표시줄',t:'toggle'},{p:'memo.clock',l:'시각',t:'text',ph:'9:41',if:g=>g('memo.status')},{p:'memo.top',l:'윗줄',t:'toggle'},{p:'memo.home',l:'홈 막대',t:'toggle'},{p:'memo.date',l:'날짜',t:'toggle'},{p:'memo.head',l:'제목',t:'text',ph:'비우면 글 제목'},{p:'memo.when',l:'날짜 글',t:'text',ph:'비우면 지금 시각',if:g=>g('memo.date')},
       {p:'memo.tag',l:'꼬리표',t:'text',ph:'예: 일기'},{p:'memo.acc',l:'강조 색',t:'color'}],ovGet,ovSet,g.body);
     p.appendChild(g);
   }
@@ -438,7 +441,7 @@ function paneStyle(){
   ],ovGet,ovSet,g4.body);
   p.appendChild(g4);
 
-  const g6=UI.grp('뒤 그림 (아스키아트)',{fold:true,key:'art',open:th.art.on});
+  const g6=UI.grp('아스키아트 입력',{fold:true,key:'art',open:th.art.on});
   const ach=el('div','chips'); ach.style.marginBottom='6px';
   [['','없음']].concat(ART_NAMES).forEach(function(a){
     const onx=a[0]?(th.art.on&&!th.art.text&&th.art.preset===a[0]):!th.art.on;
@@ -447,8 +450,29 @@ function paneStyle(){
     ach.appendChild(c);
   });
   g6.body.appendChild(ach);
-  UI.form([{p:'art.op',l:'진하기',t:'slider',min:.03,max:1,step:.01,if:g=>g('art.on')},{p:'art.color',l:'색',t:'color',empty:true,extra:extra,if:g=>g('art.on')}],ovGet,ovSet,g6.body);
-  g6.body.appendChild(el('div','hint','직접 그린 그림은 테마 편집 → 뒤 그림에 붙여넣습니다.'));
+  /* 직접 입력 — 쓰면 바로 켜지고, 비우면 고른 견본으로 */
+  const ta=el('textarea','tx art-in'); ta.rows=6; ta.spellcheck=false; ta.value=th.art.text||''; ta.placeholder='여기에 아스키아트를 붙여넣거나 그려 넣으세요 (비우면 위 견본)';
+  on(ta,'input',debounce(function(){
+    const v=ta.value; ovSet('art.text',v);
+    if(v.trim()&&!TH().art.on){
+      ovSet('art.on',true); paneStyle();
+      const n=$('#paneStyle textarea.art-in'); if(n){ n.focus(); n.setSelectionRange(n.value.length,n.value.length); }
+    }
+  },350));
+  on(ta,'change',()=>paneStyle());
+  g6.body.appendChild(ta);
+  UI.form([
+    {p:'art.x',l:'가로 자리',t:'slider',min:0,max:100,step:1,u:'%',if:g=>g('art.on')},
+    {p:'art.y',l:'세로 자리',t:'slider',min:0,max:100,step:1,u:'%',if:g=>g('art.on')},
+    {p:'art.size',l:'크기',t:'slider',min:6,max:80,step:1,u:'px',if:g=>g('art.on')},
+    {p:'art.rot',l:'각도',t:'slider',min:-45,max:45,step:1,u:'°',if:g=>g('art.on')},
+    {p:'art.op',l:'진하기',t:'slider',min:.03,max:1,step:.01,if:g=>g('art.on')},
+    {p:'art.color',l:'색',t:'color',empty:true,extra:extra,if:g=>g('art.on')}],ovGet,ovSet,g6.body);
+  if(th.art.on){
+    const ar=el('div','row wrap'); ar.style.marginTop='4px';
+    [['가운데',50,50],['위',50,22],['아래',50,78],['왼쪽',24,50],['오른쪽',76,50]].forEach(q=>ar.appendChild(UI.btn(q[0],()=>{ ovSet('art.x',q[1]); ovSet('art.y',q[2]); paneStyle(); },'ghost')));
+    g6.body.appendChild(ar);
+  }
   p.appendChild(g6);
 
   if(th.term&&(th.term.on||th.term.frame||Themes.base(S.doc.theme).term)){
@@ -531,7 +555,6 @@ function paneSettings(){
   const gs=UI.grp('저장');
   gs.body.appendChild(UI.fld('PNG 배율',UI.seg([[1,'1×'],[2,'2×'],[3,'3×']],Settings.scale,v=>Set_.set('scale',+v))));
   gs.body.appendChild(UI.fld('기본 테마',UI.select(Themes.all().map(t=>({v:t.id,l:t.name})),Settings.defaultTheme,v=>{ Set_.set('defaultTheme',v); paneTheme(); })));
-  gs.body.appendChild(UI.fld('사진 테마 고르면 사진 묻기',UI.toggle(Settings.askPhoto,v=>Set_.set('askPhoto',v))));
   p.appendChild(gs);
 
   /* 글꼴 */

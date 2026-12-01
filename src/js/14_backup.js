@@ -8,6 +8,19 @@ const Backup={
   loadCfg:async function(){ const v=await Store.get('local:github'); if(v) this.cfg=Object.assign(this.cfg,v); },
   saveCfg:function(){ Store.set('local:github',this.cfg); },
   ready:function(){ const c=this.cfg; return !!(c.owner&&c.repo&&c.token); },
+  /* ‘아이디/저장소’ 한 줄 (주소 · /tree/브랜치 · /폴더 도 됨) */
+  parseLoc:function(s){
+    s=String(s||'').trim().replace(/^https?:\/\/(www\.)?github\.com\//i,'').replace(/\.git$/i,'').replace(/^\/+|\/+$/g,'');
+    const p=s.split('/').filter(Boolean); if(p.length<2) return null;
+    const o={owner:p[0],repo:p[1],branch:'',dir:''};
+    let rest=p.slice(2);
+    if(rest[0]==='tree'&&rest[1]){ o.branch=rest[1]; rest=rest.slice(2); }
+    o.dir=rest.join('/');
+    return o;
+  },
+  locText:function(){ const c=this.cfg; if(!c.owner||!c.repo) return ''; return c.owner+'/'+c.repo+(c.branchSet&&c.branch?'/tree/'+c.branch:'')+(c.dir&&c.dir!=='mongmongup-backup'?'/'+c.dir:''); },
+  /* 브랜치를 모르면 저장소의 기본 브랜치로 */
+  prep:async function(){ if(!this.cfg.branch){ await this.check(); this.saveCfg(); } },
   api:async function(path,opt){
     opt=opt||{};
     const r=await fetch('https://api.github.com'+path,{method:opt.method||'GET',cache:'no-store',
@@ -59,6 +72,7 @@ const Backup={
     if(!this.ready()){ if(manual) toast('깃헙 저장소와 토큰을 먼저 넣어 주세요','warn'); return; }
     if(this.busy) return; this.busy=true; this.status('백업 중…');
     try{
+      await this.prep();
       const rp=this.repoPath(), c=this.cfg;
       const head=await this.ensureRef();
       const commit=await this.api(rp+'/git/commits/'+head);
@@ -96,6 +110,7 @@ const Backup={
     if(!this.ready()){ toast('깃헙 저장소와 토큰을 먼저 넣어 주세요','warn'); return; }
     busy(true,'백업을 불러오는 중…');
     try{
+      await this.prep();
       const rp=this.repoPath(), c=this.cfg;
       const ref=await this.api(rp+'/git/ref/heads/'+encodeURIComponent(c.branch));
       const tr=await this.api(rp+'/git/trees/'+ref.object.sha+'?recursive=1');
@@ -153,13 +168,22 @@ const Backup={
     fr.appendChild(UI.btn(ico('file')+'백업 파일 불러오기',()=>self.importFile()));
     g.body.appendChild(fr);
     g.body.appendChild(el('div','cp-lbl','깃헙 자동 백업')).style.marginTop='14px';
-    const f=(l,k,ph,pw)=>{ const i=UI.text(c[k],v=>{ c[k]=v.trim(); self.saveCfg(); },{ph:ph}); if(pw) i.type='password'; g.body.appendChild(UI.fld(l,i)); };
-    f('소유자','owner','깃헙 아이디 또는 조직');
-    f('저장소','repo','예: my-backup');
-    f('브랜치','branch','main');
-    f('폴더','dir','mongmongup-backup');
-    f('토큰','token','ghp_… / github_pat_…',true);
-    g.body.appendChild(el('div','hint','토큰은 깃헙 설정 → Developer settings → Fine-grained token 에서, 이 저장소의 <b>Contents: Read and write</b> 권한으로 만드세요. 토큰은 이 기기에만 저장되고 백업 · 동기화에 섞이지 않습니다.'));
+    /* 위치와 토큰만: 둘 다 있으면 바로 연결을 확인한다 */
+    const tryLink=debounce(async function(){
+      if(!self.ready()) return;
+      try{ self.status('연결 확인 중…'); await self.check(); self.saveCfg(); self.status('연결됨 · '+c.owner+'/'+c.repo+' ('+c.branch+')'); }
+      catch(e){ self.status('연결 안 됨 — '+e.message); }
+    },600);
+    const loc=UI.text(this.locText(),v=>{
+      const o=self.parseLoc(v);
+      if(!o){ if(v.trim()) toast('아이디/저장소 모양으로 적어 주세요','warn'); return; }
+      c.owner=o.owner; c.repo=o.repo; c.branch=o.branch; c.branchSet=!!o.branch; c.dir=o.dir||'mongmongup-backup';
+      self.saveCfg(); loc.value=self.locText(); tryLink();
+    },{ph:'아이디/저장소   예) myname/my-backup'});
+    g.body.appendChild(UI.fld('저장소 위치',loc,{hint:'깃헙 주소를 그대로 붙여도 됩니다. 저장소 안 폴더를 정하려면 아이디/저장소/폴더 (기본: mongmongup-backup).'}));
+    const tk=UI.text(c.token,v=>{ c.token=v.trim(); self.saveCfg(); tryLink(); },{ph:'ghp_… / github_pat_…'}); tk.type='password';
+    g.body.appendChild(UI.fld('토큰',tk));
+    g.body.appendChild(el('div','hint','토큰은 깃헙 설정 → Developer settings → Fine-grained token 에서, 이 저장소의 <b>Contents: Read and write</b> 권한으로 만드세요. 브랜치는 저장소의 기본 브랜치를 씁니다. 토큰은 이 기기에만 저장되고 백업 · 동기화에 섞이지 않습니다.'));
     g.body.appendChild(UI.fld('바꿀 때마다 자동 백업',UI.toggle(c.auto,v=>{ c.auto=v; self.saveCfg(); if(v) self.auto(); })));
     const br=el('div','row wrap'); br.style.marginTop='6px';
     br.appendChild(UI.btn('연결 확인',async()=>{ try{ busy(true,'확인 중…'); await self.check(); self.saveCfg(); toast('연결됐습니다 — 쓸 수 있습니다'); }catch(e){ toast(e.message,'warn'); } finally{ busy(false); } }));

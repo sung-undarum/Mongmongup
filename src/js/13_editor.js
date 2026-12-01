@@ -265,7 +265,7 @@ function themeEditor(box){
     {p:'frame.w',l:'두께',t:'slider',min:1,max:30,step:.5,u:'px',if:g=>g('frame.on')},{p:'frame.color',l:'색',t:'color',alpha:true,if:g=>g('frame.on')},{p:'frame.radius',l:'둥글기',t:'slider',min:0,max:120,step:1,u:'px',if:g=>g('frame.on')}
   ],gx);
 
-  const gart=G('뒤 그림 (아스키아트)','art',th.art.on);
+  const gart=G('아스키아트 입력','art',th.art.on);
   gart.appendChild(el('p','grp-d','글 뒤에 옅게 깔리는 글자 그림입니다. 견본을 고르거나 직접 그려 넣으세요.'));
   const ach=el('div','chips');
   ART_NAMES.forEach(function(a){ const c=el('button','chip'+(th.art.on&&!th.art.text&&th.art.preset===a[0]?' on':''),esc(a[1])); on(c,'click',()=>{ ovSet('art.on',true); ovSet('art.text',''); ovSet('art.preset',a[0]); refreshInspector(); }); ach.appendChild(c); });

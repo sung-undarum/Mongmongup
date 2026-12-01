@@ -15,10 +15,15 @@ async function prepareAssets(doc,th){
     if(ph&&ph.asset) jobs.push(Photo.make(ph.asset,f));
     else if(th.sampleImg) jobs.push(Photo.sampleUrlReady(th.sampleImg,f));
   }
-  (th.panels||[]).forEach(p=>{ const ph=(doc.photos||{})[p.slot]; if(ph&&ph.asset) jobs.push(Photo.make(ph.asset,Object.assign({},T0.bg.photo,{filter:ph.filter||p.filter||'none'}))); });
+  (th.panels||[]).forEach(p=>{ const ph=(doc.photos||{})[p.slot], f=Object.assign({},T0.bg.photo,{filter:(ph&&ph.filter)||p.filter||'none'});
+    if(ph&&ph.asset) jobs.push(Photo.make(ph.asset,f)); else if(th.sampleImg) jobs.push(Photo.sampleUrlReady(th.sampleImg,f)); });
   (doc.panels||[]).forEach(p=>{ if(p.asset) jobs.push(Photo.make(p.asset,Object.assign({},T0.bg.photo,{filter:p.filter||'none'}))); });
   (doc.stickers||[]).forEach(s=>jobs.push(Stk.ready(s)));
   await Promise.all(jobs.map(j=>Promise.resolve(j).catch(()=>null)));
+  if(th.bg.type==='photo'&&th.box.auto!=='region'&&th.ovl.on&&th.ovl.color==='auto'){
+    const B=bgSource(doc,th), W=th.page.w||1080, H=th.page.h>0?th.page.h:Math.round(W*1.25);
+    if(B.src) await Photo.toneReady(B.src,W,H,B.o).catch(()=>null);
+  }
   if(th.box.auto==='region'&&th.bg.type==='photo'&&th.page.h>0){
     const B=bgSource(doc,th);
     await Photo.regionReady(B.src,th.page.w,th.page.h,Object.assign({th:regionTh(B.f)},B.o)).catch(()=>null);

@@ -44,12 +44,6 @@ async function pasteFromClipboard(){
 }
 async function onFreshText(){
   if(Themes.exists(Settings.defaultTheme)&&S.doc.theme!==Settings.defaultTheme){ S.doc.theme=Settings.defaultTheme; saveDoc(); refreshPanes(['theme','style']); favBar(); }
-  const th=TH(), slots=Themes.slots(th).filter(s=>!((S.doc.photos||{})[s]||{}).asset);
-  if(slots.length&&Settings.askPhoto){
-    await sleep(150);
-    const a=await PhotoPick.open({kind:'photos',crop:'new',title:th.name+' — 넣을 사진 고르기'});
-    if(a) change(d=>{ d.photos=d.photos||{}; d.photos[slots[0]]=Object.assign({},d.photos[slots[0]]||{},{asset:a,ox:50,oy:50,zoom:1}); });
-  }
 }
 
 /* ---------- 저장 ---------- */
@@ -57,7 +51,7 @@ async function doExport(o){
   o=o||{};
   if(!S.doc.raw.trim()){ toast('먼저 글을 넣어 주세요','warn'); return; }
   const th=TH();
-  const empty=Themes.slots(th).filter(s=>!((S.doc.photos||{})[s]||{}).asset).length+(S.doc.panels||[]).filter(p=>!p.asset).length;
+  const empty=Themes.slots(th).filter(s=>!((S.doc.photos||{})[s]||{}).asset&&!th.sampleImg).length+(S.doc.panels||[]).filter(p=>!p.asset).length;
   if(empty){
     const v=await Modal.choice('사진을 아직 안 골랐습니다','지금은 대신 무늬가 깔려 있습니다.',[{t:'사진 고르기',v:'pick'},{t:'무늬 그대로 저장',v:'go'}]);
     if(!v) return;
