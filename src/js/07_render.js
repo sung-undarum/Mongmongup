@@ -819,8 +819,15 @@ function buildPage(blocks,ctx,pi,total){
   applyMarks(page,ctx);
   return page;
 }
+/* 오버레이 칠: 단색 / 투명 → 색 그라데이션(fade) / 자유 그라데이션(grad, 테마 편집) */
+const OVL_DIR={down:180,up:0,right:90,left:270};
 function ovlFill(n,o){
   if(o.fill==='grad'){ n.style.background=gradCss(o.grad); n.style.opacity=o.op; }
+  else if(o.fill==='fade'){
+    const c=o.color==='auto'?'#000000':o.color, a=OVL_DIR[o.gdir||'down'], f=clamp(+o.gfrom||0,0,95);
+    /* 시작점까지는 투명, 거기서 끝까지 부드럽게 (가운데쯤 한 번 더 짚어 띠가 지지 않게) */
+    n.style.background='linear-gradient('+(a==null?180:a)+'deg,'+withAlpha(c,0)+' '+f+'%,'+withAlpha(c,o.op*.45)+' '+round(f+(100-f)*.55,1)+'%,'+withAlpha(c,o.op)+' 100%)';
+  }
   else n.style.background=withAlpha(o.color,o.op);
 }
 function posAbs(n,pos,mx,my){

@@ -205,7 +205,7 @@ function bgBar(){
   let sw;
   if(kind==='chat') sw='linear-gradient(135deg,'+th.chat.bg+' 50%,'+th.chat.meBg+' 50%)';
   else if(kind==='memo') sw='linear-gradient(135deg,'+th.memo.bg+' 50%,'+th.memo.acc+' 50%)';
-  else if(kind==='ovl') sw=th.ovl.on?(th.ovl.color==='auto'?'linear-gradient(135deg,#e6e6e6 50%,#2a2a2a 50%)':th.ovl.color):'transparent';
+  else if(kind==='ovl') sw=th.ovl.on?(th.ovl.color==='auto'?'linear-gradient(135deg,#e6e6e6 50%,#2a2a2a 50%)':th.ovl.fill==='fade'?'linear-gradient(180deg,'+withAlpha(th.ovl.color,0)+','+th.ovl.color+')':th.ovl.color):'transparent';
   else sw=th.bg.type==='grad'?gradCss(Object.assign({},th.bg.grad,{kind:'linear',angle:135})):th.bg.type==='pattern'?th.bg.pat.bg:th.bg.color;
   dot.innerHTML='<i></i><span>'+{bg:'배경',chat:'채팅 색',memo:'메모 색',ovl:'오버레이'}[kind]+'</span>';
   $('i',dot).style.background=sw;
@@ -324,7 +324,24 @@ function bgBar(){
     (gray?OVL_GRAYS:OVL_PRESETS).forEach(p=>chip(p[0],p[1],()=>applyOvl(p[0]),th.ovl.on&&lc(th.ovl.color)===p[0]));
     if(!gray) free(th.ovl.color,applyOvl);
     if(th.ovl.on){
-      pill.appendChild(el('span','lbl','진하기'));
+      /* 칠: 단색 / 그라데이션(투명 → 색) */
+      const fade=th.ovl.fill==='fade', row=el('div','bg-row');
+      row.appendChild(el('span','lbl','칠'));
+      row.appendChild(UI.seg([['solid','단색'],['fade','그라데이션']],fade?'fade':'solid',v=>{
+        Themes.setOv(S.doc.theme,'ovl.fill',v);
+        if(v==='fade'&&!(th.ovl.op>=.5)) Themes.setOv(S.doc.theme,'ovl.op',.85);   /* 그라데이션은 끝이 진해야 보인다 */
+        themeCommit(); bgBar();
+      }));
+      pill.appendChild(row);
+      if(fade){
+        const r2=el('div','bg-row');
+        r2.appendChild(el('span','lbl','짙어지는 쪽'));
+        r2.appendChild(UI.seg([['down','↓ 아래'],['up','↑ 위'],['right','→ 오른쪽'],['left','← 왼쪽']],th.ovl.gdir||'down',v=>{ setOv('ovl.gdir',v); bgBar(); }));
+        pill.appendChild(r2);
+        pill.appendChild(el('span','lbl','시작'));
+        pill.appendChild(UI.slider({min:0,max:90,step:1,value:th.ovl.gfrom==null?25:th.ovl.gfrom,unit:'%',noSteps:true,onInput:v=>setOv('ovl.gfrom',v,true),onChange:v=>setOv('ovl.gfrom',v)}));
+      }
+      pill.appendChild(el('span','lbl',fade?'끝 진하기':'진하기'));
       pill.appendChild(UI.slider({min:0,max:1,step:.01,value:th.ovl.op,noSteps:true,onInput:v=>setOv('ovl.op',v,true),onChange:v=>setOv('ovl.op',v)}));
     }
   }
@@ -371,7 +388,7 @@ function applyMemoColor(v){ const id=S.doc.theme; Themes.setOv(id,'memo.acc',v);
 function applyOvl(c){
   const id=S.doc.theme, th=TH();
   if(!c){ Themes.setOv(id,'ovl.on',false); themeCommit(); return; }
-  Themes.setOv(id,'ovl.on',true); Themes.setOv(id,'ovl.color',c); Themes.setOv(id,'ovl.fill','solid');
+  Themes.setOv(id,'ovl.on',true); Themes.setOv(id,'ovl.color',c); Themes.setOv(id,'ovl.fill',th.ovl.fill==='fade'?'fade':'solid');   /* 그라데이션이면 색만 바꾼다 */
   if(!(th.ovl.op>.05)) Themes.setOv(id,'ovl.op',.35);
   /* 글상자 바탕이 진하게 깔려 있으면 글자는 그 바탕을 따른다 (오버레이로 바꾸지 않음) */
   const onBox=th.box.fill&&th.box.fill.on&&(th.box.fill.op==null||th.box.fill.op>=.5);

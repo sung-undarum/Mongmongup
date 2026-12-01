@@ -163,8 +163,10 @@ function themeEditor(box){
   form([
     {p:'ovl.on',l:'켜기',t:'toggle'},
     {p:'ovl.mode',l:'방식',t:'seg',opts:[['full','오버레이 채우기'],['box','글상자에 여백 주기']],wide:true,stack:true,if:g=>g('ovl.on')},
-    {p:'ovl.fill',l:'칠',t:'seg',opts:[['solid','단색'],['grad','그라데이션']],if:g=>g('ovl.on')},
+    {p:'ovl.fill',l:'칠',t:'seg',opts:[['solid','단색'],['fade','투명→색'],['grad','자유 그라데이션']],if:g=>g('ovl.on')},
     {p:'ovl.color',l:'색',t:'color',extra:extra,if:g=>g('ovl.on')&&g('ovl.fill')!=='grad'},
+    {p:'ovl.gdir',l:'짙어지는 쪽',t:'seg',opts:[['down','↓'],['up','↑'],['right','→'],['left','←']],if:g=>g('ovl.on')&&g('ovl.fill')==='fade'},
+    {p:'ovl.gfrom',l:'시작',t:'slider',min:0,max:90,step:1,u:'%',if:g=>g('ovl.on')&&g('ovl.fill')==='fade'},
     {p:'ovl.grad',l:'그라데이션 (중간색 더하기)',t:'grad',if:g=>g('ovl.on')&&g('ovl.fill')==='grad'},
     {p:'ovl.grad.angle',l:'각도',t:'slider',min:0,max:360,step:1,u:'°',if:g=>g('ovl.on')&&g('ovl.fill')==='grad'},
     {p:'ovl.op',l:'진하기',t:'slider',min:0,max:1,step:.01,if:g=>g('ovl.on')},

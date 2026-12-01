@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.0837 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.0848 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='20261201.0837';
+const VERSION='20261201.0848';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -1308,7 +1308,7 @@ const T0={
     photo:{filter:'none',duoA:'#1e1e1e',duoB:'#bdbdbd',th:50,blur:0,bright:100,contrast:100,sat:100,ox:50,oy:50,zoom:1}},
   sample:{a:'#dbe6ea',b:'#6d8894'},
   sampleImg:'',
-  ovl:{on:false,mode:'full',fill:'solid',color:'#000000',op:.3,inset:60,radius:0,
+  ovl:{on:false,mode:'full',fill:'solid',color:'#000000',op:.3,inset:60,radius:0,gdir:'down',gfrom:25,
     grad:{kind:'linear',angle:180,cx:50,cy:50,stops:[{c:'#00000000',p:0},{c:'#000000',p:100}]}},
   panels:[],
   box:{w:0,auto:'',ah:'center',av:'middle',x:0,y:0,color:'',pad:{t:0,r:0,b:0,l:0},fill:{on:false,color:'#ffffff',op:.88,radius:20,bw:0,bc:'#000000',mode:'text',inset:56}},
@@ -3053,8 +3053,15 @@ function buildPage(blocks,ctx,pi,total){
   applyMarks(page,ctx);
   return page;
 }
+/* 오버레이 칠: 단색 / 투명 → 색 그라데이션(fade) / 자유 그라데이션(grad, 테마 편집) */
+const OVL_DIR={down:180,up:0,right:90,left:270};
 function ovlFill(n,o){
   if(o.fill==='grad'){ n.style.background=gradCss(o.grad); n.style.opacity=o.op; }
+  else if(o.fill==='fade'){
+    const c=o.color==='auto'?'#000000':o.color, a=OVL_DIR[o.gdir||'down'], f=clamp(+o.gfrom||0,0,95);
+    /* 시작점까지는 투명, 거기서 끝까지 부드럽게 (가운데쯤 한 번 더 짚어 띠가 지지 않게) */
+    n.style.background='linear-gradient('+(a==null?180:a)+'deg,'+withAlpha(c,0)+' '+f+'%,'+withAlpha(c,o.op*.45)+' '+round(f+(100-f)*.55,1)+'%,'+withAlpha(c,o.op)+' 100%)';
+  }
   else n.style.background=withAlpha(o.color,o.op);
 }
 function posAbs(n,pos,mx,my){
@@ -5298,7 +5305,7 @@ function bgBar(){
   let sw;
   if(kind==='chat') sw='linear-gradient(135deg,'+th.chat.bg+' 50%,'+th.chat.meBg+' 50%)';
   else if(kind==='memo') sw='linear-gradient(135deg,'+th.memo.bg+' 50%,'+th.memo.acc+' 50%)';
-  else if(kind==='ovl') sw=th.ovl.on?(th.ovl.color==='auto'?'linear-gradient(135deg,#e6e6e6 50%,#2a2a2a 50%)':th.ovl.color):'transparent';
+  else if(kind==='ovl') sw=th.ovl.on?(th.ovl.color==='auto'?'linear-gradient(135deg,#e6e6e6 50%,#2a2a2a 50%)':th.ovl.fill==='fade'?'linear-gradient(180deg,'+withAlpha(th.ovl.color,0)+','+th.ovl.color+')':th.ovl.color):'transparent';
   else sw=th.bg.type==='grad'?gradCss(Object.assign({},th.bg.grad,{kind:'linear',angle:135})):th.bg.type==='pattern'?th.bg.pat.bg:th.bg.color;
   dot.innerHTML='<i></i><span>'+{bg:'배경',chat:'채팅 색',memo:'메모 색',ovl:'오버레이'}[kind]+'</span>';
   $('i',dot).style.background=sw;
@@ -5417,7 +5424,24 @@ function bgBar(){
     (gray?OVL_GRAYS:OVL_PRESETS).forEach(p=>chip(p[0],p[1],()=>applyOvl(p[0]),th.ovl.on&&lc(th.ovl.color)===p[0]));
     if(!gray) free(th.ovl.color,applyOvl);
     if(th.ovl.on){
-      pill.appendChild(el('span','lbl','진하기'));
+      /* 칠: 단색 / 그라데이션(투명 → 색) */
+      const fade=th.ovl.fill==='fade', row=el('div','bg-row');
+      row.appendChild(el('span','lbl','칠'));
+      row.appendChild(UI.seg([['solid','단색'],['fade','그라데이션']],fade?'fade':'solid',v=>{
+        Themes.setOv(S.doc.theme,'ovl.fill',v);
+        if(v==='fade'&&!(th.ovl.op>=.5)) Themes.setOv(S.doc.theme,'ovl.op',.85);   /* 그라데이션은 끝이 진해야 보인다 */
+        themeCommit(); bgBar();
+      }));
+      pill.appendChild(row);
+      if(fade){
+        const r2=el('div','bg-row');
+        r2.appendChild(el('span','lbl','짙어지는 쪽'));
+        r2.appendChild(UI.seg([['down','↓ 아래'],['up','↑ 위'],['right','→ 오른쪽'],['left','← 왼쪽']],th.ovl.gdir||'down',v=>{ setOv('ovl.gdir',v); bgBar(); }));
+        pill.appendChild(r2);
+        pill.appendChild(el('span','lbl','시작'));
+        pill.appendChild(UI.slider({min:0,max:90,step:1,value:th.ovl.gfrom==null?25:th.ovl.gfrom,unit:'%',noSteps:true,onInput:v=>setOv('ovl.gfrom',v,true),onChange:v=>setOv('ovl.gfrom',v)}));
+      }
+      pill.appendChild(el('span','lbl',fade?'끝 진하기':'진하기'));
       pill.appendChild(UI.slider({min:0,max:1,step:.01,value:th.ovl.op,noSteps:true,onInput:v=>setOv('ovl.op',v,true),onChange:v=>setOv('ovl.op',v)}));
     }
   }
@@ -5464,7 +5488,7 @@ function applyMemoColor(v){ const id=S.doc.theme; Themes.setOv(id,'memo.acc',v);
 function applyOvl(c){
   const id=S.doc.theme, th=TH();
   if(!c){ Themes.setOv(id,'ovl.on',false); themeCommit(); return; }
-  Themes.setOv(id,'ovl.on',true); Themes.setOv(id,'ovl.color',c); Themes.setOv(id,'ovl.fill','solid');
+  Themes.setOv(id,'ovl.on',true); Themes.setOv(id,'ovl.color',c); Themes.setOv(id,'ovl.fill',th.ovl.fill==='fade'?'fade':'solid');   /* 그라데이션이면 색만 바꾼다 */
   if(!(th.ovl.op>.05)) Themes.setOv(id,'ovl.op',.35);
   /* 글상자 바탕이 진하게 깔려 있으면 글자는 그 바탕을 따른다 (오버레이로 바꾸지 않음) */
   const onBox=th.box.fill&&th.box.fill.on&&(th.box.fill.op==null||th.box.fill.op>=.5);
@@ -6067,8 +6091,10 @@ function themeEditor(box){
   form([
     {p:'ovl.on',l:'켜기',t:'toggle'},
     {p:'ovl.mode',l:'방식',t:'seg',opts:[['full','오버레이 채우기'],['box','글상자에 여백 주기']],wide:true,stack:true,if:g=>g('ovl.on')},
-    {p:'ovl.fill',l:'칠',t:'seg',opts:[['solid','단색'],['grad','그라데이션']],if:g=>g('ovl.on')},
+    {p:'ovl.fill',l:'칠',t:'seg',opts:[['solid','단색'],['fade','투명→색'],['grad','자유 그라데이션']],if:g=>g('ovl.on')},
     {p:'ovl.color',l:'색',t:'color',extra:extra,if:g=>g('ovl.on')&&g('ovl.fill')!=='grad'},
+    {p:'ovl.gdir',l:'짙어지는 쪽',t:'seg',opts:[['down','↓'],['up','↑'],['right','→'],['left','←']],if:g=>g('ovl.on')&&g('ovl.fill')==='fade'},
+    {p:'ovl.gfrom',l:'시작',t:'slider',min:0,max:90,step:1,u:'%',if:g=>g('ovl.on')&&g('ovl.fill')==='fade'},
     {p:'ovl.grad',l:'그라데이션 (중간색 더하기)',t:'grad',if:g=>g('ovl.on')&&g('ovl.fill')==='grad'},
     {p:'ovl.grad.angle',l:'각도',t:'slider',min:0,max:360,step:1,u:'°',if:g=>g('ovl.on')&&g('ovl.fill')==='grad'},
     {p:'ovl.op',l:'진하기',t:'slider',min:0,max:1,step:.01,if:g=>g('ovl.on')},
