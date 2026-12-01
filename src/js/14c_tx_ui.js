@@ -408,7 +408,6 @@ function txPaneName(){
   const gc=UI.grp(story?'캐릭터 응답':'캐릭터');
   gc.body.appendChild(who(story?'기본 화자':'캐릭터','sp.char',story?'비우면 이름 없이':'비우면 ‘캐릭터’',story?'이름: 대사 · [이름] · ■ 이름 줄 · 이름 "대사" 를 읽어 대사마다 화자를 붙입니다':''));
   if(story){
-    gc.body.appendChild(UI.fld('앞 지문으로 짐작',UI.toggle(sp.guess,v=>txSetF('sp.guess',v)),{hint:'대사 앞에 이름이 없는 글에서만: 앞뒤 지문에 나온 이름으로 짐작합니다. 이름 | 대사 처럼 이름을 붙여 쓴 글은 붙은 이름만 씁니다'}));
     const nr=el('div','tx-sub');
     nr.appendChild(UI.fld('지문에도 이름표',UI.toggle(sp.narr.label,v=>txSetF('sp.narr.label',v)),{hint:'나레이션을 화자처럼 따로 표시합니다'}));
     if(sp.narr.label) nr.appendChild(who('지문','sp.narr','나레이션',''));

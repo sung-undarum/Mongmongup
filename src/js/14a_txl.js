@@ -41,6 +41,8 @@ function parseRofanChatChunks(root){
   const pushChunksFromElement = (el, baseOwner, baseOwnerWeak) => {
     const blockId = getElementBlockId(el) || ("b" + (blockSeq++));
     const baseKind = getElementKindHint(el);
+    /* 앱이 만든 발췌 파일: 대사 블록마다 화자 표식(data-speaker)이 붙고 글에서는 「이름 |」 를 떼어 둔다 */
+    const speaker = String((el.getAttribute && el.getAttribute("data-speaker")) || "").trim();
     const baseFromDetails = isInsideDetailsElement(el);
     const start = chunks.length;
     let buffer = "";
@@ -51,18 +53,27 @@ function parseRofanChatChunks(root){
     let bufferFromDetails = false;
 
     const flush = () => {
-      const text = normalizeParagraphText(buffer);
+      let text = normalizeParagraphText(buffer);
+      const kind = bufferKind || baseKind || "normal";
+      let who = "";
+      if(text && speaker && kind === "normal"){
+        who = speaker;
+        /* 예전 앱이 글 앞에 적어 넘긴 「이름 | 」 는 떼어 낸다(이름표로 다시 붙는다) */
+        if(text.indexOf(speaker) === 0){ const m = /^\s*[|｜:：]\s*/.exec(text.slice(speaker.length)); if(m) text = text.slice(speaker.length + m[0].length); }
+      }
       if(text){
-        chunks.push({
+        const chunk = {
           id: "c" + (chunkSeq++),
-          kind: bufferKind || baseKind || "normal",
+          kind,
           text,
           owner: bufferOwner || "",
           color: bufferColor || "",
           fromTable: bufferFromTable,
           fromDetails: bufferFromDetails,
           blockId
-        });
+        };
+        if(who) chunk.who = who;
+        chunks.push(chunk);
       }
       buffer = "";
       bufferKind = null;

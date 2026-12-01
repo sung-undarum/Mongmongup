@@ -55,6 +55,50 @@ function trimCanvas(c,th){
   return o;
 }
 
+/* ---------- 사진 처리 기억(기기에 남김) ----------
+   흑백 판화 등 사진 효과 처리본(data:) · 사진 명도 · 판화 글 자리 찾기 결과를 열쇠별로 둔다.
+   페이지를 다시 열어도(앱을 다시 켜도) 같은 사진 · 같은 효과면 처리를 건너뛴다(예전에는 페이지가 살아 있는 동안만).
+   라이브러리 저장소(mongmongup)와 다른 데이터베이스 — 열 때 모두 읽기 · 백업 · 동기화에 끼지 않는다.
+   크기 제한: 모두 40MB · 60개, 넘으면 오래 안 쓴 것부터 버린다 */
+const PhotoDisk=(function(){
+  const DB='mongmongup-cache', ST='photo', MAX=40*1024*1024, MAXN=60;
+  let dbp=null, idx=null;
+  function db(){
+    if(dbp) return dbp;
+    dbp=new Promise(function(res,rej){
+      try{
+        if(ENV.offscreen||!window.indexedDB) return rej(new Error('no idb'));
+        const r=indexedDB.open(DB,1);
+        r.onupgradeneeded=()=>{ if(!r.result.objectStoreNames.contains(ST)) r.result.createObjectStore(ST); };
+        r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error);
+      }catch(e){ rej(e); }
+    });
+    dbp.catch(()=>{});
+    return dbp;
+  }
+  function req(mode,fn){
+    return db().then(d=>new Promise(function(res,rej){
+      const t=d.transaction(ST,mode), r=fn(t.objectStore(ST));
+      t.oncomplete=()=>res(r&&r.result); t.onerror=t.onabort=()=>rej(t.error);
+    }));
+  }
+  function index(){ if(!idx) idx=req('readonly',st=>st.get('#idx')).then(v=>v&&typeof v==='object'?v:{}).catch(()=>({})); return idx; }
+  return {
+    get:function(k){ return req('readonly',st=>st.get('p:'+k)).then(v=>v==null?undefined:v).catch(()=>undefined); },
+    put:function(k,v,n){
+      n=n||(typeof v==='string'?v.length:2048);
+      if(n>MAX/4) return Promise.resolve();
+      return index().then(function(I){
+        I['p:'+k]=[Date.now(),n];
+        const keys=Object.keys(I).sort((a,b)=>I[a][0]-I[b][0]), drop=[];
+        let tot=keys.reduce((a,x)=>a+I[x][1],0);
+        while(keys.length>1&&(tot>MAX||keys.length>MAXN)){ const x=keys.shift(); tot-=I[x][1]; drop.push(x); delete I[x]; }
+        return req('readwrite',st=>{ st.put(v,'p:'+k); drop.forEach(x=>st.delete(x)); st.put(I,'#idx'); });
+      }).catch(()=>{});
+    }
+  };
+})();
+
 /* ---------- 사진 필터 ---------- */
 function hexRgb(h){ const c=parseColor(h); return [c.r,c.g,c.b]; }
 const Photo={
@@ -75,12 +119,16 @@ const Photo={
     if(this.cache[k]) return Promise.resolve(this.cache[k]);
     if(this.jobs[k]) return this.jobs[k];
     const self=this;
-    this.jobs[k]=loadImage(Assets.url(id)).then(function(im){
-      const c=toCanvas(im,2400);
-      self.apply(c,f);
-      const out=canvasOut(c,false,.93);
-      self.cache[k]=out; delete self.jobs[k];
-      return out;
+    this.jobs[k]=PhotoDisk.get('m|'+k).then(function(hit){
+      if(hit){ self.cache[k]=hit; delete self.jobs[k]; return hit; }
+      return loadImage(Assets.url(id)).then(function(im){
+        const c=toCanvas(im,2400);
+        self.apply(c,f);
+        const out=canvasOut(c,false,.93);
+        self.cache[k]=out; delete self.jobs[k];
+        PhotoDisk.put('m|'+k,out);
+        return out;
+      });
     }).catch(()=>{ delete self.jobs[k]; return ''; });
     return this.jobs[k];
   },
@@ -133,11 +181,16 @@ const Photo={
     const k='U|'+url+'|'+this.key('',f||{}), self=this;
     if(this.cache[k]) return Promise.resolve(this.cache[k]);
     if(this.urlJobs[k]) return this.urlJobs[k];
-    this.urlJobs[k]=loadImage(BASE+url).then(function(im){
-      const c=toCanvas(im,1600);
-      if(f&&!self.plain(f)) self.apply(c,f);
-      self.cache[k]=c.toDataURL('image/jpeg',.9); delete self.urlJobs[k];
-      return self.cache[k];
+    const dk='u|'+VERSION+'|'+k;   /* 사이트가 바뀌면 견본 사진도 바뀔 수 있다 */
+    this.urlJobs[k]=PhotoDisk.get(dk).then(function(hit){
+      if(hit){ self.cache[k]=hit; delete self.urlJobs[k]; return hit; }
+      return loadImage(BASE+url).then(function(im){
+        const c=toCanvas(im,1600);
+        if(f&&!self.plain(f)) self.apply(c,f);
+        self.cache[k]=c.toDataURL('image/jpeg',.9); delete self.urlJobs[k];
+        if(f&&!self.plain(f)) PhotoDisk.put(dk,self.cache[k]);
+        return self.cache[k];
+      });
     }).catch(function(){ delete self.urlJobs[k]; return ''; });
     return this.urlJobs[k];
   },
@@ -187,7 +240,10 @@ Photo.toneKey=function(src,W,H,o){ return hash(src.length+'|'+src.slice(-80))+'|
 Photo.tone=function(src,W,H,o){
   const k=this.toneKey(src,W,H,o), self=this;
   if(k in this.tones) return this.tones[k];
-  if(!this.tjobs[k]) this.tjobs[k]=loadImage(src).then(function(im){ self.tones[k]=measureTone(im,W,H,o); delete self.tjobs[k]; if(typeof scheduleRender==='function'&&!ENV.offscreen) scheduleRender(); return self.tones[k]; })
+  if(!this.tjobs[k]) this.tjobs[k]=PhotoDisk.get('t|'+k).then(function(hit){
+      if(hit) return hit;
+      return loadImage(src).then(function(im){ const t=measureTone(im,W,H,o); PhotoDisk.put('t|'+k,t,64); return t; });
+    }).then(function(t){ self.tones[k]=t; delete self.tjobs[k]; if(typeof scheduleRender==='function'&&!ENV.offscreen) scheduleRender(); return t; })
     .catch(function(){ self.tones[k]=null; delete self.tjobs[k]; return null; });
   return null;
 };
@@ -202,7 +258,14 @@ Photo.regionKey=function(src,W,H,o){ return hash(src.length+'|'+src.slice(-80))+
 Photo.region=function(src,W,H,o){
   const k=this.regionKey(src,W,H,o), self=this;
   if(k in this.regions) return this.regions[k];
-  if(!this.rjobs[k]) this.rjobs[k]=loadImage(src).then(function(im){ self.regions[k]=findRegion(im,W,H,o); delete self.rjobs[k]; if(typeof scheduleRender==='function'&&!ENV.offscreen) scheduleRender(); return self.regions[k]; })
+  if(!this.rjobs[k]) this.rjobs[k]=PhotoDisk.get('r|'+k).then(function(hit){
+      if(hit&&hit.grid&&hit.grid.I) return {grid:{cols:hit.grid.cols,rows:hit.grid.rows,I:Float64Array.from(hit.grid.I)},tone:hit.tone};
+      return loadImage(src).then(function(im){
+        const R=findRegion(im,W,H,o);
+        PhotoDisk.put('r|'+k,{grid:{cols:R.grid.cols,rows:R.grid.rows,I:Array.from(R.grid.I)},tone:R.tone},R.grid.I.length*8);
+        return R;
+      });
+    }).then(function(R){ self.regions[k]=R; delete self.rjobs[k]; if(typeof scheduleRender==='function'&&!ENV.offscreen) scheduleRender(); return R; })
     .catch(function(){ self.regions[k]=null; delete self.rjobs[k]; return null; });
   return null;
 };

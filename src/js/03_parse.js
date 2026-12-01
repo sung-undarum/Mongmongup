@@ -214,6 +214,105 @@ const LEAD_SEP=/^\s*[:：|｜Ιǀ│┃∣¦ㅣ»›]\s*/;
 const NAME_SEP_LINE=new RegExp('^\\s*\\**\\s*([^\\s"“”\'‘’「」『』(\\[<#*'+SEP_CH+'][^"“”\'‘’「『\\n*'+SEP_CH+']{0,15}?)\\s*\\**\\s*(?:\\|\\||>>|->|[|｜:：>›»▶▷►→~∥Ιǀ│┃∣¦ㅣ])\\s*\\**\\s*$');
 const DLG_START=/^\s*\**\s*[“"「『‘'«]/;
 function nameSepLine(L){ const m=NAME_SEP_LINE.exec(String(L||'')); return m&&okName(m[1])?m[1].trim():''; }
+
+/* ---------- 예시로 배운 읽는 방법 ----------
+   예시 한 덩어리(화자 이름부터 대사 끝까지, 해석이 있으면 해석까지)와 그 화자 이름 → 규칙
+   {id, head:'inline'|'line', pre, post, gloss:null|{pre,post}|{ko:true}, name, ex}
+   · inline : 이름 + 꾸밈 + 대사가 한 줄      【프로메테우스】 "…"  /  프로메테우스 » "…"
+   · line   : 이름(+꾸밈)만 한 줄, 다음 줄이 대사   ⟪프로메테우스⟫ ↵ "…"
+   · gloss  : 대사 뒤 해석 줄의 꼴 — 앞뒤 꾸밈((…) · → …)이 있으면 그것, 없으면 외국어 대사 뒤 한국어 줄
+   별표(**)는 꾸밈으로 보지 않는다(텍스트 발췌는 굵게 표시를 먼저 걷는다) */
+const RULE_OPEN=/^[“"「『‘'«(（\[]/;
+function ruleLit(s){
+  return String(s||'').replace(/\*/g,'').trim().split(/\s+/).filter(Boolean)
+    .map(w=>w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/\d+/g,'\\d+')).join('\\s*');
+}
+const RULE_NAME='([^\\s"“”\'‘’「」『』*]{1,20}?(?:\\s[^\\s"“”\'‘’「」『』*]{1,12}?)?)';
+const _ruleRe={};
+function ruleRe(r){
+  const k=[r.head,r.pre,r.post].join('\u0001');
+  if(_ruleRe[k]!==undefined) return _ruleRe[k];
+  const B='\\s*\\**\\s*', pre=ruleLit(r.pre), post=ruleLit(r.post);
+  let src='^'+B+(pre?pre+B:'')+RULE_NAME;
+  if(r.head==='line') src+=B+(post?post+B:'')+'$';
+  else src+=post?B+post+B+'(\\S[\\s\\S]*)$':'\\**\\s+(?=[“"「『‘\'«(（\\[])(\\S[\\s\\S]*)$';
+  let re=null; try{ re=new RegExp(src); }catch(e){}
+  return (_ruleRe[k]=re);
+}
+function ruleName(nm){ nm=String(nm||'').trim(); return nm.length>=1&&nm.length<=20&&nm.split(/\s+/).length<=2&&!NOT_A_NAME.test(nm); }
+/* 이 줄이 배운 꼴의 머리인가 → {rule, who, line:true} | {rule, who, rest} | null.  next: 다음 줄(꾸밈 없는 이름 줄일 때만 본다) */
+function ruleHead(line,rules,next){
+  const L=String(line||'');
+  for(let i=0;i<(rules||[]).length;i++){
+    const r=rules[i]; if(!r||!r.head) continue;
+    const re=ruleRe(r); if(!re) continue;
+    const m=re.exec(L); if(!m||!ruleName(m[1])) continue;
+    if(r.head==='line'){
+      if(!String(r.pre||'').replace(/\*/g,'').trim()&&!String(r.post||'').replace(/\*/g,'').trim()&&!DLG_START.test(next||'')) continue;
+      return {rule:r,who:m[1].trim(),line:true};
+    }
+    return {rule:r,who:m[1].trim(),rest:m[2]};
+  }
+  return null;
+}
+/* 배운 꼴로 읽은 대사 뒤의 줄이 그 해석인가 → 해석 글(꾸밈 뗀 것) | null */
+function ruleGloss(line,r,prevText){
+  const g=r&&r.gloss; if(!g) return null;
+  const t=String(line||'').trim(); if(!t) return null;
+  if(g.ko) return scriptMix(prevText).foreign&&scriptMix(t).korean?t:null;
+  const a=g.pre||'', b=g.post||''; if(!a&&!b) return null;
+  if(a&&t.indexOf(a)!==0) return null;
+  if(b&&(t.length<a.length+b.length||t.slice(-b.length)!==b)) return null;
+  const inner=t.slice(a.length,b?t.length-b.length:t.length).trim();
+  return inner||null;
+}
+/* 대사가 아직 안 닫혔나(여러 줄 대사) */
+function quoteOpen(t){
+  t=String(t||'');
+  const n=(re)=>(t.match(re)||[]).length;
+  return n(/"/g)%2===1||n(/“/g)>n(/”/g)||n(/「/g)>n(/」/g)||n(/『/g)>n(/』/g);
+}
+const RULE_LEAD=/^(?:ㄴ(?=\s)|[^\p{L}\p{N}])*/u, RULE_TAIL=/[^\p{L}\p{N}.!?…~。]*$/u;
+function learnRule(ex,who){
+  who=String(who||'').trim();
+  const lines=String(ex||'').replace(/\r\n?/g,'\n').split('\n').map(x=>x.trim()).filter(Boolean);
+  if(!lines.length) return {err:'예시 글을 넣어 주세요'};
+  if(!who) return {err:'이 예시의 화자 이름을 적어 주세요'};
+  const L0=lines[0], at=L0.toLowerCase().indexOf(who.toLowerCase());
+  if(at<0) return {err:'첫 줄에서 「'+who+'」 를 찾지 못했습니다 — 화자 이름이 있는 줄부터 넣어 주세요'};
+  const pre=L0.slice(0,at).replace(/\*/g,'').trim();
+  if(pre.length>12) return {err:'이름 앞 글이 깁니다 — 예시는 화자 이름(과 그 꾸밈)부터 시작해 주세요'};
+  const after=L0.slice(at+who.length);
+  const pm=/^[^\p{L}\p{N}"“”'‘’「『«(（]*/u.exec(after);
+  const post=pm[0].replace(/\*/g,'').trim(), rest=after.slice(pm[0].length).trim();
+  const head=rest?'inline':'line';
+  const body=head==='inline'?[rest].concat(lines.slice(1)):lines.slice(1);
+  if(!body.length) return {err:'이름 다음 줄에 대사가 있어야 합니다'};
+  if(head==='inline'&&!post&&!RULE_OPEN.test(rest)) return {err:'이름과 대사 사이에 구분 기호(| : 】 » 등)나 따옴표가 있어야 같은 꼴을 찾을 수 있습니다'};
+  let gloss=null;
+  if(body.length>=2){
+    const last=body[body.length-1], lead=(RULE_LEAD.exec(last)||[''])[0].trim(), tail=(RULE_TAIL.exec(last)||[''])[0].trim();
+    const flead=(RULE_LEAD.exec(body[0])||[''])[0].trim();
+    const kL=scriptMix(last), kF=scriptMix(body.slice(0,-1).join(' '));
+    if(lead&&lead!==flead) gloss={pre:lead,post:tail};
+    else if(kL.korean&&kF.foreign) gloss={ko:true};
+  }
+  return {rule:{id:'r'+uid(6),head:head,pre:pre,post:post,gloss:gloss,name:who,ex:lines.join('\n').slice(0,240),t:Date.now()}};
+}
+/* 규칙을 사람 말로: 【이름】 대사 · 해석 (…) */
+function ruleLabel(r){
+  if(!r) return '';
+  const nm=(r.pre||'')+'이름'+(r.post||'');
+  let s=r.head==='line'?nm+' ↵ 대사':nm+(r.post?' ':' ')+'대사';
+  if(r.gloss) s+=' · 해석 '+(r.gloss.ko?'(다음 줄 한국어)':(r.gloss.pre||'')+'…'+(r.gloss.post||''));
+  return s;
+}
+/* 글에서 이 규칙으로 잡히는 화자 머리 수 */
+function ruleCount(raw,r){
+  const L=String(raw||'').replace(/\r\n?/g,'\n').split('\n'); let n=0;
+  for(let i=0;i<L.length;i++){ if(!L[i].trim()) continue; let j=i+1; while(j<L.length&&!L[j].trim()) j++; if(ruleHead(L[i],[r],L[j]||'')) n++; }
+  return n;
+}
 /* a line that only names who speaks next (rofan export label, ■ 이름, **이름**) */
 function labelOf(line,known){
   let m=/^\s*(?:[▪▫■□●•◆◇▶▸➤]︎?\s*)\**\s*([^*\n]{1,16}?)\s*\**\s*$/.exec(line);
@@ -237,84 +336,7 @@ function matchName(s,known,exact){
   }
   return null;
 }
-/* ---------- 화자 짐작 ---------- */
-const escRe=s=>String(s).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-const SUBJ_TAIL='(?:께서|이가|이는|은|는|이|가)';
-const SPEECH_V=/(말했|말하며|말하자|말하고|물었|물으며|되물었|되묻|대답했|대답하며|대답하자|답했|답하며|중얼거렸|중얼거리며|중얼댔|외쳤|외치며|소리쳤|속삭였|속삭이며|덧붙였|덧붙이며|입을 열었|말을 이었|대꾸했|투덜거렸|투덜대며|쏘아붙였|내뱉었|읊조렸|잘라 말|웃으며 말)/;
-/* 글 속에서 ‘이름 + 이/가/은/는’ 로 나온 자리들 (나온 순서대로) */
-function subjectNames(text,known){
-  const t=String(text||''), out=[];
-  if(!t) return out;
-  known.forEach(function(c){
-    [c.name].concat(c.aliases||[]).filter(n=>n&&String(n).trim().length>=1).forEach(function(n){
-      const re=new RegExp('(^|[^가-힣])'+escRe(String(n).trim())+SUBJ_TAIL+'(?=[\\s,.!?…\'"”’)」』~]|$)','g');
-      let m; while((m=re.exec(t))) out.push({name:c.name,i:m.index});
-    });
-  });
-  return out.sort((a,b)=>a.i-b.i);
-}
-/* 대사 → 이름 없는 지문 → 대사: 지문이 ‘그는/그녀가 …’ 처럼 대명사로 이어 가거나,
-   뒤 지문의 주어가 앞 대사의 사람이면 그 사람이 이어 말한다 */
-const PRON_SUBJ=/(?:^|[\s"“'‘(.!?…*])(?:그녀|그)(?:는|가|도|의)(?=\s)/;
-function guessCont(prevWho,prevNarr,nextNarr,known){
-  if(!prevWho||!prevNarr) return null;
-  if(nextNarr){ const s=subjectNames(nextNarr,known); if(s.length&&s[0].name===prevWho) return {who:prevWho,how:'between'}; }
-  if(!namesIn(prevNarr,known).length&&PRON_SUBJ.test(prevNarr)) return {who:prevWho,how:'pron'};
-  return null;
-}
-/* 대사 바로 뒤 지문이 ‘하킴이 말했다’ 꼴로 시작하면 그 이름 */
-function speechAfter(text,known){
-  const first=String(text||'').split(/(?<=[.!?…。])\s/)[0]||'';
-  if(!SPEECH_V.test(first)) return '';
-  const s=subjectNames(first,known);
-  return s.length?s[0].name:'';
-}
-/* 대사 하나의 화자 짐작: 뒤 지문의 ‘~이 말했다’ → 같은 줄 지문의 주어 → 앞 지문의 마지막 주어 → 앞 지문에 이름 하나 */
-function guessWho(o,known){
-  if(!known||!known.length) return null;
-  if(o.next){ const w=speechAfter(o.next,known); if(w) return {who:w,how:'said'}; }
-  let s;
-  if(o.same){ s=subjectNames(o.same,known); if(s.length) return {who:s[s.length-1].name,how:'subj'}; }
-  if(o.prev){
-    s=subjectNames(o.prev,known); if(s.length) return {who:s[s.length-1].name,how:'subj'};
-    const c=namesIn(o.prev,known); if(c.length===1) return {who:c[0].name,how:'one'};
-  }
-  if(o.same){ const c=namesIn(o.same,known); if(c.length===1) return {who:c[0].name,how:'one'}; }
-  return null;
-}
-/* 글에서 캐릭터 이름 찾기: 조사와 함께 되풀이해 나오는 2~5글자 낱말 (흔한 낱말은 뺀다) */
-const NAME_STOP=new Set(('그 그녀 그들 그녀들 그것 이것 저것 자신 사람 사람들 남자 여자 아이 소년 소녀 노인 목소리 얼굴 눈 눈빛 눈동자 눈가 시선 표정 손 손끝 손가락 손바닥 손등 손목 '+
-  '머리 머리칼 머리카락 정수리 어깨 입 입술 입가 마음 숨 숨결 말 말투 소리 고개 몸 발 발끝 발걸음 다리 팔 등 등받이 가슴 심장 피 순간 자리 시간 공기 바람 하늘 정적 침묵 '+
-  '물음 대답 질문 대화 우리 너 나 내 제 당신 모두 둘 셋 하나 무엇 누구 이름 방 문 문가 창 창문 창가 빛 불 물 바닥 벽 책상 의자 침대 침상 밤 낮 아침 저녁 오늘 내일 어제 '+
-  '거기 여기 저기 지금 이제 문득 그때 동안 사이 위 아래 앞 뒤 옆 속 안 밖 끝 처음 마지막 생각 기억 느낌 감정 웃음 미소 한숨 땀 눈물 상처 칼 검 목 턱 볼 뺨 이마 코 귀 눈썹 '+
-  '그림자 기척 기운 분위기 상황 문제 이유 때문 정도 만큼 대신 하지만 그러나 그리고 그래서 그런데 역시 결국 다시 아직 이미 계속 조금 잠시 잠깐 천천히 정말 진짜 그냥 '+
-  '세상 마을 도시 거리 길 하루 이틀 대답이 상대 상대방 녀석 놈 자식 아가씨 도련님 주인 주인님 선생 선생님 언니 오빠 형 누나 동생 엄마 아빠 어머니 아버지 할머니 할아버지 '+
-  '모습 기색 반응 행동 태도 걸음 손길 품 체온 온기 냄새 향 맛 색 글자 종이 편지 책 단말기 화면 전화 휴대폰 문장 단어 이야기 소문 사실 진실 거짓 약속 마법 마력 힘 기사 '+
-  '전하 폐하 공작 백작 황제 황녀 황자 왕 왕자 공주 대답은 하나뿐 무언가 아무 아무것 모든 전부 반쯤 절반 일부 가장 제일 너무 아주 매우 꽤 훨씬 더욱 그대로 이대로 저대로').split(/\s+/));
-function discoverNames(texts){
-  const re=/(^|[\s"“'‘(「『\[*])([가-힣]{2,5}?)(께서|에게서|에게|한테|이가|이는|이의|이를|이와|이도|이랑|은|는|이|가|의|을|를|과|와|도|랑)(?=[\s,.!?…'"”’)」』\]~*]|$)/g;
-  const S={};
-  (texts||[]).forEach(function(t){
-    t=String(t||''); re.lastIndex=0; let m;
-    while((m=re.exec(t))){
-      const st=m[2], j=m[3];
-      if(NAME_STOP.has(st)||/(들|적|것|음|기|함|중|쯤|씩|님들)$/.test(st)) continue;
-      const o=S[st]||(S[st]={n:0,subj:0,forms:{}});
-      o.n++; o.forms[j]=1; if(/^(께서|이가|이는|은|는|이|가)$/.test(j)) o.subj++;
-    }
-  });
-  return Object.keys(S).filter(k=>{ const o=S[k]; return o.n>=2&&o.subj>=1&&(Object.keys(o.forms).length>=2||o.n>=3); })
-    .sort((a,b)=>S[b].n-S[a].n).slice(0,16);
-}
-/* names mentioned in a stretch of narration */
-function namesIn(text,known){
-  const t=norm(text), hit=[];
-  known.forEach(function(c){
-    const ns=[c.name].concat(c.aliases||[]).map(norm).filter(n=>n.length>=2);
-    if(ns.some(n=>t.indexOf(n)>=0)) hit.push(c);
-  });
-  return hit;
-}
+/* 화자 짐작(앞뒤 지문의 낱말로 화자 고르기)은 뺐다 — 대사 앞(위)에 붙은 이름 · 예시로 배운 읽는 방법으로만 나눈다 */
 
 /* ---------- HTML ---------- */
 function sanitizeHtml(src,scope,opt){
@@ -512,7 +534,7 @@ function makeKeys(blocks){
   return blocks;
 }
 
-/* opt: {fmt, split:'line'|'blank', mode:'auto'|'quote'|'asterisk'|'none', thought, details, ooc, guess, known:[chars]} */
+/* opt: {fmt, split:'line'|'blank', mode:'auto'|'quote'|'asterisk'|'none', thought, details, ooc, known:[chars], rules:[예시로 배운 읽는 방법]} */
 function parseDoc(raw,opt){
   opt=opt||{};
   raw=String(raw||'').replace(/\r\n?/g,'\n').replace(/ /g,' ');
@@ -537,10 +559,13 @@ function parseTextDoc(src,opt,known){
   const seps=learnSeps(lines);
   const blocks=[];
   let gap=false,label='',once='',onceN='',onceL='';
+  /* 예시로 배운 읽는 방법: rWho = 이름 줄 다음 대사가 이어지는 동안의 화자, rLast = 그 꼴로 읽은 마지막 대사(뒤 해석 줄을 붙일 자리) */
+  const rules=(opt.rules||[]).filter(r=>r&&r.head);
+  let rWho='',rRule=null,rLead='',rLast=null,rLastRule=null;
   const nextLine=i=>{ for(let j=i+1;j<lines.length;j++){ if(lines[j].trim()) return lines[j]; } return ''; };
   for(let i=0;i<lines.length;i++){
     const L=lines[i];
-    if(!L.trim()){ gap=blocks.length>0; continue; }
+    if(!L.trim()){ gap=blocks.length>0; rWho=''; continue; }
     const tL=L.trim();
     /* HTML 덩어리 */
     if(BLOCK_TAGS.test(tL)){
@@ -554,16 +579,38 @@ function parseTextDoc(src,opt,known){
     }
     let m=/^\s*(#{1,3})\s+(.+)$/.exec(L);
     if(m&&opt.md!=='raw'){ blocks.push({type:'hd',kind:'x',text:m[2],lv:m[1].length,gap:gap}); gap=false; continue; }
-    /* 하킴 |  ← 이름만 따로 한 줄, 다음 줄이 대사 */
-    const ns=nameSepLine(L);
-    if(ns&&DLG_START.test(nextLine(i))){ onceN=ns; onceL=tL.replace(/\*\*/g,'').trim(); continue; }
-    const lb=labelOf(L,known);
-    if(lb){ label=lb; continue; }
-    /* 이름만 있는 줄 다음 줄이 ‘: 대사’ — 그 한 줄의 화자 */
-    const nl=nameLine(L);
-    if(nl&&LEAD_SEP.test(nextLine(i))&&!LEAD_SEP.test(L)){ once=nl; continue; }
-    let who='',text=L,explicit=false,lead='';
-    if(once&&LEAD_SEP.test(L)){ who=once; text=L.replace(LEAD_SEP,''); explicit=true; lead=once+' :'; once=''; }
+    let rh=null;
+    if(rules.length){
+      /* 배운 꼴로 읽은 대사 바로 뒤의 해석 줄 */
+      const pb0=blocks[blocks.length-1];
+      if(rLast&&pb0===rLast&&!pb0.gloss){ const g=ruleGloss(L,rLastRule,pb0.text); if(g){ pb0.gloss=g; gap=false; rWho=''; rLast=null; continue; } }
+      if(!rWho){
+        rh=ruleHead(L,rules,nextLine(i));
+        if(rh&&rh.line){ rWho=rh.who; rRule=rh.rule; rLead=tL.replace(/\*\*/g,'').trim(); onceN=''; once=''; continue; }
+      }
+    }
+    if(!rh&&!rWho){
+      /* 하킴 |  ← 이름만 따로 한 줄, 다음 줄이 대사 */
+      const ns=nameSepLine(L);
+      if(ns&&DLG_START.test(nextLine(i))){ onceN=ns; onceL=tL.replace(/\*\*/g,'').trim(); continue; }
+      const lb=labelOf(L,known);
+      if(lb){ label=lb; continue; }
+      /* 이름만 있는 줄 다음 줄이 ‘: 대사’ — 그 한 줄의 화자 */
+      const nl=nameLine(L);
+      if(nl&&LEAD_SEP.test(nextLine(i))&&!LEAD_SEP.test(L)){ once=nl; continue; }
+    }
+    let who='',text=L,explicit=false,lead='',byRule=null;
+    if(rh){
+      who=rh.who; text=rh.rest; explicit=true; byRule=rh.rule; once=''; onceN='';
+      lead=L.slice(0,Math.max(0,L.length-rh.rest.length)).replace(/\*\*/g,'').trim();
+      rWho=quoteOpen(text)?who:''; rRule=rh.rule; rLead='';   /* 안 닫힌 대사는 다음 줄로 이어진다 */
+    }
+    else if(rWho){
+      who=rWho; explicit=true; byRule=rRule; lead=rLead; rLead='';
+      /* 이름 줄 아래 대사: 안 닫혔거나 다음 줄도 대사로 시작하면 같은 사람 */
+      if(!quoteOpen(text)&&!(rRule&&rRule.head==='line'&&DLG_START.test(nextLine(i)))) rWho='';
+    }
+    else if(once&&LEAD_SEP.test(L)){ who=once; text=L.replace(LEAD_SEP,''); explicit=true; lead=once+' :'; once=''; }
     else if(onceN){ who=onceN; explicit=true; lead=onceL; onceN=''; once=''; }
     else{
       once='';
@@ -581,7 +628,9 @@ function parseTextDoc(src,opt,known){
     /* '이름: 대사' 처럼 화자가 분명한데 따옴표가 없으면 그 줄은 대사다 */
     if(explicit&&mode!=='none'&&!segs.some(g=>g.k==='d'||g.k==='t')&&!/^\s*\*[^*]/.test(text)) segs=segs.map(g=>({k:'d',s:g.s}));
     const kind=lineKind(segs,explicit&&!/^\s*\*[^*]/.test(text));
-    blocks.push({type:'p',kind:kind,who:who,text:text,segs:segs,gap:gap,explicit:explicit,lead:lead});
+    const nb={type:'p',kind:kind,who:who,text:text,segs:segs,gap:gap,explicit:explicit,lead:lead};
+    blocks.push(nb);
+    if(byRule){ rLast=nb; rLastRule=byRule; } else rLast=null;
     gap=false;
   }
   /* 문단 모으기: 빈 줄 사이를 한 덩어리로 */
@@ -597,30 +646,6 @@ function parseTextDoc(src,opt,known){
       }
       out.push(b);
     });
-  }
-  /* 이름으로 화자 짐작: 대사인데 화자가 없으면, 같은 줄/바로 앞 지문에 나온 이름이 하나일 때.
-     대사 앞에 이름을 붙여 쓴 글(이름 | 대사 가 둘 이상)이면 짐작하지 않는다 — 붙은 이름만 쓴다 */
-  if(opt.guess!==false&&out.filter(b=>b.type==='p'&&b.kind==='d'&&b.who).length<2){
-    /* 등록한 캐릭터 + 이 글에서 ‘이름: 대사’ 로 나온 이름 */
-    const K=known.slice();
-    out.forEach(b=>{ if(b.explicit&&b.who&&!matchName(b.who,K)) K.push({id:b.who,name:b.who,aliases:[]}); });
-    discoverNames(out.filter(b=>b.type==='p').map(b=>b.text)).forEach(nm=>{ if(!matchName(nm,K)) K.push({id:nm,name:nm,aliases:[]}); });
-    const recent=[];
-    if(K.length) for(let i=0;i<out.length;i++){
-      const b=out[i];
-      if(b.type!=='p'||b.kind!=='d'){ continue; }
-      if(!b.who){
-        const prev=out[i-1], nx=out[i+1];
-        let g=guessWho({same:b.segs.filter(x=>x.k==='n').map(x=>x.s).join(' '),
-          prev:prev&&prev.type==='p'&&prev.kind==='n'?prev.text:'',
-          next:nx&&nx.type==='p'&&nx.kind==='n'?nx.text:''},K);
-        /* 대사가 이어지면 번갈아 */
-        if(!g&&prev&&prev.type==='p'&&prev.kind==='d'&&prev.who){ const a=prev.who, o=recent.slice().reverse().find(x=>x!==a); if(o) g={who:o,how:'alt'}; }
-        if(!g&&prev&&prev.type==='p'&&prev.kind==='n'){ const pd=out[i-2]; if(pd&&pd.type==='p'&&pd.kind==='d'&&pd.who) g=guessCont(pd.who,prev.text,nx&&nx.type==='p'&&nx.kind==='n'?nx.text:'',K); }
-        if(g){ b.who=g.who; b.guess=true; }
-      }
-      if(b.who){ const x=recent.indexOf(b.who); if(x>=0) recent.splice(x,1); recent.push(b.who); }
-    }
   }
   const names=[];
   out.forEach(b=>{ if(b.who&&names.indexOf(b.who)<0) names.push(b.who); });

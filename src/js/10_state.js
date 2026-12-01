@@ -5,7 +5,7 @@ const DEFAULT_SITES=['https://crack.wrtn.ai/*','https://rofan.ai/*','https://*.r
   'https://character.ai/*','https://chatgpt.com/*','https://claude.ai/*','https://gemini.google.com/*','https://janitorai.com/*'];
 const SETTINGS0={
   defaultTheme:'plain', favs:['plain','novel','kakao','photo','log'], scale:2, author:'',
-  parse:{fmt:'auto',mode:'auto',lines:'line',thought:true,guess:true,details:'keep',ooc:true},
+  parse:{fmt:'auto',mode:'auto',lines:'line',thought:true,details:'keep',ooc:true,rules:[]},
   hlColors:['#FFE25A','#A8F0C6','#FFC2D6','#BFE0FF','#E2CCFF'],
   askPhoto:true,
   ext:{enabled:true,quickTheme:'',quickPick:true,favList:[],quickScale:2,sites:DEFAULT_SITES.slice(),siteUrl:'https://sung-undarum.github.io/Mongmongup/',labels:{quick:true,text:true,edit:true,site:true,range:true}}
@@ -17,6 +17,14 @@ const Set_={
   set:function(path,v){ setPath(Settings,path,v); this.save(); }
 };
 
+/* 예시로 배운 읽는 방법(설정에 남아 기기끼리 같이 간다) — 이미지 발췌 · 텍스트 발췌 둘 다 읽는다 */
+function readRules(){ try{ const L=Settings.parse&&Settings.parse.rules; return Array.isArray(L)?L.filter(r=>r&&r.head):[]; }catch(e){ return []; } }
+function rulesSig(L){ return L&&L.length?hash(JSON.stringify(L.map(r=>[r.head,r.pre,r.post,r.gloss]))):''; }
+function saveRules(L){
+  Set_.set('parse.rules',L); PCache.k='';
+  scheduleRender();
+  if(typeof TX!=='undefined'&&TX.st&&typeof txRunSoon==='function') txRunSoon();
+}
 /* 확장앱이 볼 수 있게: ★ 테마의 이름 목록 (확장앱 쪽에는 테마 정의가 없다) */
 function favListSync(){
   try{
@@ -54,9 +62,11 @@ function settingsMigrate(){
   if(Settings.favs.indexOf('plain')<0) Settings.favs.unshift('plain');
   return true;
 }
+/* 문서에는 읽는 방법 옵션만 — 배운 규칙(rules)은 설정 하나에서 읽는다 */
+function docParse(){ const p=clone(Settings.parse); delete p.rules; return p; }
 function newDoc(raw){
   return {v:1,id:'d'+uid(6),title:'',raw:raw||'',theme:Settings.defaultTheme||'plain',
-    parse:clone(Settings.parse),bov:{},marks:[],breaks:[],boxBreaks:[],stickers:[],photos:{},mainPhoto:'',photoAdj:{},rgnT:{},panels:[],chatMe:'',t:Date.now()};
+    parse:docParse(),bov:{},marks:[],breaks:[],boxBreaks:[],stickers:[],photos:{},mainPhoto:'',photoAdj:{},rgnT:{},panels:[],chatMe:'',t:Date.now()};
 }
 const S={
   doc:null, page:0, pages:1,

@@ -53,9 +53,9 @@ function paneContent(){
   g2.body.appendChild(UI.fld('대사 · 지문',UI.seg([['auto','자동'],['quote','따옴표=대사'],['asterisk','*별표*=지문'],['none','구분 안 함']],pr.mode,v=>setP('mode',v)),{hint:'자동: *별표* 로 지문을 쓴 글은 별표 기준, 아니면 따옴표 기준'}));
   g2.body.appendChild(UI.fld('문단 나누기',UI.seg([['line','줄마다'],['blank','빈 줄마다']],pr.lines,v=>setP('lines',v))));
   g2.body.appendChild(UI.fld('속마음 ‘ ’ 따로',UI.toggle(pr.thought!==false,v=>setP('thought',v))));
-  g2.body.appendChild(UI.fld('이름으로 화자 짐작',UI.toggle(pr.guess!==false,v=>setP('guess',v)),{hint:'대사 앞에 이름이 없는 글에서만: 앞뒤 지문에 나온 이름으로 짐작합니다. 이름 | 대사 처럼 이름을 붙여 쓴 글은 붙은 이름만 씁니다'}));
   g2.body.appendChild(UI.fld('OOC · 상태줄 걷기',UI.toggle(pr.ooc!==false,v=>setP('ooc',v))));
   g2.body.appendChild(UI.fld('<details> 상자',UI.seg([['keep','그대로'],['open','펼쳐서'],['drop','빼기']],pr.details,v=>setP('details',v))));
+  g2.body.appendChild(learnBox());
   if(P.fmt==='chat'||TH().layout==='chat'||TH().sp.userRight){
     const names=P.names.slice(); Chars.list().forEach(c=>{ if(names.indexOf(c.name)<0&&c.role!=='user') names.push(c.name); });
     g2.body.appendChild(UI.fld('나 (오른쪽)',UI.select([{v:'',l:'자동'}].concat(names.map(n=>({v:n,l:n}))),doc.chatMe||'',v=>change(d=>{ d.chatMe=v; }))));
@@ -67,6 +67,44 @@ function paneContent(){
   p.appendChild(g3);
   paneContentList();
   $('#railScroll').scrollTop=keepScroll;
+}
+/* 예시로 배우기: 대사 한 덩어리(화자 이름부터 끝, 해석이 있으면 해석까지) + 그 화자 → 같은 꼴을 화자로 잡는 읽는 방법.
+   「읽는 방법 추가」 를 누르면 설정에 남아(기기끼리 같이 간다) 이미지 발췌 · 텍스트 발췌 모두 앞으로 그 꼴을 잡는다 */
+function learnBox(){
+  const w=el('div','learn');
+  w.appendChild(el('div','hint','<b>예시로 배우기</b> — 대사 한 덩어리를 화자 이름부터 끝까지(해석이 있으면 해석까지) 그대로 붙여넣고 화자를 적으세요. 같은 꼴을 그 자리의 이름으로 나눕니다.'));
+  const ex=UI.text('',()=>{},{area:true,rows:3,ph:'예) 【프로메테우스】 "Paradise."\n(낙원.)'}); ex.id='learnEx';
+  const who=UI.text('',()=>{},{ph:'이 예시의 화자 (예: 프로메테우스)'}); who.id='learnWho';
+  const out=el('div','learn-out'); out.id='learnOut';
+  const row=el('div','src-acts');
+  row.appendChild(UI.btn('배우기',()=>{
+    out.innerHTML='';
+    const r=learnRule(ex.value,who.value);
+    if(r.err){ out.appendChild(el('div','warn',esc(r.err))); return; }
+    const n=ruleCount(S.doc.raw,r.rule);
+    out.appendChild(el('div','hint','<b>'+esc(ruleLabel(r.rule))+'</b> — 지금 글에서 '+n+'곳을 이 꼴로 잡습니다'));
+    const add=UI.btn('읽는 방법 추가',()=>{
+      const L=readRules().filter(x=>!(x.head===r.rule.head&&x.pre===r.rule.pre&&x.post===r.rule.post));
+      saveRules(L.concat([r.rule]));
+      ex.value=''; who.value=''; out.innerHTML='';
+      paintRules(); paneContentList();
+      toast('읽는 방법을 더했습니다 — 앞으로 이 꼴을 자동으로 잡습니다');
+    },'sm'); add.id='learnAdd';
+    out.appendChild(add);
+  },'ghost sm'));
+  w.appendChild(ex); w.appendChild(who); w.appendChild(row); w.appendChild(out);
+  const list=el('div','chips learn-rules'); list.id='learnRules';
+  w.appendChild(list);
+  function paintRules(){
+    list.innerHTML='';
+    readRules().forEach(function(r){
+      const c=el('button','chip',esc(ruleLabel(r))+' ✕'); c.title=(r.ex||'')+'\n\n눌러서 지우기';
+      on(c,'click',async()=>{ if(!(await Modal.confirm('이 읽는 방법을 지울까요?',ruleLabel(r),'지우기'))) return; saveRules(readRules().filter(x=>x.id!==r.id)); paintRules(); paneContentList(); });
+      list.appendChild(c);
+    });
+  }
+  paintRules();
+  return w;
 }
 function paneContentList(){
   const g=$('#blockList'); if(!g) return;
@@ -86,7 +124,7 @@ function paneContentList(){
     it.appendChild(kd);
     const tx=el('div','tx');
     if(who||blk.type==='p'){
-      const w=el('button','who',esc(who||'')+(blk.guess&&o.who==null?'?':'')); w.style.color=who?((Chars.find(who)||{}).color||'var(--ink-2)'):'var(--label)';
+      const w=el('button','who',esc(who||'')); w.style.color=who?((Chars.find(who)||{}).color||'var(--ink-2)'):'var(--label)';
       if(!who) w.textContent='';
       tx.appendChild(w);
     }
@@ -756,8 +794,15 @@ function paneSettings(){
     if(c.avatar&&Assets.url(c.avatar)) av.innerHTML='<img alt="" src="'+Assets.url(c.avatar)+'">'; else av.textContent=initials(c.name||'?');
     av.title='프로필 사진 바꾸기';
     if(c.shape) av.style.borderRadius=({circle:'50%',round:'28%',square:'7px'})[c.shape];
-    on(av,'click',async()=>{ const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,title:(c.name||'캐릭터')+' 프로필 사진'}); if(!id) return; c.avatar=id; await Chars.save(c); paneSettings(); scheduleRender(); });
+    on(av,'click',async()=>{ let src=''; const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,title:(c.name||'캐릭터')+' 프로필 사진',onSource:x=>{ src=x; }}); if(!id) return; c.avatar=id; c.avatarSrc=src; await Chars.save(c); paneSettings(); scheduleRender(); });
     it.appendChild(av);
+    if(c.avatar&&Assets.url(c.avatar)){
+      /* 이미 올린 프사 다시 고치기 */
+      const fx=el('button','av-fix','✂'); fx.title='프로필 사진 고치기'; fx.setAttribute('aria-label','프로필 사진 고치기');
+      on(fx,'click',async()=>{ const u=Assets.url(c.avatarSrc)||Assets.url(c.avatar); const r=await Crop.open(u,{aspect:1,maxSide:512,title:(c.name||'캐릭터')+' 프로필 사진 고치기'}); if(!r) return;
+        c.avatar=await Assets.add(r.data,{w:r.w,h:r.h}); await Chars.save(c); paneSettings(); scheduleRender(); });
+      it.appendChild(fx);
+    }
     const mid=el('div','mid');
     const nm=UI.text(c.name,v=>{ c.name=v.trim(); Chars.save(c); scheduleRender(); paneContentList(); },{ph:'이름'});
     const al=UI.text((c.aliases||[]).join(', '),v=>{ c.aliases=v.split(/[,，]/).map(x=>x.trim()).filter(Boolean); Chars.save(c); scheduleRender(); },{ph:'다른 이름 (쉼표로)'});

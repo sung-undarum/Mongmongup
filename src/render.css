@@ -43,7 +43,7 @@
 .mm-sys{text-align:center;opacity:.7;font-size:.86em}
 .mm-html{white-space:normal;line-height:1.5}
 .mm-html details>summary{cursor:default}
-.mm-inl-name{font-family:var(--f-name);font-weight:var(--nm-w);color:var(--nm-c);margin-right:.4em;font-style:normal}
+.mm-inl-name{font-family:var(--f-name);font-weight:var(--nm-w);color:var(--nm-c);margin-right:.3em;font-style:normal}
 
 /* 문장 강조 (* # 기호) */
 .mm-page b,.mm-page strong{font-weight:700}
@@ -83,6 +83,8 @@
 .mm-row.right .mm-nm{text-align:right}
 .mm-av{flex:0 0 auto;width:var(--av);height:var(--av);border-radius:var(--av-r);object-fit:cover;
   overflow:hidden;background:var(--av-bg,#d9d9de)}
+/* 넣은 프사는 바탕 없이 — 투명 그림은 투명한 그대로(회색 동그라미가 비쳐 보였다). 바탕색은 이름 글자 프사(.ph)만 */
+img.mm-av{background:none}
 .mm-av.ph{display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;
   font-size:calc(var(--av) * .36);line-height:1;font-family:var(--f-name)}
 .mm-av.hide{visibility:hidden;height:1px}
@@ -92,6 +94,9 @@
 .mm-av{text-shadow:none}
 .mm-nm{font-family:var(--f-name);font-size:var(--nm-fs);font-weight:var(--nm-w);color:var(--nm-c);
   line-height:1.25;margin-bottom:var(--nm-gap);letter-spacing:0}
+/* 이름은 제 대사에 붙어 보이게: 대사 줄의 행간 위 여백(반 줄 몫)을 빼서 이름 ↔ 대사 글자 사이가 「이름 아래 간격」 + 조금이 되게.
+   (예전: 행간 1.8 이면 반 줄 몫 .4em 이 더해져 이름이 앞 문단과 제 대사 사이에 떠 있었다) 말풍선은 상자라 그대로 */
+.mm-nm+.mm-p{margin-top:calc((1 - var(--lh)) * .5em + .2em)}
 .L-novel .mm-row.nar .mm-p{padding-left:var(--nar-indent)}
 .mm-bub{display:inline-block;max-width:100%;background:var(--bub-bg);color:var(--bub-c);border-radius:var(--bub-r);
   padding:var(--bub-py) var(--bub-px);border:var(--bub-bw) solid var(--bub-bc)}
@@ -114,7 +119,8 @@
 .L-log .mm-blk+.mm-blk{margin-top:var(--pg)}
 .L-log .mm-turn{margin-top:calc(var(--pgap) * 2 + 1.1em)}
 .L-log .mm-blk:first-child.mm-turn{margin-top:0}
-.mm-spk{display:flex;align-items:center;gap:.5em;margin-bottom:.65em}
+.mm-spk{display:flex;align-items:center;gap:.5em;margin-bottom:.5em}
+.mm-spk+.mm-p{margin-top:calc((1 - var(--lh)) * .5em + .1em)}   /* 이름 줄은 제 대사 쪽으로(위 응답과는 넓게) */
 .mm-spk i{width:.26em;height:.26em;background:var(--who-c);flex:0 0 auto}
 .mm-spk b{font-family:var(--f-name);font-size:var(--nm-fs);font-weight:700;color:var(--who-c);letter-spacing:.01em}
 .mm-spk s{flex:1 1 auto;height:1.5px;text-decoration:none;opacity:.55;

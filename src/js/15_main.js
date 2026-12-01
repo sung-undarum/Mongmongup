@@ -259,6 +259,18 @@ function clipResponses(clip,paras){
 /* ---------- 확장 오프스크린이 부르는 것 ---------- */
 window.MM={
   ready:null,
+  /* 앱 · 확장이 사이트가 할 줄 아는 것을 알 수 있게 — txSpeaker: 텍스트 발췌가 블록의 화자 표식(data-speaker)을 읽는다 */
+  caps:{txSpeaker:true,rules:true,assets:true},
+  /* 앱 · 확장이 사진을 들일 때: 저장소 전부를 다시 읽지(reload) 않고 그 사진만 — {'asset:<id>': {data,w,h,…}} */
+  addAssets:function(items){ Assets.load(items||{}); PCache.k=''; scheduleRender(); return true; },
+  /* 지금 열린 글에 글 사이 사진을 더한다 — 페이지를 다시 열지 않는다(앱의 「발췌기로 이동」 이 두 번 열던 것) */
+  addInline:async function(inl){
+    await this.ready;
+    if(!Array.isArray(inl)||!inl.length) return 0;
+    S.doc.inl=(Array.isArray(S.doc.inl)?S.doc.inl:[]).concat(inl); S.doc.t=Date.now();
+    saveDoc(); Hist.commit(); refreshAll();
+    return inl.length;
+  },
   /* 바로 내보내기 전에: 프로필이 없는 화자가 있는지 */
   analyze:async function(clip){
     await this.ready;
@@ -283,6 +295,12 @@ window.MM={
   },
   reload:async function(){ await loadLibrary(); },
   /* 바로 내보내기 전에: 문단 높이를 재서 어디서 나눌 수 있는지 (긴 글이면 나누기 창) */
+  /* 문단 열쇠 · 글만(그리지 않는다) — 앱이 글 사이 사진 자리를 고를 때. plan 은 장을 한 번 그려 높이까지 잰다 */
+  paras:async function(clip){
+    await this.ready;
+    const full=b=>(b.segs?b.segs.map(g=>g.s).join(''):(b.text||b.title||'')).replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim();
+    return docBlocks(docFromClip(clip)).blocks.map(b=>({k:b.key,t:full(b).slice(0,90)}));
+  },
   plan:async function(clip){
     await this.ready;
     const doc=docFromClip(clip), id=clip.theme||Settings.ext.quickTheme||Settings.defaultTheme;
