@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.1032 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.1055 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='20261201.1032';
+const VERSION='20261201.1055';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -4642,7 +4642,7 @@ const Preview={
     sep();
     const AL={left:['al','왼쪽 정렬'],center:['ac','가운데 정렬'],right:['ar','오른쪽 정렬'],justify:['aj','양쪽 맞춤']}, cur=AL[th.text.align]||AL.left;
     const zb2=tb('tsize','글자',()=>sizePop(zb2,false),false,'글자 크기 — '+th.text.size+'px · 글꼴'); zb2.setAttribute('data-pop','size');
-    const ab=tb(cur[0],'정렬',()=>alignPop(ab,false),false,'글 정렬 — '+cur[1]); ab.setAttribute('data-pop','align');
+    const ab=tb(cur[0],'문단',()=>alignPop(ab,false),false,'문단 — '+cur[1]+' · 자간 '+(+th.text.ls||0)+'em · 행간 '+th.text.lh); ab.setAttribute('data-pop','align');
     if(dock){ dock.appendChild(tl); dockPlace(); }
     /* 미리보기 아래: 장 넘기기 · (칠하는 중이면) 색과 도움말 · 화자 */
     const r1=el('div','ub-row');
@@ -5149,14 +5149,27 @@ function sizePop(anchor,up){
     p.appendChild(r2);
   });
 }
+/* 문단: 정렬 · 자간 · 행간 (꾸미기 → 글자 와 같은 값) */
 function alignPop(anchor,up){
-  return toolPop(anchor,up,'align',function(p){ alignButtons(p); });
+  return toolPop(anchor,up,'align',function(p){
+    const after=()=>{ if(S.ui.tab==='style') paneStyle(); else stySums(); Preview.under(); };
+    const row=(lbl,node)=>{ const r=el('div','pop-row'); r.appendChild(el('span','pop-l',lbl)); r.appendChild(node); p.appendChild(r); };
+    const al=el('div','pop-btns'); alignButtons(al,true); row('정렬',al);
+    row('자간',UI.slider({min:-.1,max:.3,step:.005,value:+TH().text.ls||0,unit:'em',
+      onInput:v=>setOv('text.ls',v,true), onChange:v=>{ setOv('text.ls',v); after(); }}));
+    row('행간',UI.slider({min:1,max:3,step:.05,value:+TH().text.lh||1.8,unit:'배',
+      onInput:v=>setOv('text.lh',v,true), onChange:v=>{ setOv('text.lh',v); after(); }}));
+  });
 }
-function alignButtons(p){
+function alignButtons(p,keep){
   const cur=TH().text.align;
   [['left','al','왼쪽 정렬'],['center','ac','가운데 정렬'],['right','ar','오른쪽 정렬'],['justify','aj','양쪽 맞춤']].forEach(function(a){
     const x=el('button',cur===a[0]?'on':'',ico(a[1])); x.title=a[2]; x.setAttribute('aria-label',a[2]);
-    on(x,'click',()=>{ p.remove(); setOv('text.align',a[0]); refreshPanes(['style']); Preview.under(); });
+    on(x,'click',()=>{
+      if(keep){ $$('button',p).forEach(b=>b.classList.toggle('on',b===x)); }
+      else p.remove();
+      setOv('text.align',a[0]); refreshPanes(['style']); Preview.under();
+    });
     p.appendChild(x);
   });
 }
@@ -5721,7 +5734,7 @@ function paneStyle(){
     UI.form([
       {p:'text.font',l:'글꼴',t:'font'},
       {p:'text.size',l:'크기',t:'slider',min:10,max:80,step:1,u:'px'},
-      {p:'text.lh',l:'줄 간격',t:'slider',min:1,max:3,step:.05},
+      {p:'text.lh',l:'행간',t:'slider',min:1,max:3,step:.05},
       {p:'text.pgap',l:'문단 간격',t:'slider',min:0,max:3,step:.05,u:'em'},
       {p:'text.align',l:'정렬',t:'seg',opts:[['left','왼쪽'],['center','가운데'],['right','오른쪽'],['justify','양쪽']]},
       {p:'text.color',l:'글자 색',t:'color',extra:extra}
@@ -6229,7 +6242,7 @@ function themeEditor(box){
   form([
     {p:'text.font',l:'글꼴',t:'font'},{p:'text.size',l:'크기',t:'slider',min:8,max:90,step:1,u:'px'},
     {p:'text.weight',l:'굵기',t:'seg',opts:[[300,'가늘게'],[400,'보통'],[500,'중간'],[700,'굵게']]},
-    {p:'text.lh',l:'줄 간격',t:'slider',min:1,max:3,step:.05},{p:'text.ls',l:'자간',t:'slider',min:-.1,max:.3,step:.005,u:'em'},
+    {p:'text.lh',l:'행간',t:'slider',min:1,max:3,step:.05},{p:'text.ls',l:'자간',t:'slider',min:-.1,max:.3,step:.005,u:'em'},
     {p:'text.pgap',l:'문단 간격',t:'slider',min:0,max:3,step:.05,u:'em'},{p:'text.blank',l:'빈 줄 간격',t:'slider',min:0,max:3,step:.05,u:'em'},
     {p:'text.indent',l:'들여쓰기',t:'slider',min:0,max:4,step:.25,u:'em'},
     {p:'text.align',l:'정렬',t:'seg',opts:[['left','왼쪽'],['center','가운데'],['right','오른쪽'],['justify','양쪽']]},
