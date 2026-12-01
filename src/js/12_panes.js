@@ -310,9 +310,9 @@ function ovSet(p,v,live){
     const id=S.doc.theme, q=TH().dlg.quote;
     if(v==='add'){ Themes.setOv(id,'dlg.quote',/^(curly|straight|corner|dcorner)$/.test(q)?q:'curly'); Themes.setOv(id,'dlg.addq',true); }
     else Themes.setOv(id,'dlg.quote',v);
-    Hist.commit(); scheduleRender(); refreshOvNote(); return;
+    Hist.commit(); scheduleRender(); refreshOvNote(); stySums(); return;
   }
-  setOv(p,v,live); if(!live) favBar();
+  setOv(p,v,live); if(!live){ favBar(); stySums(); }
 }
 const QUOTE_FIELDS=[
   {p:'@qmode',l:'대사 따옴표',t:'seg',opts:[['keep','그대로'],['add','넣기'],['none','빼기']]},
@@ -334,23 +334,93 @@ const DIST_PRESETS=[
   ['bold','대사 굵게',{dlg:{bold:true,bub:false},nar:{italic:false}}],
   ['none','구분 없음',{dlg:{color:'',bold:false,italic:false,bub:false},nar:{color:'',italic:false,op:1}}]
 ];
+/* 꾸미기: 주제별 칸 — 한 번에 하나만 펼치고, 접힌 칸에는 지금 값을 한 줄로 보여 준다.
+   자주 안 쓰는 값은 칸 안의 ‘세부 조정’ 아래에 */
+const STY_ICONS={
+  txt:'<path d="M3 19 8 5l5 14M4.8 14h6.4"/><path d="M15.4 11.6a3.1 3.1 0 0 1 5.6 1.8V19"/><path d="M21 15.4c-3.4-.3-5.6.5-5.6 2.1 0 1.9 3.6 2 5.6-.4"/>',
+  quote:'<path d="M4.5 5.5h15v10.5H10l-5.5 4z"/><path d="M9 9.5v2M12 9.5v2M15 9.5v2"/>',
+  tone:'<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"/>',
+  bg:'<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 15.5l4.5-4 4 3.2 3-2.2 5.5 4.5"/><circle cx="15.5" cy="9" r="1.4"/>',
+  chat:'<path d="M3.5 5.5h12v8.5H8l-4.5 3.5z"/><path d="M15.5 9h5v9l-3-2.2h-6.5V14"/>',
+  memo:'<rect x="5" y="3.5" width="14" height="17" rx="2.2"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/>',
+  term:'<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M3 8.5h18M7 12.5l2.5 2-2.5 2M12 16.5h4"/>',
+  rule:'<path d="M4 7h2.5M9.5 7H20M4 12h2.5M9.5 12H20M4 17h2.5M9.5 17H20"/>',
+  title:'<path d="M5 5.5h14M12 5.5V19M8.5 19h7"/>',
+  md:'<path d="M3.5 17V7l4 5 4-5v10"/><path d="M17.5 7v9.5M14.5 13.5l3 3 3-3"/>',
+  mark:'<path d="M14 4l6 6-9 9H5v-6z"/><path d="M4 21h8"/>',
+  art:'<path d="M4 6h3M10 6h4M17 6h3M4 12h5M12 12h8M4 18h2M9 18h6M18 18h2"/>'
+};
+let STY=[];
+function stySums(){ STY.forEach(function(f){ try{ f(); }catch(e){} }); }
+const ALIGN_NAMES={left:'왼쪽',center:'가운데',right:'오른쪽',justify:'양쪽'};
+function fontLabel(k){ const o=Fonts.options().find(x=>x.v===k); return o?o.l:'기본 글꼴'; }
 function paneStyle(){
   const p=$('#paneStyle'); if(!p) return;
-  p.innerHTML='';
+  const sc=$('#railScroll'), keep=sc?sc.scrollTop:0;
+  p.innerHTML=''; STY=[];
   const th=TH(), L=th.layout;
-  const top=el('div','grp'); top.style.paddingBottom='4px'; top.appendChild(ovNote());
-  top.appendChild(el('div','hint','<b>'+esc(Themes.base(S.doc.theme).name)+'</b> 테마 안에서 바꾸는 값입니다. 테마마다 따로 기억합니다.'));
-  p.appendChild(top);
+  const head=el('div','sty-head');
+  head.appendChild(el('div','sty-t','<b>'+esc(Themes.base(S.doc.theme).name)+'</b> 꾸미기<span>테마마다 따로 기억합니다</span>'));
+  head.appendChild(ovNote());
+  p.appendChild(head);
   const extra=()=>[th.text.color,th.dlg.color,th.nar.color,th.bg.color,th.bg.grad.a,th.bg.grad.b].filter(Boolean);
+  const onOff=v=>v?'켬':'끔';
 
-  if(L!=='memo'){
-    const g=UI.grp('대사 표시');
-    g.body.appendChild(el('p','grp-d','대사에 따옴표 · 이름 · 프로필 사진을 각각 켜고 끕니다. 대사만 보이게 하려면 셋 다 끄세요.'));
+  function cat(t){ p.appendChild(el('div','sty-cat',esc(t))); }
+  function sec(key,icon,title,sum,build){
+    const open=S.ui.sty===key;
+    const s=el('section','sec'+(open?' open':'')); s.setAttribute('data-k',key);
+    const h=el('button','sec-h','<span class="ic"><svg viewBox="0 0 24 24">'+STY_ICONS[icon]+'</svg></span><span class="tx"><b>'+esc(title)+'</b><small></small></span>');
+    h.setAttribute('aria-expanded',open);
+    const sm=$('small',h);
+    const put=function(){ const v=sum(TH()); sm.innerHTML=''; if(typeof v==='string') sm.textContent=v; else sm.appendChild(v); };
+    put(); STY.push(put);
+    on(h,'click',function(){
+      S.ui.sty=open?null:key; paneStyle();
+      const n=$('#paneStyle .sec.open'); if(n&&n.scrollIntoView) n.scrollIntoView({block:'nearest'});
+    });
+    s.appendChild(h);
+    if(open){ const bd=el('div','sec-b'); build(bd); s.appendChild(bd); }
+    p.appendChild(s);
+  }
+  function more(key,into,fields,extraBuild){
+    const m=S.ui.styMore=S.ui.styMore||{}, open=!!m[key];
+    const t=el('button','sec-more'+(open?' on':''),'<span>세부 조정</span>');
+    on(t,'click',()=>{ m[key]=!open; paneStyle(); });
+    into.appendChild(t);
+    if(open){ const w=el('div','sec-adv'); if(fields&&fields.length) UI.form(fields,ovGet,ovSet,w); if(extraBuild) extraBuild(w); into.appendChild(w); }
+  }
+  function dots(label,cols){ const w=el('span','sum-dots'); w.appendChild(document.createTextNode(label)); cols.filter(Boolean).forEach(c=>{ const d=el('i'); d.style.background=c; w.appendChild(d); }); return w; }
+
+  /* ── 글 ── */
+  cat('글');
+  sec('text','txt','글자',t=>fontLabel(t.text.font)+' · '+t.text.size+'px · '+(ALIGN_NAMES[t.text.align]||'왼쪽'),function(b){
+    UI.form([
+      {p:'text.font',l:'글꼴',t:'font'},
+      {p:'text.size',l:'크기',t:'slider',min:10,max:80,step:1,u:'px'},
+      {p:'text.lh',l:'줄 간격',t:'slider',min:1,max:3,step:.05},
+      {p:'text.pgap',l:'문단 간격',t:'slider',min:0,max:3,step:.05,u:'em'},
+      {p:'text.align',l:'정렬',t:'seg',opts:[['left','왼쪽'],['center','가운데'],['right','오른쪽'],['justify','양쪽']]},
+      {p:'text.color',l:'글자 색',t:'color',extra:extra}
+    ],ovGet,ovSet,b);
+    more('text',b,[
+      {p:'text.ls',l:'자간',t:'slider',min:-.1,max:.3,step:.005,u:'em'},
+      {p:'sp.nameFont',l:'이름 글꼴',t:'font',inherit:'본문과 같게',if:()=>th.sp.name}
+    ]);
+  });
+  if(L!=='memo') sec('speech','quote','대사 · 이름',function(t){
+    const q=t.dlg.quote==='keep'?'그대로':t.dlg.quote==='none'?'빼기':'넣기';
+    return '따옴표 '+q+' · 이름 '+(t.sp.name?(t.sp.namePos==='inline'&&L!=='chat'&&L!=='log'?'앞에':'위에'):'없음')+(L!=='log'?' · 프사 '+(t.sp.avatar?'있음':'없음'):'');
+  },function(b){
     UI.form(QUOTE_FIELDS.concat([
       {p:'sp.name',l:'이름',t:'toggle'},
       {p:'sp.namePos',l:'이름 자리',t:'seg',opts:[['top','위에 따로'],['inline','대사 앞에']],if:g=>g('sp.name')&&L!=='chat'&&L!=='log'},
       {p:'sp.sep',l:'이름 뒤 기호',t:'seg',opts:[['|','|'],[':',':'],['·','·'],['»','»'],['','없음']],if:g=>g('sp.name')&&g('sp.namePos')==='inline'&&L!=='chat'&&L!=='log'},
       {p:'sp.avatar',l:'프로필 사진',t:'toggle',if:()=>L!=='log'},
+      {p:'sp.avInit',l:'기본 프사에 이름 보이기',t:'toggle',if:g=>g('sp.avatar')&&L!=='log'}
+    ]),ovGet,ovSet,b);
+    b.appendChild(el('div','hint','미리보기에서 이름을 누르면 그 캐릭터 프사만 빼고, 꾹(두 번) 누르면 프로필을 고칩니다.'));
+    more('speech',b,[
       {p:'sp.shape',l:'사진 모양',t:'seg',opts:[['circle','동그라미'],['round','둥근 네모'],['square','네모']],if:g=>g('sp.avatar')&&L!=='log'},
       {p:'sp.size',l:'사진 크기',t:'slider',min:30,max:180,step:1,u:'px',if:g=>g('sp.avatar')&&(L==='novel'||L==='ooc'||L==='prose')},
       {p:'sp.nameColor',l:'이름 색',t:'seg',opts:[['char','캐릭터 색'],[th.sp.nameColor==='char'?th.text.color:th.sp.nameColor,'한 색']],if:g=>g('sp.name')},
@@ -358,20 +428,23 @@ function paneStyle(){
       {p:'sp.nameSize',l:'이름 크기',t:'slider',min:10,max:60,step:1,u:'px',if:g=>g('sp.name')&&L!=='chat'},
       {p:'sp.group',l:'같은 사람 묶기',t:'toggle',if:()=>L==='novel'},
       {p:'sp.userRight',l:'‘나’는 오른쪽',t:'toggle',if:g=>L==='novel'||L==='ooc'||(L==='prose'&&g('sp.avatar'))}
-    ]),ovGet,ovSet,g.body);
-    p.appendChild(g);
-  }
-  if(L!=='memo'&&L!=='chat'){
-    const g=UI.grp('대사 · 지문 구분');
+    ]);
+  });
+  if(L!=='memo'&&L!=='chat') sec('tone','tone','대사 · 지문 모양',function(t){
+    const m=t.dlg.bub?'말풍선':t.nar.italic?'지문 기울임':t.dlg.bold?'대사 굵게':'색으로 구분';
+    return dots(m+' ',[t.dlg.color||t.text.color,t.nar.color||t.text.color]);
+  },function(b){
     const cur=th.dlg.bub?'bubble':th.nar.italic?'italic':th.dlg.bold?'bold':'color';
-    g.body.appendChild(UI.fld('방식',UI.seg(DIST_PRESETS.map(d=>[d[0],d[1]]),cur,function(v){
+    b.appendChild(UI.fld('구분 방식',UI.seg(DIST_PRESETS.map(d=>[d[0],d[1]]),cur,function(v){
       const d=DIST_PRESETS.find(x=>x[0]===v)[2];
       Object.keys(d).forEach(k=>Object.keys(d[k]).forEach(kk=>Themes.setOv(S.doc.theme,k+'.'+kk,d[k][kk])));
       Hist.commit(); scheduleRender(); paneStyle();
     }),{stack:true}));
     UI.form([
       {p:'dlg.color',l:'대사 색',t:'color',empty:true,extra:extra},
-      {p:'nar.color',l:'지문 색',t:'color',empty:true,extra:extra},
+      {p:'nar.color',l:'지문 색',t:'color',empty:true,extra:extra}
+    ],ovGet,ovSet,b);
+    more('tone',b,[
       {p:'tht.color',l:'속마음 색',t:'color',empty:true,extra:extra},
       {p:'nar.italic',l:'지문 기울임',t:'toggle'},
       {p:'nar.op',l:'지문 진하기',t:'slider',min:.3,max:1,step:.05},
@@ -380,147 +453,145 @@ function paneStyle(){
       {p:'dlg.bubBg',l:'말풍선 색',t:'color',alpha:true,if:g=>g('dlg.bub')&&(L==='novel'||L==='ooc')},
       {p:'dlg.bubBc',l:'말풍선 테두리',t:'color',if:g=>g('dlg.bub')&&(L==='novel'||L==='ooc')&&!g('dlg.tint')},
       {p:'dlg.bubBw',l:'테두리 두께',t:'slider',min:0,max:8,step:.5,u:'px',if:g=>g('dlg.bub')&&(L==='novel'||L==='ooc')},
-      {p:'dlg.tint',l:'테두리를 캐릭터 색으로',t:'toggle',if:g=>g('dlg.bub')&&L==='ooc'},
-    ],ovGet,ovSet,g.body);
-    p.appendChild(g);
-  }
-  if(L==='chat'){
-    const g=UI.grp('채팅 화면');
+      {p:'dlg.tint',l:'테두리를 캐릭터 색으로',t:'toggle',if:g=>g('dlg.bub')&&L==='ooc'}
+    ]);
+  });
+  sec('md','md','강조 기호',t=>({style:'**굵게** 같은 기호에 모양 입히기',strip:'기호만 지우기',raw:'기호 그대로 두기'})[t.md.mode]||'',function(b){
+    UI.form([{p:'md.mode',l:'기호',t:'seg',opts:[['style','모양 입히기'],['strip','기호만 지우기'],['raw','그대로']],stack:true}],ovGet,ovSet,b);
+    b.appendChild(el('div','hint','<code>**굵게**</code> <code>*기울임*</code> <code>~~취소선~~</code> <code>__밑줄__</code> <code>~~~물결~~~</code> <code>==형광==</code> <code># 제목</code>'));
+    if(th.md.mode==='style') more('md',b,[
+      {p:'md.b',l:'굵게',t:'toggle'},{p:'md.i',l:'기울임',t:'toggle'},{p:'md.s',l:'취소선',t:'toggle'},
+      {p:'md.u',l:'밑줄',t:'toggle'},{p:'md.wv',l:'물결 밑줄',t:'toggle'},{p:'md.hl',l:'형광',t:'toggle'}
+    ]);
+  });
+  sec('mark','mark','가리기 · 형광펜',t=>'가리기 '+({blur:'흐리게',bar:'막대',tint:'비우기'})[t.mask.kind]+' · 형광펜 '+Math.round(t.hl.op*100)+'%',function(b){
+    UI.form([
+      {p:'mask.kind',l:'가리기',t:'seg',opts:[['blur','흐리게'],['bar','막대'],['tint','비우기']]},
+      {p:'mask.color',l:'가리기 색',t:'color',if:g=>g('mask.kind')!=='tint'},
+      {p:'hl.op',l:'형광펜 진하기',t:'slider',min:.15,max:1,step:.05}
+    ],ovGet,ovSet,b);
+    b.appendChild(el('div','hint','글을 고르는 건 오른쪽(폰은 아래) 도구함의 삭제 · 가리기 · 형광펜에서 합니다.'));
+  });
+
+  /* ── 화면 ── */
+  cat('화면');
+  if(L==='chat') sec('chat','chat','채팅 화면',function(t){
+    const k=Object.keys(CHAT_SKINS).find(k=>String(CHAT_SKINS[k].meBg).toLowerCase()===String(t.chat.meBg).toLowerCase()&&String(CHAT_SKINS[k].bg).toLowerCase()===String(t.chat.bg).toLowerCase());
+    return dots((k?CHAT_SKINS[k].n:'직접 고른 색')+' ',[t.chat.bg,t.chat.meBg]);
+  },function(b){
     const row=el('div','chips');
     Object.keys(CHAT_SKINS).forEach(function(k){
-      const s=CHAT_SKINS[k], c=el('button','chip','<i></i>'+esc(s.n)); $('i',c).style.background='linear-gradient(135deg,'+s.bg+' 50%,'+s.meBg+' 50%)';
-      on(c,'click',()=>applyChatSkin(k));
-      row.appendChild(c);
+      const s2=CHAT_SKINS[k], c=el('button','chip','<i></i>'+esc(s2.n)); $('i',c).style.background='linear-gradient(135deg,'+s2.bg+' 50%,'+s2.meBg+' 50%)';
+      on(c,'click',()=>applyChatSkin(k)); row.appendChild(c);
     });
-    g.body.appendChild(row);
-    UI.form([
-      {t:'h',l:'보이기'},
-      {p:'chat.status',l:'상태 표시줄',t:'toggle'},{p:'chat.top',l:'대화방 이름 줄',t:'toggle'},{p:'chat.input',l:'입력 칸',t:'toggle'},{p:'chat.time',l:'보낸 시각',t:'toggle'},
+    b.appendChild(row);
+    UI.form([{p:'chat.status',l:'상태 표시줄',t:'toggle'},{p:'chat.top',l:'대화방 이름 줄',t:'toggle'},{p:'chat.input',l:'입력 칸',t:'toggle'},{p:'chat.time',l:'보낸 시각',t:'toggle'}],ovGet,ovSet,b);
+    more('chat',b,[
       {p:'chat.title',l:'방 이름',t:'text',ph:'비우면 상대 이름'},{p:'chat.date',l:'날짜 띠',t:'text',ph:'예: 2026년 12월 1일 화요일'},{p:'chat.clock',l:'시계',t:'text'},
-      {t:'h',l:'색'},
       {p:'chat.meBg',l:'내 말풍선',t:'color'},{p:'chat.meC',l:'내 글자',t:'color'},{p:'chat.youBg',l:'상대 말풍선',t:'color'},{p:'chat.youC',l:'상대 글자',t:'color'},
       {p:'bg.color',l:'바탕',t:'color'},{p:'chat.barBg',l:'윗줄 바탕',t:'color'},{p:'chat.r',l:'말풍선 둥글기',t:'slider',min:0,max:1.6,step:.05,u:'em'}
-    ],ovGet,ovSet,g.body);
-    p.appendChild(g);
-  }
-  if(L==='memo'){
-    const g=UI.grp('메모 화면');
+    ]);
+  });
+  if(L==='memo') sec('memo','memo','메모 화면',function(t){
+    const k=Object.keys(MEMO_SKINS).find(k=>String(MEMO_SKINS[k].acc).toLowerCase()===String(t.memo.acc).toLowerCase()&&String(MEMO_SKINS[k].bg).toLowerCase()===String(t.memo.bg).toLowerCase());
+    return dots((k?MEMO_SKINS[k].n:'직접 고른 색')+' ',[t.memo.bg,t.memo.acc]);
+  },function(b){
     const row=el('div','chips');
     Object.keys(MEMO_SKINS).forEach(function(k){
-      const s=MEMO_SKINS[k], c=el('button','chip','<i></i>'+esc(s.n)); $('i',c).style.background='linear-gradient(135deg,'+s.bg+' 50%,'+s.acc+' 50%)';
-      on(c,'click',()=>applyMemoSkin(k));
-      row.appendChild(c);
+      const s2=MEMO_SKINS[k], c=el('button','chip','<i></i>'+esc(s2.n)); $('i',c).style.background='linear-gradient(135deg,'+s2.bg+' 50%,'+s2.acc+' 50%)';
+      on(c,'click',()=>applyMemoSkin(k)); row.appendChild(c);
     });
-    g.body.appendChild(row);
-    UI.form([{p:'memo.status',l:'상태 표시줄',t:'toggle'},{p:'memo.clock',l:'시각',t:'text',ph:'9:41',if:g=>g('memo.status')},{p:'memo.top',l:'윗줄',t:'toggle'},{p:'memo.home',l:'홈 막대',t:'toggle'},{p:'memo.date',l:'날짜',t:'toggle'},{p:'memo.head',l:'제목',t:'text',ph:'비우면 글 제목'},{p:'memo.when',l:'날짜 글',t:'text',ph:'비우면 지금 시각',if:g=>g('memo.date')},
-      {p:'memo.tag',l:'꼬리표',t:'text',ph:'예: 일기'},{p:'memo.acc',l:'강조 색',t:'color'}],ovGet,ovSet,g.body);
-    p.appendChild(g);
-  }
-  if(th.bg.type==='grad'||th.bg.type==='solid'){
-    const gb=UI.grp('배경',{fold:true,key:'qbg',open:th.bg.type==='grad'});
+    b.appendChild(row);
+    UI.form([{p:'memo.status',l:'상태 표시줄',t:'toggle'},{p:'memo.top',l:'윗줄',t:'toggle'},{p:'memo.date',l:'날짜',t:'toggle'},{p:'memo.home',l:'홈 막대',t:'toggle'}],ovGet,ovSet,b);
+    more('memo',b,[
+      {p:'memo.clock',l:'시각',t:'text',ph:'9:41',if:g=>g('memo.status')},
+      {p:'memo.head',l:'제목',t:'text',ph:'비우면 글 제목'},{p:'memo.when',l:'날짜 글',t:'text',ph:'비우면 지금 시각',if:g=>g('memo.date')},
+      {p:'memo.tag',l:'꼬리표',t:'text',ph:'예: 일기'},{p:'memo.acc',l:'강조 색',t:'color'}
+    ]);
+  });
+  if(th.term&&(th.term.on||th.term.frame||th.term.win||Themes.base(S.doc.theme).term)) sec('term','term','PC통신 화면',function(t){
+    const T=t.term, on2=[T.win&&'바깥 창',T.frame&&'안쪽 테두리',T.on&&'윗줄 · 명령줄'].filter(Boolean);
+    return on2.length?on2.join(' · '):'꾸밈 없음';
+  },function(b){
+    UI.form([
+      {p:'term.win',l:'바깥 창 (테두리)',t:'toggle'},
+      {p:'term.frame',l:'안쪽 테두리',t:'toggle'},
+      {p:'term.on',l:'윗줄 · 명령줄',t:'toggle'}
+    ],ovGet,ovSet,b);
+    more('term',b,[
+      {p:'term.app',l:'창 이름',t:'text',ph:'비우면 글 제목',if:g=>g('term.win')},
+      {p:'term.title',l:'안쪽 테두리 제목',t:'text',ph:'비우면 글 제목',if:g=>g('term.frame')},
+      {p:'term.head',l:'윗줄 왼쪽',t:'text',ph:'{캐릭터} | {제작자}',if:g=>g('term.on')},
+      {p:'term.right',l:'윗줄 오른쪽',t:'text',if:g=>g('term.on')},
+      {p:'term.status',l:'명령줄',t:'text',if:g=>g('term.on')},
+      {p:'term.prompt',l:'입력줄',t:'text',if:g=>g('term.on')}
+    ]);
+  });
+  if(L==='log') sec('log','rule','대화 내역',t=>'이름 가로줄 '+((t.log&&t.log.rule)==='line'?'대사마다':'응답마다'),function(b){
+    UI.form([{p:'log.rule',l:'이름 가로줄',t:'seg',opts:[['turn','응답마다'],['line','대사마다']]}],ovGet,ovSet,b);
+    b.appendChild(el('div','hint','응답마다: 말하는 사람이 바뀔 때만 · 대사마다: 대사가 나올 때마다'));
+  });
+  if(th.bg.type==='grad'||th.bg.type==='solid') sec('bg','bg','배경',function(t){
+    return dots((t.bg.type==='grad'?'그라데이션':'단색')+' ',t.bg.type==='grad'?gradStops(t.bg.grad).map(x=>x.c).slice(0,4):[t.bg.color]);
+  },function(b){
     UI.form([
       {p:'bg.type',l:'종류',t:'seg',opts:[['solid','단색'],['grad','그라데이션']]},
       {p:'bg.color',l:'색',t:'color',extra:extra,if:g=>g('bg.type')==='solid'},
       {p:'bg.grad',l:'색 (막대를 누르면 중간색)',t:'grad',if:g=>g('bg.type')==='grad'},
       {p:'bg.grad.angle',l:'각도',t:'slider',min:0,max:360,step:1,u:'°',if:g=>g('bg.type')==='grad'}
-    ],ovGet,ovSet,gb.body);
-    p.appendChild(gb);
-  }
-  const g2=UI.grp('글자');
-  UI.form([
-    {p:'text.font',l:'글꼴',t:'font'},
-    {p:'text.size',l:'크기',t:'slider',min:10,max:80,step:1,u:'px'},
-    {p:'text.lh',l:'줄 간격',t:'slider',min:1,max:3,step:.05},
-    {p:'text.ls',l:'자간',t:'slider',min:-.1,max:.3,step:.005,u:'em'},
-    {p:'text.pgap',l:'문단 간격',t:'slider',min:0,max:3,step:.05,u:'em'},
-    {p:'text.align',l:'정렬',t:'seg',opts:[['left','왼쪽'],['center','가운데'],['right','오른쪽'],['justify','양쪽']]},
-    {p:'text.color',l:'글자 색',t:'color',extra:extra},
-    {p:'sp.nameFont',l:'이름 글꼴',t:'font',inherit:'본문과 같게',if:()=>th.sp.name}
-  ],ovGet,ovSet,g2.body);
-  p.appendChild(g2);
-
-  const g3=UI.grp('강조 기호 ( * ~ _ = # )',{fold:true,key:'md'});
-  g3.body.appendChild(el('div','hint','<code>**굵게**</code> <code>*기울임*</code> <code>~~취소선~~</code> <code>__밑줄__</code> <code>~~~물결~~~</code> <code>==형광==</code> <code># 제목</code>')).style.marginBottom='6px';
-  UI.form([
-    {p:'md.mode',l:'기호',t:'seg',opts:[['style','모양 입히기'],['strip','기호만 지우기'],['raw','기호 그대로']],stack:true},
-    {p:'md.b',l:'굵게',t:'toggle',if:g=>g('md.mode')==='style'},{p:'md.i',l:'기울임',t:'toggle',if:g=>g('md.mode')==='style'},
-    {p:'md.s',l:'취소선',t:'toggle',if:g=>g('md.mode')==='style'},{p:'md.u',l:'밑줄',t:'toggle',if:g=>g('md.mode')==='style'},
-    {p:'md.wv',l:'물결 밑줄',t:'toggle',if:g=>g('md.mode')==='style'},{p:'md.hl',l:'형광',t:'toggle',if:g=>g('md.mode')==='style'}
-  ],ovGet,ovSet,g3.body);
-  p.appendChild(g3);
-
-  const g4=UI.grp('가리기 · 형광펜',{fold:true,key:'mask'});
-  UI.form([
-    {p:'mask.kind',l:'가리기',t:'seg',opts:[['blur','흐리게'],['bar','막대'],['tint','비우기']]},
-    {p:'mask.color',l:'가리기 색',t:'color',if:g=>g('mask.kind')!=='tint'},
-    {p:'hl.op',l:'형광펜 진하기',t:'slider',min:.15,max:1,step:.05}
-  ],ovGet,ovSet,g4.body);
-  p.appendChild(g4);
-
-  const g6=UI.grp('아스키아트 입력',{fold:true,key:'art',open:th.art.on});
-  const ach=el('div','chips'); ach.style.marginBottom='6px';
-  [['','없음']].concat(ART_NAMES).forEach(function(a){
-    const onx=a[0]?(th.art.on&&!th.art.text&&th.art.preset===a[0]):!th.art.on;
-    const c=el('button','chip'+(onx?' on':''),esc(a[1]));
-    on(c,'click',()=>{ if(!a[0]) ovSet('art.on',false); else { ovSet('art.on',true); ovSet('art.text',''); ovSet('art.preset',a[0]); } paneStyle(); });
-    ach.appendChild(c);
+    ],ovGet,ovSet,b);
+    b.appendChild(el('div','hint','자주 쓰는 바탕색은 미리보기 위 동그란 칩에서도 바로 고릅니다.'));
   });
-  g6.body.appendChild(ach);
-  /* 직접 입력 — 쓰면 바로 켜지고, 비우면 고른 견본으로 */
-  const ta=el('textarea','tx art-in'); ta.rows=6; ta.spellcheck=false; ta.value=th.art.text||''; ta.placeholder='여기에 아스키아트를 붙여넣거나 그려 넣으세요 (비우면 위 견본)';
-  on(ta,'input',debounce(function(){
-    const v=ta.value; ovSet('art.text',v);
-    if(v.trim()&&!TH().art.on){
-      ovSet('art.on',true); paneStyle();
-      const n=$('#paneStyle textarea.art-in'); if(n){ n.focus(); n.setSelectionRange(n.value.length,n.value.length); }
-    }
-  },350));
-  on(ta,'change',()=>paneStyle());
-  g6.body.appendChild(ta);
-  UI.form([
-    {p:'art.x',l:'가로 자리',t:'slider',min:0,max:100,step:1,u:'%',if:g=>g('art.on')},
-    {p:'art.y',l:'세로 자리',t:'slider',min:0,max:100,step:1,u:'%',if:g=>g('art.on')},
-    {p:'art.size',l:'크기',t:'slider',min:6,max:80,step:1,u:'px',if:g=>g('art.on')},
-    {p:'art.rot',l:'각도',t:'slider',min:-45,max:45,step:1,u:'°',if:g=>g('art.on')},
-    {p:'art.op',l:'진하기',t:'slider',min:.03,max:1,step:.01,if:g=>g('art.on')},
-    {p:'art.color',l:'색',t:'color',empty:true,extra:extra,if:g=>g('art.on')}],ovGet,ovSet,g6.body);
-  if(th.art.on){
-    const ar=el('div','row wrap'); ar.style.marginTop='4px';
-    [['가운데',50,50],['위',50,22],['아래',50,78],['왼쪽',24,50],['오른쪽',76,50]].forEach(q=>ar.appendChild(UI.btn(q[0],()=>{ ovSet('art.x',q[1]); ovSet('art.y',q[2]); paneStyle(); },'ghost')));
-    g6.body.appendChild(ar);
-  }
-  p.appendChild(g6);
-
-  if(th.term&&(th.term.on||th.term.frame||Themes.base(S.doc.theme).term)){
-    const gt=UI.grp('PC통신 화면');
+  sec('title','title','제목 · 서명',t=>'제목 '+onOff(t.title.show)+' · 서명 '+onOff(t.sign.show)+(Settings.author?' · '+Settings.author:''),function(b){
+    b.appendChild(UI.fld('제작자 (내 이름)',UI.text(Settings.author||'',v=>{ Set_.set('author',v.trim()); scheduleRender(); stySums(); },{ph:'예: 몽몽'}),
+      {hint:'서명의 {캐릭터}는 글에서 읽은 이름, {제작자}는 이 이름. 비어 있는 쪽은 빠지고, 둘 다 비면 서명이 안 들어갑니다.'}));
     UI.form([
-      {p:'term.win',l:'바깥 창 (테두리)',t:'toggle'},
-      {p:'term.app',l:'창 이름',t:'text',ph:'비우면 글 제목',if:g=>g('term.win')},
-      {p:'term.frame',l:'안쪽 테두리',t:'toggle'},
-      {p:'term.on',l:'윗줄 · 명령줄',t:'toggle'},
-      {p:'term.title',l:'안쪽 테두리 제목',t:'text',ph:'비우면 글 제목'},
-      {p:'term.head',l:'윗줄 왼쪽',t:'text',ph:'{캐릭터} | {제작자}',if:g=>g('term.on')},
-      {p:'term.right',l:'윗줄 오른쪽',t:'text',if:g=>g('term.on')},
-      {p:'term.status',l:'명령줄',t:'text',if:g=>g('term.on')},
-      {p:'term.prompt',l:'입력줄',t:'text',if:g=>g('term.on')}
-    ],ovGet,ovSet,gt.body);
-    p.appendChild(gt);
-  }
-  if(th.layout==='log'){
-    const gl=UI.grp('대화 내역');
-    UI.form([{p:'log.rule',l:'가로줄',t:'seg',opts:[['turn','응답마다'],['line','대사마다']]}],ovGet,ovSet,gl.body);
-    gl.body.appendChild(el('div','hint','응답마다: 말하는 사람이 바뀔 때만 이름 줄 · 대사마다: 대사가 나올 때마다 이름 줄'));
-    p.appendChild(gl);
-  }
-  const g5=UI.grp('제목 · 서명',{fold:true,key:'title',open:th.title.show||th.sign.show});
-  g5.body.appendChild(UI.fld('제작자 (내 이름)',UI.text(Settings.author||'',v=>{ Set_.set('author',v.trim()); scheduleRender(); },{ph:'예: 몽몽'}),
-    {hint:'서명의 {캐릭터}는 글에서 읽은 이름, {제작자}는 이 이름으로 채워집니다. 비어 있는 쪽은 빠지고, 둘 다 비면 서명이 안 들어갑니다.'}));
-  UI.form([
-    {p:'title.show',l:'제목',t:'toggle'},{p:'title.text',l:'제목 글',t:'text',ph:'{제목} = 위 제목 칸',if:g=>g('title.show')},
-    {p:'sign.show',l:'서명',t:'toggle'},{p:'sign.text',l:'서명 글',t:'text',ph:'{캐릭터} | {제작자}',if:g=>g('sign.show')},
-    {p:'sign.pos',l:'서명 자리',t:'seg',opts:[['br','오른쪽 아래'],['bc','가운데 아래'],['bl','왼쪽 아래'],['tr','오른쪽 위']],if:g=>g('sign.show'),stack:true}
-  ],ovGet,ovSet,g5.body);
-  p.appendChild(g5);
+      {p:'title.show',l:'제목',t:'toggle'},{p:'title.text',l:'제목 글',t:'text',ph:'{제목} = 위 제목 칸',if:g=>g('title.show')},
+      {p:'sign.show',l:'서명',t:'toggle'},{p:'sign.text',l:'서명 글',t:'text',ph:'{캐릭터} | {제작자}',if:g=>g('sign.show')}
+    ],ovGet,ovSet,b);
+    if(th.sign.show) more('title',b,[{p:'sign.pos',l:'서명 자리',t:'seg',opts:[['br','오른쪽 아래'],['bc','가운데 아래'],['bl','왼쪽 아래'],['tr','오른쪽 위']],stack:true}]);
+  });
+  sec('art','art','아스키아트 입력',function(t){
+    if(!t.art.on) return '없음';
+    if(t.art.text&&t.art.text.trim()) return '직접 입력';
+    const a2=ART_NAMES.find(x=>x[0]===t.art.preset); return a2?'견본 · '+a2[1]:'켬';
+  },function(b){
+    const ach=el('div','chips'); ach.style.marginBottom='6px';
+    [['','없음']].concat(ART_NAMES).forEach(function(a2){
+      const onx=a2[0]?(th.art.on&&!th.art.text&&th.art.preset===a2[0]):!th.art.on;
+      const c=el('button','chip'+(onx?' on':''),esc(a2[1]));
+      on(c,'click',()=>{ if(!a2[0]) ovSet('art.on',false); else { ovSet('art.on',true); ovSet('art.text',''); ovSet('art.preset',a2[0]); } paneStyle(); });
+      ach.appendChild(c);
+    });
+    b.appendChild(ach);
+    /* 직접 입력 — 쓰면 바로 켜지고, 비우면 고른 견본으로 */
+    const ta=el('textarea','tx art-in'); ta.rows=6; ta.spellcheck=false; ta.value=th.art.text||''; ta.placeholder='여기에 아스키아트를 붙여넣거나 그려 넣으세요 (비우면 위 견본)';
+    on(ta,'input',debounce(function(){
+      const v=ta.value; ovSet('art.text',v);
+      if(v.trim()&&!TH().art.on){
+        ovSet('art.on',true); paneStyle();
+        const n=$('#paneStyle textarea.art-in'); if(n){ n.focus(); n.setSelectionRange(n.value.length,n.value.length); }
+      }
+    },350));
+    on(ta,'change',()=>paneStyle());
+    b.appendChild(ta);
+    if(th.art.on){
+      const ar=el('div','pos-chips');
+      [['가운데',50,50],['위',50,22],['아래',50,78],['왼쪽',24,50],['오른쪽',76,50]].forEach(q=>{ const c=el('button','chip'+(Math.round(th.art.x)===q[1]&&Math.round(th.art.y)===q[2]?' on':''),q[0]); on(c,'click',()=>{ ovSet('art.x',q[1]); ovSet('art.y',q[2]); paneStyle(); }); ar.appendChild(c); });
+      b.appendChild(UI.fld('자리',ar,{stack:true}));
+      UI.form([
+        {p:'art.size',l:'크기',t:'slider',min:6,max:80,step:1,u:'px'},
+        {p:'art.op',l:'진하기',t:'slider',min:.03,max:1,step:.01}
+      ],ovGet,ovSet,b);
+      more('art',b,[
+        {p:'art.x',l:'가로 자리',t:'slider',min:0,max:100,step:1,u:'%'},
+        {p:'art.y',l:'세로 자리',t:'slider',min:0,max:100,step:1,u:'%'},
+        {p:'art.rot',l:'각도',t:'slider',min:-45,max:45,step:1,u:'°'},
+        {p:'art.color',l:'색',t:'color',empty:true,extra:extra}
+      ]);
+    }
+  });
+  if(sc) sc.scrollTop=keep;
 }
 
 /* ---------- 설정 ---------- */

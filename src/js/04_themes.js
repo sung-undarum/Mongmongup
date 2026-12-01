@@ -22,7 +22,7 @@ const T0={
   dlg:{color:'#1d1d1f',bold:false,italic:false,op:1,quote:'keep',addq:false,bub:false,tint:false,bubBg:'#f2f2f5',bubC:'',bubR:18,bubBw:0,bubBc:'#dddddd',bubPx:.75,bubPy:.45},
   nar:{color:'#58585e',bold:false,italic:false,op:1,indent:0},
   tht:{color:'',bold:false,italic:true,op:.92},
-  sp:{avatar:true,name:true,shape:'circle',size:76,gap:22,nameFont:'',nameSize:24,nameW:700,nameColor:'char',nameGap:6,group:true,namePos:'top',sep:'|',userRight:false},
+  sp:{avatar:true,name:true,shape:'circle',size:76,gap:22,nameFont:'',nameSize:24,nameW:700,nameColor:'char',nameGap:6,group:true,namePos:'top',sep:'|',userRight:false,avInit:false},
   title:{show:false,text:'',font:'',size:54,color:'',weight:700,pos:'flow',align:'left',mx:90,my:80,gap:40},
   sign:{show:false,text:'{캐릭터} | {제작자}',font:'',size:22,color:'',pos:'br',mx:46,my:38,op:.75},
   frame:{on:false,inset:60,w:3,color:'#000000',radius:0},

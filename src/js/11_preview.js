@@ -56,11 +56,34 @@ const Preview={
     let s=Math.min(1,aw/pw);
     if(ph*s>ah&&ph/pw<2.2) s=Math.min(s,ah/ph);
     s=Math.max(.05,s);
+    this.fitScale=s;
+    if(S.ui.zoom) s=S.ui.zoom;
     if(this.drag&&this.drag.keepScale&&this.scale) s=this.scale;
     this.scale=s;
     this.wrap.style.transform='scale('+s+')'; this.wrap.style.transformOrigin='0 0'; this.wrap.style.width=pw+'px';
     host.style.width=Math.round(pw*s)+'px'; host.style.height=Math.round(ph*s)+'px';
     this.ovl.style.width=host.style.width; this.ovl.style.height=host.style.height;
+    this.zoomUi();
+  },
+  /* 배율: 슬라이더 · − + · 맞춤 (넓은 화면은 왼쪽 아래, 폰은 미리보기 아래) */
+  zoomUi:function(){
+    const z=this._zb||(this._zb=$('#zoomBar')); if(!z) return;
+    const pct=Math.round((this.scale||1)*100);
+    if(z._pct===pct&&z.childNodes.length&&z._fit===!S.ui.zoom) return;
+    z._pct=pct; z._fit=!S.ui.zoom;
+    if(z._dragging){ const v=$('.zv',z); if(v) v.textContent=pct+'%'; return; }
+    z.innerHTML='';
+    if(!this.page){ z.hidden=true; return; }
+    z.hidden=false;
+    const set=v=>{ S.ui.zoom=clamp(Math.round(v)/100,.1,3); Preview.fit(); Preview.overlays(); };
+    const mn=el('button','zb','−'); mn.title='작게'; on(mn,'click',()=>set(pct-10));
+    const tr=el('input','zr'); tr.type='range'; tr.min=10; tr.max=300; tr.step=5; tr.value=pct; tr.setAttribute('aria-label','미리보기 배율');
+    on(tr,'input',()=>{ z._dragging=true; set(+tr.value); });
+    on(tr,'change',()=>{ z._dragging=false; z._pct=-1; Preview.zoomUi(); });
+    const pl=el('button','zb','+'); pl.title='크게'; on(pl,'click',()=>set(pct+10));
+    const v=el('span','zv',pct+'%');
+    const fit=el('button','zf'+(S.ui.zoom?'':' on'),'맞춤'); fit.title='화면에 맞추기'; on(fit,'click',()=>{ S.ui.zoom=null; Preview.fit(); Preview.overlays(); });
+    [mn,tr,pl,v,fit].forEach(n=>z.appendChild(n));
   },
   /* 페이지 좌표 사각형 (요소) */
   rectOf:function(n){
@@ -405,6 +428,8 @@ const Preview={
     if(this.page&&u.offsetHeight!==h0){ this.fit(); this.overlays(); }
   },
   _under:function(u){
+    const zb=this._zb||(this._zb=$('#zoomBar')), stg=$('#stage');
+    if(zb&&stg&&zb.parentNode!==stg) stg.appendChild(zb);   /* 폰에서 아래 칸에 넣었던 배율 막대를 비우기 전에 꺼내 둔다 */
     u.innerHTML='';
     const dock=$('#toolDock'); if(dock) dock.innerHTML='';
     const old=$('.pop-al'); if(old) old.remove();
@@ -471,6 +496,7 @@ const Preview={
         u.appendChild(r3);
       }
     }
+    if(mobile&&zb) u.appendChild(zb);
     function tool(h,fn,onx){ const x=el('button','tool'+(onx?' on':''),h); on(x,'click',fn); return x; }
   }
 };
@@ -769,6 +795,11 @@ function wireStage(){
     change(d=>{ d.marks=d.marks.filter(x=>x.id!==id); });
   });
   on(window,'resize',debounce(()=>{ if(Preview.page){ Preview.under(); Preview.fit(); Preview.overlays(); } },120));
+  on(vp,'wheel',function(e){
+    if(!(e.ctrlKey||e.metaKey)||!Preview.page) return;
+    e.preventDefault();
+    S.ui.zoom=clamp((S.ui.zoom||Preview.scale||1)*Math.pow(1.0018,-e.deltaY),.1,3); Preview.fit(); Preview.overlays();
+  },{passive:false});
   /* 고치는 막대 · 손잡이는 다른 곳을 누르면 닫힌다 (장은 다시 그리지 않음 — 두 번 누르기가 이어지게) */
   on(document,'pointerdown',function(e){
     const t=e.target;

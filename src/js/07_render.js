@@ -61,7 +61,7 @@ function avatarEl(info,ctx){
   if(info&&info.hideAv) return null;
   if(info&&info.av){ const im=el('img','mm-av'); im.src=info.av; im.alt=''; im.setAttribute('data-who',info.name); return im; }
   if(ctx.opt.noMissing) return null;
-  const d=el('div','mm-av ph'); const bg=info?info.color:'#c7c7cc'; d.style.background=bg; d.style.color=inkOn(bg); d.textContent=info?initials(info.name):''; if(info) d.setAttribute('data-who',info.name); return d;
+  const d=el('div','mm-av ph'); const bg=info?info.color:'#c7c7cc'; d.style.background=bg; d.style.color=inkOn(bg); d.textContent=info&&ctx.th.sp.avInit?initials(info.name):''; if(info) d.setAttribute('data-who',info.name); return d;
 }
 /* 서명: {캐릭터}는 글에서 읽은 이름, {제작자}는 설정의 이름. 빈 칸은 그 마디째 빠지고, 다 비면 안 그린다 */
 function mainChars(ctx){

@@ -79,9 +79,11 @@ const Backup={
       const data=await this.collect();
       const tree=[];
       const blob=async(content)=>(await this.api(rp+'/git/blobs',{method:'POST',body:{content:content,encoding:'utf-8'}})).sha;
-      tree.push({path:c.dir+'/library.json',mode:'100644',type:'blob',sha:await blob(JSON.stringify({mongmongup:'library',v:1,t:Date.now(),items:data.lib}))});
       const sent=Object.assign({},c.sent), keys=Object.keys(data.files);
       const jobs=keys.filter(k=>sent[k]!==(data.files[k].t||1));
+      const libSig=hash(JSON.stringify(data.lib))+'|'+c.owner+'/'+c.repo+'/'+c.branch+'/'+c.dir;
+      if(!manual&&!jobs.length&&c.libSig===libSig){ this.status('최신 상태 · '+new Date().toLocaleTimeString('ko-KR')); return; }
+      tree.push({path:c.dir+'/library.json',mode:'100644',type:'blob',sha:await blob(JSON.stringify({mongmongup:'library',v:1,t:Date.now(),items:data.lib}))});
       for(let i=0;i<jobs.length;i+=4){
         await Promise.all(jobs.slice(i,i+4).map(async k=>{
           const v=data.files[k], path=c.dir+'/'+k.replace(':','/')+'.json';
@@ -98,7 +100,7 @@ const Backup={
         try{ await this.api(rp+'/git/refs/heads/'+encodeURIComponent(c.branch),{method:'PATCH',body:{sha:nc.sha}}); break; }
         catch(e){ if(i===2) throw e; await sleep(700*(i+1)); }
       }
-      c.sent=sent; c.last=Date.now(); this.saveCfg();
+      c.sent=sent; c.last=Date.now(); c.libSig=libSig; this.saveCfg();
       this.status('백업했습니다 · '+new Date().toLocaleTimeString('ko-KR'));
       if(manual) toast('깃헙에 백업했습니다');
     }catch(e){
@@ -106,9 +108,10 @@ const Backup={
       if(manual) toast('백업하지 못했습니다 — '+e.message,'warn');
     }finally{ this.busy=false; }
   },
-  pull:async function(){
-    if(!this.ready()){ toast('깃헙 저장소와 토큰을 먼저 넣어 주세요','warn'); return; }
-    busy(true,'백업을 불러오는 중…');
+  pull:async function(o){
+    o=o||{};
+    if(!this.ready()){ if(!o.quiet) toast('깃헙 저장소와 토큰을 먼저 넣어 주세요','warn'); return 0; }
+    if(!o.quiet) busy(true,'백업을 불러오는 중…');
     try{
       await this.prep();
       const rp=this.repoPath(), c=this.cfg;
@@ -116,7 +119,7 @@ const Backup={
       const tr=await this.api(rp+'/git/trees/'+ref.object.sha+'?recursive=1');
       const mine=(tr.tree||[]).filter(t=>t.type==='blob'&&t.path.indexOf(c.dir+'/')===0);
       const libF=mine.find(t=>t.path===c.dir+'/library.json');
-      if(!libF) throw new Error('이 저장소에 몽몽업 백업이 없습니다');
+      if(!libF){ if(o.quiet) return 0; throw new Error('이 저장소에 몽몽업 백업이 없습니다'); }
       const dec=async sha=>{ const b=await this.api(rp+'/git/blobs/'+sha); const bin=atob(b.content.replace(/\n/g,'')); const u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); return JSON.parse(new TextDecoder().decode(u)); };
       const lib=await dec(libF.sha);
       const items=Object.assign({},lib.items||{});
@@ -126,10 +129,31 @@ const Backup={
         await Promise.all(need.slice(i,i+4).map(async t=>{ const k=t.path.slice(c.dir.length+1).replace(/\.json$/,'').replace('/',':'); items[k]=await dec(t.sha); }));
       }
       const take=await Store.mergeIn(items);
-      reloadLibrary(take);
-      toast('백업을 불러왔습니다 ('+Object.keys(take).length+'개 바뀜)');
-    }catch(e){ console.warn(e); toast('불러오지 못했습니다 — '+e.message,'warn'); }
-    finally{ busy(false); }
+      const n=Object.keys(take).length;
+      if(n) reloadLibrary(take);
+      if(!o.quiet) toast('백업을 불러왔습니다 ('+n+'개 바뀜)');
+      return n;
+    }catch(e){ console.warn(e); if(o.quiet) throw e; toast('불러오지 못했습니다 — '+e.message,'warn'); return 0; }
+    finally{ if(!o.quiet) busy(false); }
+  },
+  /* 사이트에 들어올 때마다: 브라우저 저장소를 지워지지 않게 부탁하고, 깃헙 연결을 다시 확인한 뒤
+     다른 기기에서 바뀐 것을 합치고(새것이 이김) 여기서 바뀐 것을 올린다 — 캐시가 지워져도 깃헙에 남게 */
+  visit:async function(){
+    try{ if(navigator.storage&&navigator.storage.persist) navigator.storage.persist().catch(()=>{}); }catch(e){}
+    if(!this.ready()) return;
+    const c=this.cfg;
+    try{
+      this.status('연결 확인 중…');
+      await this.check(); this.saveCfg();
+      const n=await this.pull({quiet:true});
+      await this.push(false);
+      c.verified=Date.now(); this.saveCfg();
+      this.status('연결 확인됨 · '+c.owner+'/'+c.repo+' · '+new Date(c.verified).toLocaleTimeString('ko-KR')+(n?' · '+n+'개 받아 옴':''));
+    }catch(e){
+      console.warn(e);
+      this.status('연결 안 됨 — '+e.message);
+      toast('깃헙 백업 연결을 확인하지 못했습니다 — 설정 → 백업에서 저장소 · 토큰을 확인해 주세요','warn');
+    }
   },
   exportFile:async function(){
     busy(true,'백업 파일을 만드는 중…');
@@ -190,6 +214,7 @@ const Backup={
     br.appendChild(UI.btn('지금 백업',()=>self.push(true),'primary'));
     br.appendChild(UI.btn('깃헙에서 불러오기',()=>self.pull()));
     g.body.appendChild(br);
+    g.body.appendChild(el('div','hint','저장소와 토큰을 넣어 두면 사이트에 들어올 때마다 연결을 다시 확인하고, 바뀐 내용을 깃헙과 맞춥니다.'));
     const st=el('div','hint'); st.id='ghState'; st.style.marginTop='6px'; st.textContent=this.state||(c.last?'마지막 백업 · '+new Date(c.last).toLocaleString('ko-KR'):'');
     g.body.appendChild(st);
     return g;
@@ -207,7 +232,9 @@ function extPane(){
   const X=Settings.ext;
   if(!ENV.ext&&!Bridge.on){
     g.body.appendChild(el('p','grp-d','크롬 확장앱을 깔면 AI 채팅 사이트에서 대화를 긁자마자 <b>바로 내보내기 · 편집 · 이 사이트로</b> 단추가 뜹니다.'));
-    g.body.appendChild(el('div','hint','설치: 이 저장소를 내려받아 크롬 <code>chrome://extensions</code> → 개발자 모드 켜기 → <b>압축해제된 확장 프로그램을 로드합니다</b> → 저장소 폴더를 고릅니다. 설치하면 이 사이트와 테마 · 캐릭터 · 설정이 서로 맞춰집니다.'));
+    const dl=el('a','btn primary',ico('save')+'확장앱 받기 (zip)'); dl.href=(/github\.io|localhost|127\.0\.0\.1/.test(location.host)?BASE:SITE_URL)+EXT_ZIP; dl.setAttribute('download','mongmongup-extension.zip');
+    const r=el('div','row wrap'); r.style.margin='4px 0 8px'; r.appendChild(dl); g.body.appendChild(r);
+    g.body.appendChild(el('div','hint','설치: 받은 zip 을 풀고 → 크롬 <code>chrome://extensions</code> → 오른쪽 위 <b>개발자 모드</b> 켜기 → <b>압축해제된 확장 프로그램을 로드합니다</b> → 푼 <b>mongmongup-extension</b> 폴더를 고릅니다. 폴더는 지우지 말고 두세요. 글꼴은 이 사이트에서 받아 오므로 인터넷이 필요합니다. 설치하면 이 사이트와 테마 · 캐릭터 · 설정이 서로 맞춰집니다.'));
   }else if(!ENV.ext){
     g.body.appendChild(el('div','ov-note','<span>확장앱과 연결됨 — 테마 · 캐릭터 · 설정이 서로 맞춰집니다</span>'));
   }

@@ -156,6 +156,7 @@ async function boot(){
     reloadLibrary(lib);
   });
   Store.after=()=>Backup.auto();
+  if(!ENV.popup) setTimeout(()=>Backup.visit(),1200);
   if(ENV.manage){ const g=$$('.grp.fold').find(x=>/확장앱/.test(x.textContent)); if(g){ g.classList.add('open'); g.scrollIntoView(); } }
 }
 function wire(){

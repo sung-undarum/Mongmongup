@@ -28,7 +28,10 @@ function stripNoise(src,opt){
     }
     s=s.split('\n').filter(L=>!/^\s*\(?\s*ooc\s*[:：]/i.test(L)).join('\n');
   }
-  const drop=[/^\s*(ooc\s*원본|원본|채팅\s*내역|메모\s*내역|메모장\s*내역|출력\s*내용|실제\s*출력(\s*내용)?)\s*[:：]?\s*$/i,/^\s*\/?\s*박스\s*생성\s*금지\s*\]?\s*$/];
+  /* 채팅 화면에서 같이 긁힌 입력 모드 표시: ‘:대화’ · ‘이름 | :대화’ · ‘[이름] :지문’ 같은 줄 */
+  const MODE=/^\s*(?:[\[【(]?[^\s|｜:：\]】)]{1,14}[\]】)]?\s*)?[|｜:：]{1,2}\s*[:：]?\s*(대화|지문|상황|나레이션|행동|생각|독백|묘사|서술|대사)\s*$/;
+  const drop=[MODE,/^\s*(ooc\s*원본|원본|채팅\s*내역|메모\s*내역|메모장\s*내역|출력\s*내용|실제\s*출력(\s*내용)?)\s*[:：]?\s*$/i,/^\s*\/?\s*박스\s*생성\s*금지\s*\]?\s*$/];
+  s=s.replace(/(["”」』])[ \t]*[:：][ \t]*(대화|지문|상황|나레이션|행동|생각|독백|묘사|서술|대사)[ \t]*$/gm,'$1');
   return s.split('\n').filter(function(L){
     if(opt.status!==false && /[📆🕜🏙🚪⏰🗓]/.test(L)&&L.indexOf('|')>=0) return false;
     for(let i=0;i<drop.length;i++) if(drop[i].test(L)) return false;
@@ -149,7 +152,13 @@ function learnSeps(lines){
   });
   return ok;
 }
+/* 이름을 떼어 낸 대사 앞에 남은 구분 기호(| : 등)는 버린다 */
 function speakerOf(line,known,seps){
+  const r=speakerOf0(line,known,seps);
+  if(r&&r.rest) r.rest=r.rest.replace(/^[\s|｜:：]+/,'');
+  return r;
+}
+function speakerOf0(line,known,seps){
   let m;
   /* **이름 |** 대사   /  **이름:** 대사 */
   m=/^\s*\*\*\s*([^*|:：\n]{1,20}?)\s*[|｜:：]?\s*\*\*\s*[|｜:：]?\s*(\S[\s\S]*)$/.exec(line);

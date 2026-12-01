@@ -51,6 +51,9 @@ const BASE=(function(){
   return s ? s.replace(/[^\/]*$/,'') : location.href.replace(/[^\/]*$/,'');
 })();
 
+const SITE_URL='https://sung-undarum.github.io/Mongmongup/';
+const FONT_REMOTE=SITE_URL;
+const EXT_ZIP='dist/mongmongup-extension.zip';
 /* ---------- toast / busy ---------- */
 let toastT=0;
 function toast(msg,kind){

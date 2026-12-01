@@ -47,11 +47,14 @@ const Fonts={
     {key:'sys-sans',label:'기기 고딕',family:'',stack:'-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif',cat:'기기'},
     {key:'sys-serif',label:'기기 명조',family:'',stack:'"AppleMyungjo","Noto Serif KR","Batang",serif',cat:'기기'}
   ],
+  base:BASE,
   init:function(){
     if(this.ready) return this.ready;
     const self=this;
     this.SYS.forEach(f=>{ self.byKey[f.key]=f; });
-    this.ready=fetch(BASE+'fonts/fonts.json').then(r=>r.json()).then(function(m){
+    /* 가벼운 확장앱 꾸러미에는 글꼴이 없다 — 그럴 땐 몽몽업 사이트에서 받아 온다 */
+    const get=b=>fetch(b+'fonts/fonts.json').then(r=>{ if(!r.ok) throw new Error(r.status); return r.json(); }).then(m=>{ self.base=b; return m; });
+    this.ready=get(BASE).catch(e=>ENV.ext?get(FONT_REMOTE):Promise.reject(e)).then(function(m){
       self.list=m.fonts||[];
       self.list.forEach(f=>{ self.byKey[f.key]=f; });
     }).catch(function(e){ console.warn('fonts.json',e); });
@@ -72,7 +75,7 @@ const Fonts={
     const rules=f.slices.map(function(n){
       const r=FontScheme.ranges[n]; if(!r) return '';
       return '@font-face{font-family:"'+f.family+'";font-style:normal;font-weight:'+f.weight+';font-display:swap;'+
-        'src:url("'+BASE+'fonts/'+key+'/'+key+'-'+n+'.woff2") format("woff2");unicode-range:'+FontScheme.css(r)+'}';
+        'src:url("'+Fonts.base+'fonts/'+key+'/'+key+'-'+n+'.woff2") format("woff2");unicode-range:'+FontScheme.css(r)+'}';
     }).join('\n');
     this.style().appendChild(document.createTextNode(rules+'\n'));
     this.registered[key]=true;
@@ -115,7 +118,7 @@ const Fonts={
       const f=self.byKey[k];
       if(need[k].user){ out.push('@font-face{font-family:"'+f.family+'";src:url("'+f.data+'");font-display:block}'); return; }
       need[k].names.forEach(function(n){
-        const url=BASE+'fonts/'+k+'/'+k+'-'+n+'.woff2';
+        const url=Fonts.base+'fonts/'+k+'/'+k+'-'+n+'.woff2';
         jobs.push(self.fetchB64(url).then(function(b){
           if(!b) return;
           out.push('@font-face{font-family:"'+f.family+'";font-style:normal;font-weight:'+f.weight+';font-display:block;'+
