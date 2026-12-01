@@ -210,6 +210,10 @@ function nameLine(L){
   return t;
 }
 const LEAD_SEP=/^\s*[:：|｜Ιǀ│┃∣¦ㅣ»›]\s*/;
+/* 이름 + 구분 기호만 있는 줄 (하킴 | · **하킴 |** · 하킴:) — 이름이 대사 위 칸에 따로 있을 때. 다음 줄이 따옴표로 시작해야 */
+const NAME_SEP_LINE=new RegExp('^\\s*\\**\\s*([^\\s"“”\'‘’「」『』(\\[<#*'+SEP_CH+'][^"“”\'‘’「『\\n*'+SEP_CH+']{0,15}?)\\s*\\**\\s*(?:\\|\\||>>|->|[|｜:：>›»▶▷►→~∥Ιǀ│┃∣¦ㅣ])\\s*\\**\\s*$');
+const DLG_START=/^\s*\**\s*[“"「『‘'«]/;
+function nameSepLine(L){ const m=NAME_SEP_LINE.exec(String(L||'')); return m&&okName(m[1])?m[1].trim():''; }
 /* a line that only names who speaks next (rofan export label, ■ 이름, **이름**) */
 function labelOf(line,known){
   let m=/^\s*(?:[▪▫■□●•◆◇▶▸➤]︎?\s*)\**\s*([^*\n]{1,16}?)\s*\**\s*$/.exec(line);
@@ -532,7 +536,7 @@ function parseTextDoc(src,opt,known){
   const lines=src.split('\n');
   const seps=learnSeps(lines);
   const blocks=[];
-  let gap=false,label='',once='';
+  let gap=false,label='',once='',onceN='',onceL='';
   const nextLine=i=>{ for(let j=i+1;j<lines.length;j++){ if(lines[j].trim()) return lines[j]; } return ''; };
   for(let i=0;i<lines.length;i++){
     const L=lines[i];
@@ -550,6 +554,9 @@ function parseTextDoc(src,opt,known){
     }
     let m=/^\s*(#{1,3})\s+(.+)$/.exec(L);
     if(m&&opt.md!=='raw'){ blocks.push({type:'hd',kind:'x',text:m[2],lv:m[1].length,gap:gap}); gap=false; continue; }
+    /* 하킴 |  ← 이름만 따로 한 줄, 다음 줄이 대사 */
+    const ns=nameSepLine(L);
+    if(ns&&DLG_START.test(nextLine(i))){ onceN=ns; onceL=tL.replace(/\*\*/g,'').trim(); continue; }
     const lb=labelOf(L,known);
     if(lb){ label=lb; continue; }
     /* 이름만 있는 줄 다음 줄이 ‘: 대사’ — 그 한 줄의 화자 */
@@ -557,6 +564,7 @@ function parseTextDoc(src,opt,known){
     if(nl&&LEAD_SEP.test(nextLine(i))&&!LEAD_SEP.test(L)){ once=nl; continue; }
     let who='',text=L,explicit=false,lead='';
     if(once&&LEAD_SEP.test(L)){ who=once; text=L.replace(LEAD_SEP,''); explicit=true; lead=once+' :'; once=''; }
+    else if(onceN){ who=onceN; explicit=true; lead=onceL; onceN=''; once=''; }
     else{
       once='';
       const sp=speakerOf(L,known,seps);
@@ -590,8 +598,9 @@ function parseTextDoc(src,opt,known){
       out.push(b);
     });
   }
-  /* 이름으로 화자 짐작: 대사인데 화자가 없으면, 같은 줄/바로 앞 지문에 나온 이름이 하나일 때 */
-  if(opt.guess!==false){
+  /* 이름으로 화자 짐작: 대사인데 화자가 없으면, 같은 줄/바로 앞 지문에 나온 이름이 하나일 때.
+     대사 앞에 이름을 붙여 쓴 글(이름 | 대사 가 둘 이상)이면 짐작하지 않는다 — 붙은 이름만 쓴다 */
+  if(opt.guess!==false&&out.filter(b=>b.type==='p'&&b.kind==='d'&&b.who).length<2){
     /* 등록한 캐릭터 + 이 글에서 ‘이름: 대사’ 로 나온 이름 */
     const K=known.slice();
     out.forEach(b=>{ if(b.explicit&&b.who&&!matchName(b.who,K)) K.push({id:b.who,name:b.who,aliases:[]}); });

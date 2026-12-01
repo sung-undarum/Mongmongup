@@ -53,7 +53,7 @@ function paneContent(){
   g2.body.appendChild(UI.fld('대사 · 지문',UI.seg([['auto','자동'],['quote','따옴표=대사'],['asterisk','*별표*=지문'],['none','구분 안 함']],pr.mode,v=>setP('mode',v)),{hint:'자동: *별표* 로 지문을 쓴 글은 별표 기준, 아니면 따옴표 기준'}));
   g2.body.appendChild(UI.fld('문단 나누기',UI.seg([['line','줄마다'],['blank','빈 줄마다']],pr.lines,v=>setP('lines',v))));
   g2.body.appendChild(UI.fld('속마음 ‘ ’ 따로',UI.toggle(pr.thought!==false,v=>setP('thought',v))));
-  g2.body.appendChild(UI.fld('이름으로 화자 짐작',UI.toggle(pr.guess!==false,v=>setP('guess',v)),{hint:'등록한 캐릭터 이름이 바로 앞 지문에 하나만 나오면 그 사람의 대사로 봅니다'}));
+  g2.body.appendChild(UI.fld('이름으로 화자 짐작',UI.toggle(pr.guess!==false,v=>setP('guess',v)),{hint:'대사 앞에 이름이 없는 글에서만: 앞뒤 지문에 나온 이름으로 짐작합니다. 이름 | 대사 처럼 이름을 붙여 쓴 글은 붙은 이름만 씁니다'}));
   g2.body.appendChild(UI.fld('OOC · 상태줄 걷기',UI.toggle(pr.ooc!==false,v=>setP('ooc',v))));
   g2.body.appendChild(UI.fld('<details> 상자',UI.seg([['keep','그대로'],['open','펼쳐서'],['drop','빼기']],pr.details,v=>setP('details',v))));
   if(P.fmt==='chat'||TH().layout==='chat'||TH().sp.userRight){

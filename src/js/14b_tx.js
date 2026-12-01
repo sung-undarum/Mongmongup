@@ -155,7 +155,7 @@ function txSpeakers(items){
   items.forEach(function(it){
     if(it.kind!=='normal') return;
     if(it.who){ addK(it.who); return; }
-    const lb=labelOf(it.text.split('\n')[0],known);
+    const f0=it.text.split('\n')[0], lb=labelOf(f0,known)||nameSepLine(f0);
     if(lb){ addK(lb); return; }
     const r=speakerOf(it.text,known,seps); if(r&&r.who&&r.rest) addK(r.who);
   });
@@ -179,7 +179,7 @@ function txSpeakers(items){
     if(it.who){ found[it.who]=(found[it.who]||0)+1; pend=''; out.push(it); return; }   /* 우리 파서가 이미 찾은 화자 */
     /* 이름만 있는 줄: 다음 대사의 화자 */
     const first=it.text.split('\n')[0], restLines=it.text.split('\n').slice(1).join('\n').trim();
-    const lb=labelOf(first,known);
+    const lb=labelOf(first,known)||nameSepLine(first);
     if(lb&&!restLines){ pend=txCanon(lb,known); found[pend]=(found[pend]||0)+1; it.labelOnly=pend; out.push(it); return; }
     if(lb&&restLines&&/^[“"「『‘'«*(]/.test(restLines)){ it.who=txCanon(lb,known); it.whoSrc='label'; it.pre=first; it.text=restLines; found[it.who]=(found[it.who]||0)+1; out.push(it); return; }
     const r=speakerOf(it.text,known,seps);
@@ -192,11 +192,14 @@ function txSpeakers(items){
   });
   /* 이름 없는 대사: 뒤 지문 ‘~이 말했다’ → 앞 지문의 마지막 주어 → 대사가 이어지면 번갈아 */
   if(story&&sp.guess){
+    /* 대사 앞에 이름을 붙여 쓴 응답(이름 | 대사 가 둘 이상)은 짐작하지 않는다 — 붙은 이름만 쓴다 */
+    const named={};
+    out.forEach(it=>{ if(it.kind==='normal'&&it.who&&!it.labelOnly) named[it.blockId]=(named[it.blockId]||0)+1; });
     const recent=[];
     for(let i=0;i<out.length;i++){
       const it=out[i];
       if(it.kind!=='normal'||it.labelOnly) continue;
-      if(!it.who&&it.owner!=='user'){
+      if(!it.who&&it.owner!=='user'&&!(named[it.blockId]>=2)){
         let j=i-1; while(j>=0&&(out[j].kind==='gloss'||out[j].labelOnly)) j--;
         let k=i+1; while(k<out.length&&out[k].kind==='gloss') k++;
         const pv=j>=0&&out[j].blockId===it.blockId?out[j]:null, nx=k<out.length&&out[k].blockId===it.blockId?out[k]:null;

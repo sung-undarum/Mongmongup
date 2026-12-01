@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.1021 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.1032 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='20261201.1021';
+const VERSION='20261201.1032';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -759,6 +759,10 @@ function nameLine(L){
   return t;
 }
 const LEAD_SEP=/^\s*[:：|｜Ιǀ│┃∣¦ㅣ»›]\s*/;
+/* 이름 + 구분 기호만 있는 줄 (하킴 | · **하킴 |** · 하킴:) — 이름이 대사 위 칸에 따로 있을 때. 다음 줄이 따옴표로 시작해야 */
+const NAME_SEP_LINE=new RegExp('^\\s*\\**\\s*([^\\s"“”\'‘’「」『』(\\[<#*'+SEP_CH+'][^"“”\'‘’「『\\n*'+SEP_CH+']{0,15}?)\\s*\\**\\s*(?:\\|\\||>>|->|[|｜:：>›»▶▷►→~∥Ιǀ│┃∣¦ㅣ])\\s*\\**\\s*$');
+const DLG_START=/^\s*\**\s*[“"「『‘'«]/;
+function nameSepLine(L){ const m=NAME_SEP_LINE.exec(String(L||'')); return m&&okName(m[1])?m[1].trim():''; }
 /* a line that only names who speaks next (rofan export label, ■ 이름, **이름**) */
 function labelOf(line,known){
   let m=/^\s*(?:[▪▫■□●•◆◇▶▸➤]︎?\s*)\**\s*([^*\n]{1,16}?)\s*\**\s*$/.exec(line);
@@ -1081,7 +1085,7 @@ function parseTextDoc(src,opt,known){
   const lines=src.split('\n');
   const seps=learnSeps(lines);
   const blocks=[];
-  let gap=false,label='',once='';
+  let gap=false,label='',once='',onceN='',onceL='';
   const nextLine=i=>{ for(let j=i+1;j<lines.length;j++){ if(lines[j].trim()) return lines[j]; } return ''; };
   for(let i=0;i<lines.length;i++){
     const L=lines[i];
@@ -1099,6 +1103,9 @@ function parseTextDoc(src,opt,known){
     }
     let m=/^\s*(#{1,3})\s+(.+)$/.exec(L);
     if(m&&opt.md!=='raw'){ blocks.push({type:'hd',kind:'x',text:m[2],lv:m[1].length,gap:gap}); gap=false; continue; }
+    /* 하킴 |  ← 이름만 따로 한 줄, 다음 줄이 대사 */
+    const ns=nameSepLine(L);
+    if(ns&&DLG_START.test(nextLine(i))){ onceN=ns; onceL=tL.replace(/\*\*/g,'').trim(); continue; }
     const lb=labelOf(L,known);
     if(lb){ label=lb; continue; }
     /* 이름만 있는 줄 다음 줄이 ‘: 대사’ — 그 한 줄의 화자 */
@@ -1106,6 +1113,7 @@ function parseTextDoc(src,opt,known){
     if(nl&&LEAD_SEP.test(nextLine(i))&&!LEAD_SEP.test(L)){ once=nl; continue; }
     let who='',text=L,explicit=false,lead='';
     if(once&&LEAD_SEP.test(L)){ who=once; text=L.replace(LEAD_SEP,''); explicit=true; lead=once+' :'; once=''; }
+    else if(onceN){ who=onceN; explicit=true; lead=onceL; onceN=''; once=''; }
     else{
       once='';
       const sp=speakerOf(L,known,seps);
@@ -1139,8 +1147,9 @@ function parseTextDoc(src,opt,known){
       out.push(b);
     });
   }
-  /* 이름으로 화자 짐작: 대사인데 화자가 없으면, 같은 줄/바로 앞 지문에 나온 이름이 하나일 때 */
-  if(opt.guess!==false){
+  /* 이름으로 화자 짐작: 대사인데 화자가 없으면, 같은 줄/바로 앞 지문에 나온 이름이 하나일 때.
+     대사 앞에 이름을 붙여 쓴 글(이름 | 대사 가 둘 이상)이면 짐작하지 않는다 — 붙은 이름만 쓴다 */
+  if(opt.guess!==false&&out.filter(b=>b.type==='p'&&b.kind==='d'&&b.who).length<2){
     /* 등록한 캐릭터 + 이 글에서 ‘이름: 대사’ 로 나온 이름 */
     const K=known.slice();
     out.forEach(b=>{ if(b.explicit&&b.who&&!matchName(b.who,K)) K.push({id:b.who,name:b.who,aliases:[]}); });
@@ -5237,7 +5246,7 @@ function paneContent(){
   g2.body.appendChild(UI.fld('대사 · 지문',UI.seg([['auto','자동'],['quote','따옴표=대사'],['asterisk','*별표*=지문'],['none','구분 안 함']],pr.mode,v=>setP('mode',v)),{hint:'자동: *별표* 로 지문을 쓴 글은 별표 기준, 아니면 따옴표 기준'}));
   g2.body.appendChild(UI.fld('문단 나누기',UI.seg([['line','줄마다'],['blank','빈 줄마다']],pr.lines,v=>setP('lines',v))));
   g2.body.appendChild(UI.fld('속마음 ‘ ’ 따로',UI.toggle(pr.thought!==false,v=>setP('thought',v))));
-  g2.body.appendChild(UI.fld('이름으로 화자 짐작',UI.toggle(pr.guess!==false,v=>setP('guess',v)),{hint:'등록한 캐릭터 이름이 바로 앞 지문에 하나만 나오면 그 사람의 대사로 봅니다'}));
+  g2.body.appendChild(UI.fld('이름으로 화자 짐작',UI.toggle(pr.guess!==false,v=>setP('guess',v)),{hint:'대사 앞에 이름이 없는 글에서만: 앞뒤 지문에 나온 이름으로 짐작합니다. 이름 | 대사 처럼 이름을 붙여 쓴 글은 붙은 이름만 씁니다'}));
   g2.body.appendChild(UI.fld('OOC · 상태줄 걷기',UI.toggle(pr.ooc!==false,v=>setP('ooc',v))));
   g2.body.appendChild(UI.fld('<details> 상자',UI.seg([['keep','그대로'],['open','펼쳐서'],['drop','빼기']],pr.details,v=>setP('details',v))));
   if(P.fmt==='chat'||TH().layout==='chat'||TH().sp.userRight){
@@ -8703,7 +8712,7 @@ function txSpeakers(items){
   items.forEach(function(it){
     if(it.kind!=='normal') return;
     if(it.who){ addK(it.who); return; }
-    const lb=labelOf(it.text.split('\n')[0],known);
+    const f0=it.text.split('\n')[0], lb=labelOf(f0,known)||nameSepLine(f0);
     if(lb){ addK(lb); return; }
     const r=speakerOf(it.text,known,seps); if(r&&r.who&&r.rest) addK(r.who);
   });
@@ -8727,7 +8736,7 @@ function txSpeakers(items){
     if(it.who){ found[it.who]=(found[it.who]||0)+1; pend=''; out.push(it); return; }   /* 우리 파서가 이미 찾은 화자 */
     /* 이름만 있는 줄: 다음 대사의 화자 */
     const first=it.text.split('\n')[0], restLines=it.text.split('\n').slice(1).join('\n').trim();
-    const lb=labelOf(first,known);
+    const lb=labelOf(first,known)||nameSepLine(first);
     if(lb&&!restLines){ pend=txCanon(lb,known); found[pend]=(found[pend]||0)+1; it.labelOnly=pend; out.push(it); return; }
     if(lb&&restLines&&/^[“"「『‘'«*(]/.test(restLines)){ it.who=txCanon(lb,known); it.whoSrc='label'; it.pre=first; it.text=restLines; found[it.who]=(found[it.who]||0)+1; out.push(it); return; }
     const r=speakerOf(it.text,known,seps);
@@ -8740,11 +8749,14 @@ function txSpeakers(items){
   });
   /* 이름 없는 대사: 뒤 지문 ‘~이 말했다’ → 앞 지문의 마지막 주어 → 대사가 이어지면 번갈아 */
   if(story&&sp.guess){
+    /* 대사 앞에 이름을 붙여 쓴 응답(이름 | 대사 가 둘 이상)은 짐작하지 않는다 — 붙은 이름만 쓴다 */
+    const named={};
+    out.forEach(it=>{ if(it.kind==='normal'&&it.who&&!it.labelOnly) named[it.blockId]=(named[it.blockId]||0)+1; });
     const recent=[];
     for(let i=0;i<out.length;i++){
       const it=out[i];
       if(it.kind!=='normal'||it.labelOnly) continue;
-      if(!it.who&&it.owner!=='user'){
+      if(!it.who&&it.owner!=='user'&&!(named[it.blockId]>=2)){
         let j=i-1; while(j>=0&&(out[j].kind==='gloss'||out[j].labelOnly)) j--;
         let k=i+1; while(k<out.length&&out[k].kind==='gloss') k++;
         const pv=j>=0&&out[j].blockId===it.blockId?out[j]:null, nx=k<out.length&&out[k].blockId===it.blockId?out[k]:null;
@@ -9589,7 +9601,7 @@ function txPaneName(){
   const gc=UI.grp(story?'캐릭터 응답':'캐릭터');
   gc.body.appendChild(who(story?'기본 화자':'캐릭터','sp.char',story?'비우면 이름 없이':'비우면 ‘캐릭터’',story?'이름: 대사 · [이름] · ■ 이름 줄 · 이름 "대사" 를 읽어 대사마다 화자를 붙입니다':''));
   if(story){
-    gc.body.appendChild(UI.fld('앞 지문으로 짐작',UI.toggle(sp.guess,v=>txSetF('sp.guess',v)),{hint:'이름 없는 대사는 바로 앞 지문에 나온 이름(하나일 때)으로'}));
+    gc.body.appendChild(UI.fld('앞 지문으로 짐작',UI.toggle(sp.guess,v=>txSetF('sp.guess',v)),{hint:'대사 앞에 이름이 없는 글에서만: 앞뒤 지문에 나온 이름으로 짐작합니다. 이름 | 대사 처럼 이름을 붙여 쓴 글은 붙은 이름만 씁니다'}));
     const nr=el('div','tx-sub');
     nr.appendChild(UI.fld('지문에도 이름표',UI.toggle(sp.narr.label,v=>txSetF('sp.narr.label',v)),{hint:'나레이션을 화자처럼 따로 표시합니다'}));
     if(sp.narr.label) nr.appendChild(who('지문','sp.narr','나레이션',''));
