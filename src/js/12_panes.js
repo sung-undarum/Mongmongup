@@ -220,7 +220,7 @@ function bgBar(){
     free(th.memo.acc,applyMemoColor);
   }else{
     chip('','오버레이 끄기',()=>applyOvl(null),!th.ovl.on,'off');
-    if(th.box.auto==='region') chip('linear-gradient(135deg,#e6e6e6 50%,#2a2a2a 50%)','사진 따라 자동',()=>applyOvl('auto'),th.ovl.on&&th.ovl.color==='auto');
+    if(th.box.auto==='region'&&th.ovl.mode==='box') chip('linear-gradient(135deg,#e6e6e6 50%,#2a2a2a 50%)','사진 따라 자동',()=>applyOvl('auto'),th.ovl.on&&th.ovl.color==='auto');
     (gray?OVL_GRAYS:OVL_PRESETS).forEach(p=>chip(p[0],p[1],()=>applyOvl(p[0]),th.ovl.on&&lc(th.ovl.color)===p[0]));
     if(!gray) free(th.ovl.color,applyOvl);
     if(th.ovl.on){
@@ -257,6 +257,12 @@ function applyOvl(c){
   if(!c){ Themes.setOv(id,'ovl.on',false); themeCommit(); return; }
   Themes.setOv(id,'ovl.on',true); Themes.setOv(id,'ovl.color',c); Themes.setOv(id,'ovl.fill','solid');
   if(!(th.ovl.op>.05)) Themes.setOv(id,'ovl.op',.35);
+  if(c!=='auto'&&th.box.auto!=='region'){
+    const dark=lum(c)<.4, set=(p,v)=>Themes.setOv(id,p,v);
+    set('text.color',dark?'#e9f0f2':'#1b252a');
+    set('dlg.color',dark?'#ffffff':'#0f171b');
+    set('nar.color',dark?mix(c,'#ffffff',.75):mix(c,'#000000',.62));
+  }
   themeCommit();
 }
 async function applyTheme(id){

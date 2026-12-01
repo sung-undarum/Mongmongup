@@ -121,6 +121,26 @@ const Photo={
     return (this.cache[k]=t.toDataURL('image/jpeg',.88));
   },
   _sc:{},
+  /* 테마에 딸린 기본 사진 (저장소 파일) — 처음 한 번 읽어 효과를 입히고 data: 로 둔다 */
+  urlJobs:{},
+  sampleUrl:function(url,f){
+    const k='U|'+url+'|'+this.key('',f||{});
+    if(this.cache[k]) return this.cache[k];
+    this.sampleUrlReady(url,f).then(()=>{ if(typeof scheduleRender==='function'&&!ENV.offscreen) scheduleRender(); });
+    return '';
+  },
+  sampleUrlReady:function(url,f){
+    const k='U|'+url+'|'+this.key('',f||{}), self=this;
+    if(this.cache[k]) return Promise.resolve(this.cache[k]);
+    if(this.urlJobs[k]) return this.urlJobs[k];
+    this.urlJobs[k]=loadImage(BASE+url).then(function(im){
+      const c=toCanvas(im,1600);
+      if(f&&!self.plain(f)) self.apply(c,f);
+      self.cache[k]=c.toDataURL('image/jpeg',.9); delete self.urlJobs[k];
+      return self.cache[k];
+    }).catch(function(){ delete self.urlJobs[k]; return ''; });
+    return this.urlJobs[k];
+  },
   samples:{},
   sample:function(a,b){
     const k=a+b; if(this.samples[k]) return this.samples[k];
@@ -160,7 +180,7 @@ Photo.regionReady=function(src,W,H,o){
   return this.rjobs[k]||Promise.resolve(this.regions[k]);
 };
 function findRegion(im,W,H,o){
-  const cols=36, rows=Math.max(8,Math.round(cols*H/W));
+  const cols=48, rows=Math.max(8,Math.round(cols*H/W));
   const c=document.createElement('canvas'); c.width=cols; c.height=rows;
   const x=c.getContext('2d');
   const iw=im.naturalWidth||im.width, ih=im.naturalHeight||im.height, z=o.zoom||1;
@@ -169,32 +189,43 @@ function findRegion(im,W,H,o){
   const X0=(cols-dw)*ox, Y0=(rows-dh)*oy, Ox=cols*ox, Oy=rows*oy;
   x.fillStyle='#808080'; x.fillRect(0,0,cols,rows);
   x.drawImage(im,Ox+(X0-Ox)*z,Oy+(Y0-Oy)*z,dw*z,dh*z);
-  const d=x.getImageData(0,0,cols,rows).data, th=o.th==null?128:o.th, L=new Uint8Array(cols*rows);
-  let sum=0;
-  for(let i=0;i<cols*rows;i++){ const l=.2126*d[i*4]+.7152*d[i*4+1]+.0722*d[i*4+2]; L[i]=l>=th?1:0; sum+=L[i]; }
-  function best(v){
-    const h=new Int32Array(cols); let A=0,b=null;
-    for(let r=0;r<rows;r++){
-      for(let cc=0;cc<cols;cc++) h[cc]=L[r*cols+cc]===v?h[cc]+1:0;
-      const st=[];
-      for(let cc=0;cc<=cols;cc++){
-        const hh=cc<cols?h[cc]:0; let start=cc;
-        while(st.length&&st[st.length-1][1]>=hh){
-          const top=st.pop(), w=cc-top[0], sh=top[1];
-          if(w>=cols*.34&&sh>=2){ const a=w*sh; if(a>A){ A=a; b={x:top[0],y:r-sh+1,w:w,h:sh}; } }
-          start=top[0];
-        }
-        st.push([start,hh]);
-      }
+  const d=x.getImageData(0,0,cols,rows).data, th=o.th==null?128:o.th;
+  /* 어두운 칸의 누적합 — 어떤 네모든 어두운 비율을 바로 구한다 */
+  const I=new Float64Array((cols+1)*(rows+1));
+  let dark=0;
+  for(let r=0;r<rows;r++){ let run=0; for(let cc=0;cc<cols;cc++){ const i=(r*cols+cc)*4, l=.2126*d[i]+.7152*d[i+1]+.0722*d[i+2]; const v=clamp((th+28-l)/56,0,1); run+=v; dark+=v; I[(r+1)*(cols+1)+cc+1]=I[r*(cols+1)+cc+1]+run; } }
+  return {grid:{cols:cols,rows:rows,I:I},tone:dark>=cols*rows/2?'dark':'light'};
+}
+function darkIn(g,x0,y0,x1,y1){ const C=g.cols+1, I=g.I; return I[y1*C+x1]-I[y0*C+x1]-I[y1*C+x0]+I[y0*C+x0]; }
+/* 글상자 크기를 실제로 재서, 덮는 자리가 가장 어두운 곳에 둔다 (모자라면 밝은 곳에 어두운 글자) */
+function placeRegion(page){
+  const box=page.querySelector('.mm-box[data-rgn]'); if(!box) return;
+  const R=page._rgn, P=page._rgnP; if(!R||!R.grid||!P) return;
+  const g=R.grid, cw=P.w/g.cols, ch=P.h/g.rows, inner=P.w-P.pad.l-P.pad.r;
+  const widths=P.fixedW?[P.fixedW]:[.5,.6,.72].map(f=>Math.round(inner*f));
+  let best=null;
+  widths.forEach(function(bw){
+    box.style.width=bw+'px';
+    const bh=box.offsetHeight;
+    const wc=Math.max(1,Math.round(bw/cw)), hc=Math.max(1,Math.min(g.rows,Math.round(bh/ch)));
+    const x0=Math.ceil(P.pad.l/cw), x1=Math.max(x0,Math.floor((P.w-P.pad.r)/cw)-wc);
+    const y0=Math.ceil(P.pad.t/ch), y1=Math.max(y0,Math.floor((P.h-P.pad.b)/ch)-hc);
+    for(let y=y0;y<=y1;y++) for(let xx=x0;xx<=x1;xx++){
+      if(xx+wc>g.cols||y+hc>g.rows) continue;
+      const f=darkIn(g,xx,y,xx+wc,y+hc)/(wc*hc);
+      const cands=[['dark',f,f],['light',1-f,1-f-.12]];
+      cands.forEach(function(c){ if(!best||c[2]>best.sc) best={tone:c[0],f:c[1],sc:c[2],bw:bw,bh:bh,x:xx,y:y}; });
     }
-    return b?Object.assign(b,{a:A}):null;
-  }
-  const lt=best(1), dk=best(0);
-  let pick=null,tone='light';
-  if(lt&&(!dk||lt.a>=dk.a)){ pick=lt; tone='light'; } else if(dk){ pick=dk; tone='dark'; }
-  if(!pick||pick.a<cols*rows*.07) return {fallback:true,tone:sum>=cols*rows/2?'light':'dark'};
-  const cw=W/cols, ch=H/rows;
-  return {x:pick.x*cw,y:pick.y*ch,w:pick.w*cw,h:pick.h*ch,tone:tone};
+  });
+  if(!best) return;
+  box.style.width=best.bw+'px';
+  const left=clamp(best.x*cw,P.pad.l,P.w-P.pad.r-best.bw), top=clamp(best.y*ch,P.pad.t,Math.max(P.pad.t,P.h-P.pad.b-best.bh));
+  box.style.left=(left-P.pad.l)+'px'; box.style.top=(top-P.pad.t)+'px'; box.style.transform='none';
+  if(!P.ink) return;
+  const ink=best.tone==='dark'?'#f4f4f4':'#141414', halo=best.tone==='dark'?P.dark:P.light;
+  box.style.color=ink; ['--c-text','--dlg-c','--nar-c'].forEach(v=>box.style.setProperty(v,ink));
+  const fl=box.querySelector('.mm-flow');
+  if(fl&&P.halo) fl.style.textShadow='0 0 .18em '+withAlpha(halo,.9)+',0 0 .5em '+withAlpha(halo,.7);
 }
 
 /* ---------- 스티커: 외곽선 → (그것까지 한 덩어리로) 외부광선 · 그림자 ---------- */

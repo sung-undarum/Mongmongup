@@ -19,6 +19,7 @@ const Preview={
     const page=r.pages[0]; if(!page) return;
     if(dragging){
       this.wrap.replaceChild(page,this.page); this.page=page; this.ctx=r.ctx;
+      placeRegion(page);
       this.fit(); if(this.drag.update) this.drag.update(); return;
     }
     this.page=page; this.ctx=r.ctx;
@@ -26,10 +27,11 @@ const Preview={
     const ovl=el('div','ovl');
     host.appendChild(wrap); host.appendChild(ovl);
     this.wrap=wrap; this.ovl=ovl;
+    placeRegion(page);
     this.fit();
     this.overlays();
     this.under();
-    Fonts.load(fontKeys(th),page.textContent).then(()=>{ if(this.page===page){ this.fit(); this.overlays(); } });
+    Fonts.load(fontKeys(th),page.textContent).then(()=>{ if(this.page===page){ placeRegion(page); this.fit(); this.overlays(); } });
     $$('img',page).forEach(im=>{ if(!im.complete) im.onload=()=>{ if(this.page===page){ this.fit(); this.overlays(); } }; });
   },
   empty:function(host){
@@ -93,7 +95,12 @@ const Preview={
       b.style.position='absolute';
       o.appendChild(b);
       const bw=b.offsetWidth, bh=b.offsetHeight;
-      b.style.left=Math.max(4,(r.x+r.w/2)*Preview.scale-bw/2)+'px'; b.style.top=Math.max(4,(r.y+r.h/2)*Preview.scale-bh/2)+'px';
+      if(n.getAttribute('data-slot')){
+        /* 배경 사진은 글 위를 가리지 않게 오른쪽 위 모서리에 */
+        b.style.left=Math.max(4,(r.x+r.w)*Preview.scale-bw-10)+'px'; b.style.top=Math.max(4,r.y*Preview.scale+10)+'px';
+      }else{
+        b.style.left=Math.max(4,(r.x+r.w/2)*Preview.scale-bw/2)+'px'; b.style.top=Math.max(4,(r.y+r.h/2)*Preview.scale-bh/2)+'px';
+      }
       on(b,'click',()=>choosePhoto(n.getAttribute('data-slot')?'slot:bg':n.getAttribute('data-panel')));
     });
     if(S.ui.panel) this.panelEdit();

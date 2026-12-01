@@ -10,7 +10,11 @@ function fontKeys(th){ return [th.text.font,th.sp.nameFont,th.title.font,th.sign
 
 async function prepareAssets(doc,th){
   const jobs=[];
-  if(th.bg.type==='photo'){ const ph=(doc.photos||{}).bg; if(ph&&ph.asset) jobs.push(Photo.make(ph.asset,Object.assign({},th.bg.photo,ph.filter?{filter:ph.filter}:{}))); }
+  if(th.bg.type==='photo'){
+    const ph=(doc.photos||{}).bg, f=Object.assign({},th.bg.photo,ph&&ph.filter?{filter:ph.filter}:{});
+    if(ph&&ph.asset) jobs.push(Photo.make(ph.asset,f));
+    else if(th.sampleImg) jobs.push(Photo.sampleUrlReady(th.sampleImg,f));
+  }
   (th.panels||[]).forEach(p=>{ const ph=(doc.photos||{})[p.slot]; if(ph&&ph.asset) jobs.push(Photo.make(ph.asset,Object.assign({},T0.bg.photo,{filter:ph.filter||p.filter||'none'}))); });
   (doc.panels||[]).forEach(p=>{ if(p.asset) jobs.push(Photo.make(p.asset,Object.assign({},T0.bg.photo,{filter:p.filter||'none'}))); });
   (doc.stickers||[]).forEach(s=>jobs.push(Stk.ready(s)));
@@ -84,6 +88,7 @@ async function exportDoc(doc,th,opt){
     await Promise.all(r.pages.map(inlineExternalImages));
     await Promise.all($$('img',host).map(im=>im.complete?null:new Promise(res=>{ im.onload=im.onerror=res; })));
     await raf();
+    r.pages.forEach(placeRegion);
     const fontCss=await Fonts.embed(keys,text);
     const base=safeName(opt.name||doc.title)||'발췌';
     const st=stamp();
