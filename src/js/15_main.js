@@ -51,7 +51,7 @@ async function doExport(o){
   o=o||{};
   if(!S.doc.raw.trim()){ toast('먼저 글을 넣어 주세요','warn'); return; }
   const th=TH();
-  const empty=Themes.slots(th).filter(s=>!S.doc.mainPhoto&&!th.sampleImg).length+(S.doc.panels||[]).filter(p=>!p.asset).length;
+  const empty=Themes.slots(th).filter(s=>!themePhoto(S.doc,th.id)&&!th.sampleImg).length+(S.doc.panels||[]).filter(p=>!p.asset).length;
   if(empty){
     const v=await Modal.choice('사진을 아직 안 골랐습니다','지금은 대신 무늬가 깔려 있습니다.',[{t:'사진 고르기',v:'pick'},{t:'무늬 그대로 저장',v:'go'}]);
     if(!v) return;

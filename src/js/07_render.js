@@ -137,12 +137,17 @@ function addHex(a,b){
   return '#'+A.map((v,i)=>('0'+Math.min(255,v+B[i]).toString(16)).slice(-2)).join('');
 }
 /* 흑백 판화: 사진에서 고른 넓은 면에 글상자 */
-/* 문서 사진: 사진이 들어가는 테마끼리는 같은 사진(doc.mainPhoto)을 쓰고,
-   위치 · 배율 · 흑백 · 폭 · 그라데이션은 테마마다 따로(doc.photoAdj['테마/칸']) */
+/* 문서 사진: 테마마다 따로(doc.photoT[테마]) — 사진 배경 1 · 2 · 반쪽 사진 · 흑백 판화 1 · 2 가 서로 다른 사진을 쓴다.
+   예전 문서의 같이 쓰던 사진(doc.mainPhoto)은 그 테마에서 아직 고르지 않았을 때만 깔린다.
+   위치 · 배율 · 흑백 · 폭 · 그라데이션도 테마마다 따로(doc.photoAdj['테마/칸']) */
 function photoAdjKey(themeId,slot){ return themeId+'/'+slot; }
+function themePhoto(doc,themeId){
+  const T=doc.photoT||{};
+  return Object.prototype.hasOwnProperty.call(T,themeId)?(T[themeId]||''):(doc.mainPhoto||'');
+}
 function docPhoto(doc,themeId,slot){
   const adj=((doc.photoAdj||{})[photoAdjKey(themeId,slot)])||{};
-  return Object.assign({},adj,{asset:doc.mainPhoto||''});
+  return Object.assign({},adj,{asset:themePhoto(doc,themeId)});
 }
 /* 판화 글 자리도 테마마다 */
 function rgnOf(doc,themeId){ return ((doc.rgnT||{})[themeId])||{}; }

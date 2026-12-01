@@ -839,7 +839,7 @@ function panelRef(id){
       get:()=>docPhoto(S.doc,S.doc.theme,slot),
       set:(o,live)=>change(d=>{
         o=Object.assign({},o);
-        if('asset' in o){ d.mainPhoto=o.asset||''; delete o.asset; }
+        if('asset' in o){ d.photoT=d.photoT||{}; d.photoT[d.theme]=o.asset||''; delete o.asset; }
         if(Object.keys(o).length){ d.photoAdj=d.photoAdj||{}; const k=photoAdjKey(d.theme,slot); d.photoAdj[k]=Object.assign({},d.photoAdj[k]||{},o); }
       },{hist:!live})
     };
@@ -923,8 +923,13 @@ function panelSide(id){
 }
 /* 테마 사진 칸: 테마 패널 크기를 문서에서 바꾸면 doc.photos 쪽에 size 를 둔다 */
 /* 사진 테마들이 함께 쓰는 사진을 바꾼다 — 새 사진이면 테마마다 맞춰 둔 위치 · 배율은 지우고 흑백 · 폭 · 그라데이션은 둔다 */
+/* 이 테마의 사진만 바꾼다 (다른 사진 테마는 그대로) — 위치 · 배율도 이 테마 것만 처음대로 */
 function setMainPhoto(asset){
-  change(d=>{ d.mainPhoto=asset||''; const A=d.photoAdj||{}; Object.keys(A).forEach(k=>{ ['ox','oy','zoom','dx','dy'].forEach(x=>{ delete A[k][x]; }); }); });
+  change(d=>{
+    d.photoT=d.photoT||{}; d.photoT[d.theme]=asset||'';
+    const A=d.photoAdj||{};
+    Object.keys(A).forEach(k=>{ if(k.indexOf(d.theme+'/')===0) ['ox','oy','zoom','dx','dy'].forEach(x=>{ delete A[k][x]; }); });
+  });
 }
 async function choosePhoto(id){
   const asset=await PhotoPick.open({kind:'photos',crop:'new',title:'사진 고르기'});
@@ -1057,7 +1062,7 @@ async function changePhoto(){
   if(!asset) return;
   setMainPhoto(asset);
   bgBar();
-  toast('사진을 바꿨습니다 — 사진이 들어가는 테마 모두에 들어갑니다. 위치 · 배율 · 흑백은 테마마다 따로 맞춥니다');
+  toast('사진을 바꿨습니다 — 이 테마에만 들어갑니다 (다른 사진 테마는 따로 고릅니다)');
 }
 function resetPhoto(){
   setMainPhoto('');
