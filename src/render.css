@@ -83,6 +83,8 @@
 .mm-row.right .mm-nm{text-align:right}
 .mm-av{flex:0 0 auto;width:var(--av);height:var(--av);border-radius:var(--av-r);object-fit:cover;
   overflow:hidden;background:var(--av-bg,#d9d9de)}
+/* 넣은 프사는 바탕 없이 — 투명 그림은 투명한 그대로(회색 동그라미가 비쳐 보였다). 바탕색은 이름 글자 프사(.ph)만 */
+img.mm-av{background:none}
 .mm-av.ph{display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;
   font-size:calc(var(--av) * .36);line-height:1;font-family:var(--f-name)}
 .mm-av.hide{visibility:hidden;height:1px}

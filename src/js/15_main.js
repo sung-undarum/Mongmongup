@@ -257,6 +257,8 @@ function clipResponses(clip,paras){
 /* ---------- 확장 오프스크린이 부르는 것 ---------- */
 window.MM={
   ready:null,
+  /* 앱 · 확장이 사이트가 할 줄 아는 것을 알 수 있게 — txSpeaker: 텍스트 발췌가 블록의 화자 표식(data-speaker)을 읽는다 */
+  caps:{txSpeaker:true,rules:true},
   /* 바로 내보내기 전에: 프로필이 없는 화자가 있는지 */
   analyze:async function(clip){
     await this.ready;

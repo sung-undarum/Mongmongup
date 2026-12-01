@@ -5,9 +5,10 @@ let PCache={k:'',v:null};
 function parseFor(doc){
   const p=doc.parse||{};
   const known=Chars.known();
-  const k=doc.raw.length+'|'+hash(doc.raw)+'|'+JSON.stringify(p)+'|'+Chars.sig();
+  const rules=readRules();
+  const k=doc.raw.length+'|'+hash(doc.raw)+'|'+JSON.stringify(p)+'|'+Chars.sig()+'|'+rulesSig(rules);
   if(PCache.k===k) return PCache.v;
-  const v=parseDoc(doc.raw,{fmt:p.fmt,mode:p.mode,split:p.lines,thought:p.thought,guess:p.guess,details:p.details,ooc:p.ooc,md:p.md,known:known});
+  const v=parseDoc(doc.raw,{fmt:p.fmt,mode:p.mode,split:p.lines,thought:p.thought,details:p.details,ooc:p.ooc,md:p.md,known:known,rules:rules});
   PCache={k:k,v:v};
   return v;
 }
@@ -20,7 +21,7 @@ function docBlocks(doc){
     if(o&&(o.kind||o.who!=null)){
       x=Object.assign({},b);
       if(o.kind&&o.kind!==b.kind){ x.kind=o.kind; if(x.segs) x.segs=x.segs.map(g=>({k:g.k==='x'?'x':o.kind,s:g.s})); }
-      if(o.who!=null){ x.who=o.who; x.guess=false; x.lead=''; x.explicit=!!o.who; }
+      if(o.who!=null){ x.who=o.who; x.lead=''; x.explicit=!!o.who; }
     }
     out.push(x);
   });

@@ -419,6 +419,13 @@ body.marking .pagehost .mm-hl,body.marking .pagehost .mm-mask,body.marking .page
 .src-box{position:relative}
 .src-box textarea{min-height:150px;max-height:46vh;font-size:12.5px}
 .src-acts{display:flex;gap:5px;margin-top:6px;flex-wrap:wrap}
+/* 읽는 방법 → 예시로 배우기 */
+.learn{margin-top:10px;padding-top:10px;border-top:1px solid var(--sep,rgba(0,0,0,.08));display:flex;flex-direction:column;gap:6px}
+.learn .src-acts{margin-top:0}
+.learn-out{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.learn-out:empty{display:none}
+.learn-rules:empty{display:none}
+.learn-rules .chip{height:auto;min-height:26px;padding:4px 10px;text-align:left;line-height:1.4}
 
 /* ── 모달 ── */
 .modal{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:20px}

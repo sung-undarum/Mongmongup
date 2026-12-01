@@ -14,7 +14,7 @@ const TX0={
     deleteContainsEnabled:false,deleteContainsToken:'',deleteContainsMode:'review',removeTables:false,
     reviewDup:true,reviewOoc:true,oocCascadeMode:'next',chapterSeparator:'',chapterSplitMode:'none'},
   dec:{dup:{},ooc:{},kw:{}},
-  sp:{on:true,mode:'story',style:'above',marker:'none',custom:'',paint:'name',scope:'output',inputBox:false,guess:true,
+  sp:{on:true,mode:'story',style:'above',marker:'none',custom:'',paint:'name',scope:'output',inputBox:false,
     user:{name:'',color:'#3B82F6'},char:{name:'',color:'#F26B5B'},narr:{label:false,name:'나레이션',color:'#8E8E93'},
     names:[],ovr:{}},
   view:{size:16,mode:'read'},
@@ -29,6 +29,8 @@ const TX={
     if(this.ready) return;
     let v=null; try{ v=await Store.get(TX_KEY); }catch(e){}
     this.st=merge(clone(TX0),v||{});
+    /* 화자 짐작을 뺐다 — 예전 설정 칸을 걷고, 짐작이 보태 둔 이름(auto)은 지운다(이 글의 붙은 이름으로 다시 채워진다) */
+    if('guess' in this.st.sp){ delete this.st.sp.guess; this.st.sp.names=(this.st.sp.names||[]).filter(n=>n&&!n.auto); this.save(); }
     this.ready=true;
     txUi();
     if(this.pendingClip){ const c=this.pendingClip; this.pendingClip=null; txLoadClip(c); }
@@ -70,14 +72,14 @@ function txPlainChunks(){
   const known=txKnown();
   const k=TX._pk+'|'+known.map(x=>x.name).join(',');
   if(TX._plainK===k) return TX._plain;
-  const R=parseDoc(htmlToMarked(html),{fmt:'text',mode:'auto',split:'line',thought:true,guess:false,known:known});
+  const R=parseDoc(htmlToMarked(html),{fmt:'text',mode:'auto',split:'line',thought:true,known:known,rules:readRules()});
   const out=[]; let n=0;
   const push=(kind,text,who,lead)=>out.push({id:'q'+(n++),kind:kind,text:text,owner:'',color:'',fromTable:false,fromDetails:false,blockId:'plain',who:who||'',lead:who&&lead?lead+' ':''});
   R.blocks.forEach(function(b){
     if(b.type==='hr'){ push('normal',b.text||'───'); return; }
     if(b.type==='html'){ const t=TXL.htmlToPlainText(b.html||'').trim(); if(t) push('normal',t); return; }
     const t=(b.segs?b.segs.map(g=>g.s).join(''):(b.text||'')).trim(); if(!t) return;
-    push(b.kind==='n'?'scene':'normal',t,b.kind!=='n'&&b.who&&!b.guess?b.who:'',b.lead);
+    push(b.kind==='n'?'scene':'normal',t,b.kind!=='n'&&b.who?b.who:'',b.lead);
     if(b.gloss) push('gloss',b.gloss);
   });
   TX._plainK=k; TX._plain=out;
@@ -149,23 +151,34 @@ function txSpeakers(items){
   const sp=TX.st.sp, known=txKnown(), story=sp.mode==='story';
   const lines=items.filter(i=>i.kind==='normal').map(i=>i.text.split('\n')[0]);
   const seps=learnSeps(lines), found={};
-  /* 먼저 한 번 훑어 ‘이름: 대사’ · ■ 이름 줄의 이름을 알아 둔다 — 앞 지문으로 짐작할 때 쓰려고 */
+  /* 먼저 한 번 훑어 ‘이름: 대사’ · ■ 이름 줄 · 예시로 배운 꼴의 이름을 알아 둔다 */
+  const rules=readRules();
   const offN=new Set((sp.names||[]).filter(n=>n.off).map(n=>n.name));
   const addK=nm=>{ nm=String(nm||'').trim(); if(nm&&!offN.has(nm)&&!matchName(nm,known)) known.push({id:nm,name:nm,aliases:[]}); };
   items.forEach(function(it){
     if(it.kind!=='normal') return;
     if(it.who){ addK(it.who); return; }
-    const f0=it.text.split('\n')[0], lb=labelOf(f0,known)||nameSepLine(f0);
+    const f0=it.text.split('\n')[0];
+    const rh0=rules.length?ruleHead(f0,rules,it.text.split('\n')[1]||''):null;
+    if(rh0){ addK(rh0.who); return; }
+    const lb=labelOf(f0,known)||nameSepLine(f0);
     if(lb){ addK(lb); return; }
     const r=speakerOf(it.text,known,seps); if(r&&r.who&&r.rest) addK(r.who);
   });
-  /* 스토리챗 짐작: 글에서 이름을 찾아 둔다 (조사와 함께 되풀이해 나오는 낱말) */
-  if(story&&sp.guess) discoverNames(items.filter(i=>i.kind==='scene'||i.kind==='normal').map(i=>i.text)).forEach(addK);
   let pend='', lastScene=null, lastBlock='';
   const out=[];
   let prevDlg=null;
-  items.forEach(function(it){
-    if(it.blockId!==lastBlock){ pend=''; lastScene=null; lastBlock=it.blockId; prevDlg=null; }
+  /* 배운 꼴: rPend = 이름 줄의 규칙(다음 대사에 넘긴다), rLast = 그 꼴로 읽은 마지막 대사(뒤 해석 줄을 붙일 자리) */
+  let rPend=null, rLast=null;
+  items.forEach(function(it,idx){
+    if(it.blockId!==lastBlock){ pend=''; lastScene=null; lastBlock=it.blockId; prevDlg=null; rPend=null; rLast=null; }
+    /* 배운 꼴로 읽은 대사 바로 뒤의 해석 줄 */
+    if(rLast&&(it.kind==='normal'||it.kind==='scene')&&!it.who){
+      const g=ruleGloss(it.text,rLast.rule,rLast.it.text);
+      rLast=null;
+      if(g){ it.kind='gloss'; it.text=g; prevDlg=null; out.push(it); return; }
+    }
+    rLast=null;
     /* 외국어 대사 바로 뒤 한국어 뜻풀이 */
     if(it.kind!=='gloss'&&prevDlg&&(it.kind==='normal'||it.kind==='scene')&&scriptMix(prevDlg.text).foreign){
       const g=glossOf(prevDlg.text,it.text);
@@ -179,6 +192,15 @@ function txSpeakers(items){
     if(it.who){ found[it.who]=(found[it.who]||0)+1; pend=''; out.push(it); return; }   /* 우리 파서가 이미 찾은 화자 */
     /* 이름만 있는 줄: 다음 대사의 화자 */
     const first=it.text.split('\n')[0], restLines=it.text.split('\n').slice(1).join('\n').trim();
+    /* 예시로 배운 꼴이 먼저 */
+    const nxt=items[idx+1], rh=rules.length?ruleHead(first,rules,restLines||(nxt?nxt.text:'')):null;
+    if(rh&&rh.line&&!restLines){ pend=txCanon(rh.who,known); found[pend]=(found[pend]||0)+1; it.labelOnly=pend; rPend=rh.rule; out.push(it); return; }
+    if(rh){
+      it.who=txCanon(rh.who,known);
+      if(rh.line){ it.whoSrc='label'; it.pre=first; it.text=restLines; }
+      else{ const rest=(rh.rest+(restLines?'\n'+restLines:'')).trim(); it.whoSrc='prefix'; it.pre=first.slice(0,Math.max(0,first.length-rh.rest.length)); it.text=rest; }
+      found[it.who]=(found[it.who]||0)+1; pend=''; rPend=null; rLast={rule:rh.rule,it:it}; prevDlg=null; out.push(it); return;
+    }
     const lb=labelOf(first,known)||nameSepLine(first);
     if(lb&&!restLines){ pend=txCanon(lb,known); found[pend]=(found[pend]||0)+1; it.labelOnly=pend; out.push(it); return; }
     if(lb&&restLines&&/^[“"「『‘'«*(]/.test(restLines)){ it.who=txCanon(lb,known); it.whoSrc='label'; it.pre=first; it.text=restLines; found[it.who]=(found[it.who]||0)+1; out.push(it); return; }
@@ -186,36 +208,10 @@ function txSpeakers(items){
     if(r&&r.who&&r.rest){
       it.who=txCanon(r.who,known); it.whoSrc='prefix'; it.pre=it.text.slice(0,it.text.length-r.rest.length); it.text=r.rest.trim();
       found[it.who]=(found[it.who]||0)+1;
-    }else if(pend){ it.who=pend; it.whoSrc='label'; }
-    pend='';
+    }else if(pend){ it.who=pend; it.whoSrc='label'; if(rPend){ rLast={rule:rPend,it:it}; prevDlg=null; } }
+    pend=''; rPend=null;
     out.push(it);
   });
-  /* 이름 없는 대사: 뒤 지문 ‘~이 말했다’ → 앞 지문의 마지막 주어 → 대사가 이어지면 번갈아 */
-  if(story&&sp.guess){
-    /* 대사 앞에 이름을 붙여 쓴 응답(이름 | 대사 가 둘 이상)은 짐작하지 않는다 — 붙은 이름만 쓴다 */
-    const named={};
-    out.forEach(it=>{ if(it.kind==='normal'&&it.who&&!it.labelOnly) named[it.blockId]=(named[it.blockId]||0)+1; });
-    const recent=[];
-    for(let i=0;i<out.length;i++){
-      const it=out[i];
-      if(it.kind!=='normal'||it.labelOnly) continue;
-      if(!it.who&&it.owner!=='user'&&!(named[it.blockId]>=2)){
-        let j=i-1; while(j>=0&&(out[j].kind==='gloss'||out[j].labelOnly)) j--;
-        let k=i+1; while(k<out.length&&out[k].kind==='gloss') k++;
-        const pv=j>=0&&out[j].blockId===it.blockId?out[j]:null, nx=k<out.length&&out[k].blockId===it.blockId?out[k]:null;
-        const same=String(it.text||'').replace(/["“][^"”]*["”]|[「『][^」』]*[」』]/g,' ').trim();   /* "가 볼게." 하킴이 말했다 */
-        let g=guessWho({same:same.length>3?same:'',prev:pv&&pv.kind==='scene'?pv.text:'',next:nx&&nx.kind==='scene'?nx.text:''},known);
-        if(!g&&pv&&pv.kind==='normal'&&pv.who){ const a=pv.who, b=recent.slice().reverse().find(x=>x!==a); if(b) g={who:b,how:'alt'}; }
-        if(!g&&pv&&pv.kind==='scene'){
-          let q=j-1; while(q>=0&&(out[q].kind==='gloss'||out[q].labelOnly)) q--;
-          const pd=q>=0&&out[q].blockId===it.blockId&&out[q].kind==='normal'?out[q]:null;
-          if(pd&&pd.who) g=guessCont(pd.who,pv.text,nx&&nx.kind==='scene'?nx.text:'',known);
-        }
-        if(g&&g.who!==txUserName()){ it.who=txCanon(g.who,known); it.whoSrc='guess'; found[it.who]=(found[it.who]||0)+1; }
-      }
-      if(it.who){ const x=recent.indexOf(it.who); if(x>=0) recent.splice(x,1); recent.push(it.who); }
-    }
-  }
   /* 새로 찾은 이름은 목록에 (색도 붙여서) — 지운 이름은 되살리지 않는다 */
   const L=sp.names||(sp.names=[]); let added=0;
   Object.keys(found).forEach(function(nm){
@@ -384,7 +380,7 @@ function txParaHtml(p,o){
   if(paint==='line'&&p.kind==='normal'&&p.spk&&p.spk!=='@narr'&&TX.st.sp.on&&(o.target==='preview'||txLabelsOn(o.target))) body='<span style="color:'+txColor(p.spk,p.owner==='user'?'user':'char')+'">'+body+'</span>';
   const lab=p.lab?'<b class="lab"'+(paint!=='none'?' style="color:'+col+'"':'')+'>'+esc(txLabelText(p.lab))+(inline?':':'')+'</b>':'';
   const cls='p '+(p.kind==='scene'||p.asNarr?'scene':p.kind==='normal'?'dlg':p.kind==='gloss'?'gloss':'etc');
-  const da=o.target==='preview'?' data-k="'+p.key+'"'+(p.ovr?' data-ov="1"':'')+(p.whoSrc==='guess'?' data-guess="1"':''):'';
+  const da=o.target==='preview'?' data-k="'+p.key+'"'+(p.ovr?' data-ov="1"':''):'';
   if(!lab) return '<p class="'+cls+'"'+da+'>'+body+'</p>';
   return inline?'<p class="'+cls+'"'+da+'>'+lab+' '+body+'</p>':'<div class="lb"'+(paint!=='none'?' style="color:'+col+'"':'')+'>'+esc(txLabelText(p.lab))+'</div><p class="'+cls+'"'+da+'>'+body+'</p>';
 }
