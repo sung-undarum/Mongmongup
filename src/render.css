@@ -77,6 +77,8 @@
 .mm-row{display:flex;gap:var(--av-gap);align-items:flex-start}
 .L-novel .mm-blk+.mm-blk{margin-top:var(--pg)}
 .L-novel .mm-blk.after-gap{margin-top:var(--pg-blank)}
+/* 줄마다 나누기: 빈 줄 없이 이어진 줄도 빈 줄로 나눈 문단과 같은 사이 (같은 화자 이어 말하기는 그대로) */
+.L-prose .mm-flow.ln>.mm-blk+.mm-blk:not(.cont),.L-novel .mm-flow.ln>.mm-blk+.mm-blk:not(.cont){margin-top:var(--pg-blank)}
 .L-novel .mm-blk.cont{margin-top:var(--cgap)}
 .mm-row.right{flex-direction:row-reverse}
 .mm-row.right .mm-rc{display:flex;flex-direction:column;align-items:flex-end}

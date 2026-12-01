@@ -771,7 +771,8 @@ function buildPage(blocks,ctx,pi,total){
       if(+bx.y) box.style.marginTop=(+bx.y)+'px';
       if(bi===1) box.style.marginTop=((+bx.y||0)+40)+'px';
     }
-    const flow=el('div','mm-flow');
+    /* 줄마다 나누기(기본): 빈 줄이 있든 없든 줄 하나가 한 문단 — 문단 사이를 고르게 */
+    const flow=el('div','mm-flow'+((ctx.doc.parse||{}).lines!=='blank'?' ln':''));
     flow.style.textAlign=th.text.align;
     if(th.text.cols>1&&(th.layout==='prose'||th.layout==='log')){ flow.classList.add('cols'); flow.style.columnCount=th.text.cols; flow.style.columnGap=th.text.colGap+'px'; }
     if(th.text.align==='justify') flow.style.wordBreak='normal';
