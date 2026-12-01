@@ -4,7 +4,7 @@
    ============================================================ */
 const T0={
   v:1, name:'', layout:'prose',
-  page:{w:1080,h:0,pad:{t:90,r:90,b:90,l:90}},
+  page:{w:1080,h:0,pad:{t:90,r:90,b:90,l:90},fit:true},
   bg:{type:'solid',color:'#ffffff',
     grad:{kind:'linear',angle:180,a:'#ffffff',b:'#e8e8ee',mid:'',cx:50,cy:35,stops:null},
     pat:{kind:'dots',fg:'#000000',bg:'#ffffff',size:12,gap:36,angle:0,op:.12},
@@ -66,7 +66,7 @@ const BUILTIN=[
   {id:'plain',name:'기본',desc:'붙여넣은 그대로',layout:'prose',
     page:{w:1080,h:0,pad:{t:104,r:88,b:112,l:88}},
     bg:{type:'solid',color:'#ffffff'},
-    text:{font:'pretendard',size:30,lh:1.75,color:'#2b2b30',pgap:.5,blank:.5,igap:1.9},
+    text:{font:'pretendard',size:30,lh:1.75,color:'#2b2b30',pgap:.5,blank:.5},
     dlg:{color:'#26262b',quote:'keep'},
     nar:{color:'#6e6e75'},tht:{color:'#7d7590'},
     sp:{avatar:false,name:true,namePos:'inline',sep:'src',srcOnly:true,nameColor:'#8a8a91',nameW:400,group:false}},

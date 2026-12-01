@@ -117,6 +117,7 @@ function themeEditor(box){
     {p:'layout',l:'레이아웃',t:'select',opts:LAYOUTS},
     {p:'page.w',l:'가로',t:'slider',min:360,max:2400,step:10,u:'px'},
     {p:'page.h',l:'세로',t:'slider',min:0,max:4000,step:10,u:'px',hint:'0 = 글 길이에 맞춤'},
+    {p:'page.fit',l:'장에 맞춰 글자 크기 맞추기',t:'toggle',hint:'높이를 정한 장에서, 글자 크기를 따로 바꾸지 않은 한 글 · 프사 · 이름 · 제목을 같은 배율로 — 글이 적으면 키워 장을 알맞게 채우고(최대 1.5배), 장을 넘치면 줄여서 들어가게 합니다(최소 0.6배)'},
     {t:'h',l:'바깥 여백'},
     {p:'page.pad.t',l:'위',t:'slider',min:0,max:600,step:2,u:'px'},{p:'page.pad.b',l:'아래',t:'slider',min:0,max:600,step:2,u:'px'},
     {p:'page.pad.l',l:'왼쪽',t:'slider',min:0,max:600,step:2,u:'px'},{p:'page.pad.r',l:'오른쪽',t:'slider',min:0,max:600,step:2,u:'px'}

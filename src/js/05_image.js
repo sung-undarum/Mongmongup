@@ -308,7 +308,36 @@ function placeManual(page){
   box.style.right='auto'; box.style.bottom='auto'; box.style.transform='none';
   box.style.left=(L-co.x)+'px'; box.style.top=(T-co.y)+'px';
 }
-function placeRegion(page){
+function placeRegion(page,noTwin){
+  placeRegion0(page);
+  if(!noTwin) invTwin(page);
+}
+/* 판화 2(겹치면 반전): 글자를 사진과 ‘차이’로 섞으면, 글자색이 두 계조의 합(A+B)일 때
+   어두운 면(A) 위에선 B, 밝은 면(B) 위에선 A — 계조 두 색이 서로 바뀌어 보인다.
+   A+B 가 255 를 넘는 채널은 잘리므로, 같은 글을 한 겹 더 ‘더하기(plus-lighter)’로 얹어 넘친 만큼(A+B−255)을 채운다.
+   겹은 놓은 뒤 그대로 복제하고, 원본이 바뀌면(옮기기 · 폭 · 사진 높이 등) 다음 프레임에 다시 복제 */
+function invTwin(page){
+  $$('.mm-inv2',page).forEach(n=>n.remove());
+  const P=page._rgnP; if(!P||!P.invert||!P.inkHi) return;
+  const srcs=[page.querySelector('.mm-cell'),page.querySelector('.mm-deco-inv')].filter(Boolean);
+  srcs.forEach(function(src){
+    const tw=src.cloneNode(true);
+    [tw].concat($$('*',tw)).forEach(function(n){
+      if(n.id) n.removeAttribute('id');
+      Array.from(n.attributes).forEach(a=>{ if(/^data-/.test(a.name)) n.removeAttribute(a.name); });
+    });
+    tw.classList.add('mm-inv2'); tw.setAttribute('aria-hidden','true');
+    tw.style.mixBlendMode='plus-lighter'; tw.style.setProperty('--inv2',P.inkHi);
+    src.parentNode.insertBefore(tw,src.nextSibling);
+  });
+  if(!page._invObs&&typeof MutationObserver!=='undefined'){
+    let q=0;
+    const ob=new MutationObserver(function(){ if(q) return; q=requestAnimationFrame(function(){ q=0; if(page.isConnected&&page._rgnP) invTwin(page); }); });
+    srcs.forEach(s=>ob.observe(s,{attributes:true,childList:true,subtree:true,characterData:true}));
+    page._invObs=ob;
+  }
+}
+function placeRegion0(page){
   placeManual(page);
   if(typeof Preview!=='undefined'&&Preview._rgnSt&&Preview.page===page) return;
   const box=page.querySelector('.mm-box[data-rgn]'); if(!box) return;
@@ -372,12 +401,12 @@ function inkRegion(page){
   const dark=f>=.5;
   if(P.boxAuto){
     /* 글상자 바탕을 놓인 면의 명도로 — 면에 스며들고, 글자는 그 반대 */
-    const fill=dark?P.dark:P.light, ink2=lum(fill)>.42?'#141414':'#f4f4f4';
+    const fill=dark?P.dark:P.light, ink2=dark?P.light:P.dark;   /* 글자는 판화 계조의 반대 색 */
     const fe=box.querySelector('.mm-fill'); if(fe) fe.style.background=withAlpha(fill,P.op==null?.9:P.op);
     box.style.color=ink2; ['--c-text','--dlg-c','--nar-c'].forEach(v=>box.style.setProperty(v,ink2));
     return;
   }
-  const ink=dark?'#f4f4f4':'#141414', halo=dark?P.dark:P.light;
+  const ink=dark?P.light:P.dark, halo=dark?P.dark:P.light;
   box.style.color=ink; ['--c-text','--dlg-c','--nar-c'].forEach(v=>box.style.setProperty(v,ink));
   const fl=box.querySelector('.mm-flow');
   if(fl&&P.halo) fl.style.textShadow='0 0 .18em '+withAlpha(halo,.9)+',0 0 .5em '+withAlpha(halo,.7);

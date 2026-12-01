@@ -125,6 +125,12 @@ function titleText(th,ctx){
   return String(ctx.doc.ttl||'').trim()||(t.trim()?t:'');   /* 테마에 박힌 글보다 이 글에서 새로 적은 제목이 먼저 */
 }
 /* 두 색을 더한 색 — 차이(difference) 섞기에서 A 위는 B, B 위는 A 가 된다 */
+/* a+b 가 255 를 넘은 만큼 (채널마다) — 판화 2 반전 글자의 두 번째 겹. 넘지 않으면 '' */
+function overHex(a,b){
+  const p=function(x){ x=String(x||'').replace('#',''); if(x.length===3) x=x.replace(/./g,'$&$&'); return [0,2,4].map(i=>parseInt(x.substr(i,2),16)||0); };
+  const A=p(a), B=p(b), o=A.map((v,i)=>Math.max(0,v+B[i]-255));
+  return o.some(v=>v>0)?'#'+o.map(v=>('0'+v.toString(16)).slice(-2)).join(''):'';
+}
 function addHex(a,b){
   const p=function(x){ x=String(x||'').replace('#',''); if(x.length===3) x=x.replace(/./g,'$&$&'); return [0,2,4].map(i=>parseInt(x.substr(i,2),16)||0); };
   const A=p(a), B=p(b);
@@ -658,11 +664,13 @@ function buildPage(blocks,ctx,pi,total){
       const canvasAuto=region&&region.tone==='light'?lt:dk;
       if(canvasFill&&th.box.fill.color==='auto') pageFillC=canvasAuto;
       const backC=fillOn?(th.box.fill.color==='auto'?(canvasFill?canvasAuto:dk):th.box.fill.color):th.ovl.color;
-      regionInk=inv?addHex(dk,lt):boxBack?(lum(backC)>.42?'#141414':'#f4f4f4'):'#f4f4f4';
+      /* 글자도 판화 계조 두 색으로: 어두운 바탕엔 밝은 계조, 밝은 바탕엔 어두운 계조 */
+      regionInk=inv?addHex(dk,lt):boxBack?(lum(backC)>.42?dk:lt):lt;
       regionHalo=th.text.halo&&!boxBack&&!inv?dk:'';
       if(inv) page.style.isolation='isolate';
       page._rgn=region;
       page._rgnP={w:P.w,h:P.h,pad:P.pad,fixedW:+th.box.w||0,dark:dk,light:lt,ink:!boxBack&&!inv,halo:!!regionHalo,invert:inv,boxAuto:boxAuto&&!canvasFill,op:fillOn?th.box.fill.op:th.ovl.op,
+        inkHi:inv?overHex(dk,lt):'',
         manual:rgnOf(doc,th.id)[pi]||null};
     }
   }
@@ -714,7 +722,7 @@ function buildPage(blocks,ctx,pi,total){
   const ttx=th.title.show?titleText(th,ctx):'';
   if(ttx&&th.title.pos==='flow'&&(pi===0||th.title.every)){
     const t=el('div','mm-title-flow'); t.textContent=ttx;
-    t.style.cssText='font-family:var(--f-title);font-size:'+th.title.size+'px;font-weight:'+th.title.weight+';color:'+(th.title.color||'inherit')+';text-align:'+th.title.align+';margin-bottom:'+th.title.gap+'px;line-height:1.25;white-space:pre-wrap';
+    t.style.cssText='font-family:var(--f-title);font-size:'+th.title.size+'px;font-weight:'+th.title.weight+';color:'+(th.title.color||(page._rgnP&&page._rgnP.invert?regionInk:'inherit'))+';text-align:'+th.title.align+';margin-bottom:'+th.title.gap+'px;line-height:1.25;white-space:pre-wrap';
     cell.appendChild(t);
   }
   const fixed=P.h>0;
@@ -819,16 +827,20 @@ function buildPage(blocks,ctx,pi,total){
     deco.appendChild(w);
   }
   if(th.frame.on){ const f=el('div','mm-frame'); const i=th.frame.inset; f.style.cssText='left:'+i+'px;top:'+i+'px;right:'+i+'px;bottom:'+i+'px;border:'+th.frame.w+'px solid '+th.frame.color+';border-radius:'+(th.frame.radius||0)+'px'; deco.appendChild(f); }
+  /* 판화 2(겹치면 반전): 따로 놓은 제목 · 서명도 본문처럼 사진과 ‘차이’로 섞어 계조 두 색으로 */
+  const invP=page._rgnP&&page._rgnP.invert, decoT=invP?el('div','mm-deco mm-deco-inv'):deco;
+  if(invP){ decoT.style.mixBlendMode='difference'; decoT.style.color=regionInk; }
   if(ttx&&th.title.pos!=='flow'&&(pi===0||th.title.every)){
     const t=el('div','mm-title'); t.textContent=ttx; posAbs(t,th.title.pos,th.title.mx,th.title.my,th.title.cx,th.title.cy);
-    t.style.fontSize=th.title.size+'px'; t.style.fontWeight=th.title.weight; t.style.color=th.title.color||'inherit'; deco.appendChild(t);
+    t.style.fontSize=th.title.size+'px'; t.style.fontWeight=th.title.weight; t.style.color=th.title.color||'inherit'; decoT.appendChild(t);
   }
   const stx=th.sign.show?signText(th,ctx):'';
   if(stx){
     const s=el('div','mm-sign'); s.textContent=stx; posAbs(s,th.sign.pos,th.sign.mx,th.sign.my);
-    s.style.fontSize=th.sign.size+'px'; s.style.color=th.sign.color||'inherit'; s.style.opacity=th.sign.op; deco.appendChild(s);
+    s.style.fontSize=th.sign.size+'px'; s.style.color=th.sign.color||'inherit'; s.style.opacity=th.sign.op; decoT.appendChild(s);
   }
   if(deco.childNodes.length) page.appendChild(deco);
+  if(decoT!==deco&&decoT.childNodes.length) page.appendChild(decoT);
 
   /* 스티커 */
   const stks=(doc.stickers||[]).filter(s=>(s.page|0)===pi||((s.page|0)>=total&&pi===total-1));
@@ -886,7 +898,13 @@ function setVars(page,th){
   /* 지문끼리 · 사진과 글 사이 여백: 행간을 늘리면 같은 비율로 늘고(테마 기본 행간 기준), 줄 사이(행간)보다 좁아지지 않는다 */
   const B0=(Themes.base(th.id)||{}).text||{}, lh0=+B0.lh||+T0.text.lh||+t.lh||1.8, lhN=+t.lh||lh0, f=lhN/lh0, lead=Math.max(0,lhN-1);
   const sc=g=>(+Math.max((+g||0)*f,lead).toFixed(4))+'em', pg=+t.pgap||0, pb=pg+(+t.blank||0);
-  v['--pg']=sc(pg); v['--pg-blank']=sc(pb); v['--igap']=sc(t.igap!=null?t.igap:pb);
+  v['--pg']=sc(pg); v['--pg-blank']=sc(pb);
+  /* 사진 ↔ 글: 눈에 보이는 사이가 지문끼리 사이보다 넉넉하게 (1.3배).
+     지문끼리는 위 · 아래 줄의 반 행간이 둘 다 더해져 보이고, 사진 쪽은 글 한쪽 반 행간만 더해지므로 그만큼 빼고 계산 */
+  const IG=1.3, igOf=(para,ld)=>+Math.max(ld,IG*(para+ld)-ld/2).toFixed(4);
+  v['--igap']=t.igap!=null?sc(t.igap):igOf(Math.max((th.layout==='ooc'||th.layout==='log'?pg:pb)*f,lead),lead)+'em';   /* 잡담 · 로그 꼴은 문단 사이가 pgap 만 */
+  /* 메모 꼴: 문단 사이는 pgap · 빈 줄 뒤 pgap×2 (행간 그대로) */
+  v['--igap-m']=igOf(2*pg,lead)+'em';
   [['dlg',th.dlg],['nar',th.nar],['tht',th.tht]].forEach(function(p){
     v['--'+p[0]+'-c']=p[1].color||(p[0]==='tht'?(th.nar.color||t.color):t.color);
     v['--'+p[0]+'-w']=+p[1].w&&fontVarRange(t.font)?+p[1].w:p[1].bold?700:'inherit';   /* 가변 글꼴이면 굵기 슬라이더(w), 아니면 굵게 켜기 */ v['--'+p[0]+'-i']=p[1].italic?'italic':'normal'; v['--'+p[0]+'-o']=p[1].op==null?1:p[1].op;
@@ -986,9 +1004,74 @@ function makeCtx(doc,th,opt){
   return {doc:doc,th:th,opt:opt||{},P:r.P,blocks:r.blocks,who:{}};
 }
 /* opt: {one (분리 무시), only (그 장만), markEdit, noMissing} */
+/* 장 크기에 맞춰 글 키우기 · 자동 높이 여백
+   - 높이가 정해진 장(1:1 · 4:5 …)에 글이 적어 캔버스에 비해 글자가 작아 보이면, 글자 크기를 따로 바꾸지 않은 한
+     글 · 프사 · 이름 · 제목을 같은 배율로 키워 장의 70% 남짓을 채운다 (최대 1.5배). 캔버스를 줄인 것과 같게 보이지만 해상도는 그대로.
+   - 높이가 글에 맞춰지는 장은 바깥 여백을 15% 넓힌다 (여백을 따로 바꾸지 않았을 때) */
+const FIT_FILL=.7, FIT_MAX=1.5, FIT_TOP=.95, FIT_MIN=.6;
+function fitZoom(th,z){
+  if(!(Math.abs(z-1)>.001)) return th;
+  const r=v=>Math.round(v*z*10)/10, t=th.text, sp=th.sp;
+  return merge(th,{text:{size:r(+t.size||30)},sp:{size:r(+sp.size||0),nameSize:r(+sp.nameSize||0),gap:r(+sp.gap||0),nameGap:r(+sp.nameGap||0)},
+    title:{size:r(+th.title.size||0),gap:r(+th.title.gap||0)},sign:{size:r(+th.sign.size||0)},_fitZ:z});
+}
+/* 장 폭을 테마 기본과 다르게 바꾸면, 따로 정하지 않은 글상자 폭(px)도 같은 비율로 — 넓힌 장에서 글 기둥이 홀쭉해지지 않게 */
+function scaleBoxW(th,ov){
+  const B=(typeof Themes!=='undefined'&&Themes.base&&Themes.base(th.id))||null, w0=B&&B.page?+B.page.w:0, W=+th.page.w||0;
+  if(!(w0>0)||!(W>0)||Math.abs(W-w0)<2) return th;
+  const o={};
+  ['box','box2'].forEach(function(b){ if(th[b]&&+th[b].w>0&&!(ov[b]&&ov[b].w!=null)) o[b]={w:Math.round(th[b].w*W/w0)}; });
+  return Object.keys(o).length?merge(th,o):th;
+}
+function fitTheme(doc,th,opt){
+  const ov=(typeof Themes!=='undefined'&&Themes.ov&&Themes.ov[doc.theme])||{};
+  th=scaleBoxW(th,ov);
+  const P=th.page;
+  /* 자동 높이: 여백 15% 넓게 */
+  if(!(P.h>0)){
+    if(!(ov.page&&ov.page.pad)&&th.layout!=='chat'&&th.layout!=='memo'){
+      const p=P.pad||{t:0,r:0,b:0,l:0}, k=1.15;
+      th=merge(th,{page:{pad:{t:Math.round(p.t*k),r:Math.round(p.r*k),b:Math.round(p.b*k),l:Math.round(p.l*k)}}});
+    }
+    return th;
+  }
+  if(P.fit===false||th.layout==='chat'||th.layout==='memo'||(ov.text&&ov.text.size!=null)||opt.noFit) return th;
+  if(typeof document==='undefined'||!document.body) return th;
+  /* 재기: 장마다 글상자가 쓸 수 있는 높이에서 얼마나 차는지 — 판화처럼 자리를 찾아 놓는 글상자 · 손으로 옮긴 글상자는 놓은 뒤의 폭으로.
+     모든 장을 재서 가장 꽉 찬 장에 맞춘다 (미리보기 장과 내보내기가 같은 배율이 되게) */
+  const measure=function(T){
+    const ctx=makeCtx(doc,T,opt), groups=pageGroups(ctx.blocks,doc,opt.one);
+    const host=exportHost(); let worst=0;
+    try{
+      groups.forEach(function(g,i){
+        const pg=buildPage(g,ctx,opt.one?0:i,groups.length); host.appendChild(pg);
+        try{ placeRegion(pg,true); }catch(e){}
+        const bx=pg.querySelector('.mm-boxes'), avail=bx?bx.clientHeight:0;
+        let need=0; $$('.mm-box',pg).forEach(n=>{ need=Math.max(need,n.offsetHeight); });
+        if(avail>40&&need>0) worst=Math.max(worst,need/avail);
+        pg.remove();
+      });
+    }finally{ if(host.parentNode) host.parentNode.removeChild(host); }
+    return worst;
+  };
+  /* 글이 적으면 키우고(장의 70% 남짓, 최대 1.5배), 장을 넘치면 줄인다(최소 0.6배 — 그래도 넘치면 넘침 안내) */
+  const f1=measure(th);
+  if(!(f1>0)||(f1>=FIT_FILL&&f1<=FIT_TOP)) return th;
+  const aim=f=>f>FIT_TOP?.9:FIT_FILL;
+  let z=clamp(Math.sqrt(aim(f1)/f1),FIT_MIN,FIT_MAX), T=fitZoom(th,z);
+  /* 다시 재서 맞춘다 (프사 줄 · 이름 줄 · 글상자 안쪽 여백처럼 글과 같이 늘지 않는 것이 있어 한 번에 안 맞는다) */
+  for(let i=0;i<3;i++){
+    const f=measure(T); if(!(f>0)) break;
+    if(f>FIT_TOP){ if(z<=FIT_MIN) break; z=Math.max(FIT_MIN,z*Math.sqrt(.88/f)); T=fitZoom(th,z); continue; }
+    if(f1>FIT_TOP||f>=FIT_FILL-.06||z>=FIT_MAX) break;
+    z=Math.min(FIT_MAX,z*Math.sqrt(FIT_FILL/f)); T=fitZoom(th,z);
+  }
+  return T;
+}
 function renderDoc(doc,th,opt){
   opt=opt||{};
   th=autoTone(doc,th);
+  th=fitTheme(doc,th,opt);
   const ctx=makeCtx(doc,th,opt);
   const groups=pageGroups(ctx.blocks,doc,opt.one);
   const pages=[];

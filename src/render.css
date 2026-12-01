@@ -174,7 +174,7 @@ img.mm-av{background:none}
 .mm-inl.you{justify-content:flex-start}
 .mm-inl.you.av{padding-left:2.85em}
 .mm-inl.me .mm-inl-f,.mm-inl.you .mm-inl-f{max-width:72%}
-.mm-mbody .mm-inl{margin:.8em 0}
+.mm-mbody .mm-inl{margin:var(--igap-m,.8em) 0}
 /* 글 사이 사진: 위아래 같은 여백(--igap) — 다음 문단의 문단 여백과 겹쳐 커지지 않게 */
 .mm-flow>.mm-inl{margin:var(--igap,1em) 0}
 .mm-flow>.mm-inl:first-child{margin-top:0}
@@ -258,6 +258,10 @@ img.mm-av{background:none}
 .mm-term-f .pr{color:var(--c-text)}
 .mm-term-f .pr i{display:inline-block;width:.62em;height:1.05em;margin-left:.3em;vertical-align:-.16em;background:#ffb000}
 .mm-stk{position:absolute;z-index:6;pointer-events:none}
+/* 판화 2 반전 글자의 두 번째 겹: 글자 모양만 (넘친 만큼 더하기) */
+.mm-inv2{pointer-events:none!important}
+.mm-inv2,.mm-inv2 *{color:var(--inv2)!important;text-shadow:none!important;background:none!important;box-shadow:none!important;border-color:transparent!important;outline:0!important;caret-color:transparent!important}
+.mm-inv2 img,.mm-inv2 .mm-inl,.mm-inv2 .mm-fill,.mm-inv2 svg{visibility:hidden!important}
 .mm-stk img{position:absolute;display:block}
 .mm-stk-layer{position:absolute;left:0;top:0;width:0;height:0;z-index:6}
 .mm-stk-layer.back{z-index:3}
