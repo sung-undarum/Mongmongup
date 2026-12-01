@@ -1,4 +1,4 @@
-/* 먼백업 — 빌드 20261201.1220 */
+/* 먼백업 — 빌드 20261201.1224 */
 /* ══════════════════════════════════════════════════════════
    먼백업 — 앱 화면: 연회색 바탕 · 반투명 레일 · 12px 라운드.
    용지(발췌 이미지)는 render.css 가 따로 그린다.
@@ -554,8 +554,8 @@ html.dark .toast{background:rgba(240,240,245,.95);color:#1b1b1d}
   .ub-mrow .spk-strip::-webkit-scrollbar{display:none}
   .ub-mrow .spk{flex:0 0 auto}
   /* 폰 배율: 가로(− % +), 왼쪽 같은 줄에 되돌리기 묶음 — 둘 다 70% 진하기 · 80% 크기 */
-  .zrow{opacity:.7;zoom:.8;transition:opacity .15s}
-  .zrow:active{opacity:1}
+  .zrow,.hist-pill{opacity:.7;zoom:.8;transition:opacity .15s}
+  .zrow:active,.hist-pill:active{opacity:1}
   .zoombar.mini{flex-direction:row-reverse;padding:3px;gap:2px;border-radius:12px;width:auto}
   .zoombar.mini .zb{width:30px;height:28px;border-radius:8px}
   .zoombar.mini .zv{width:auto;min-width:42px;height:24px;padding:0 6px;border-radius:7px;text-align:center;font-size:11px;font-weight:650;color:var(--ink-2)}

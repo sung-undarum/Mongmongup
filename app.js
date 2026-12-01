@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.1220 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.1224 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='20261201.1220';
+const VERSION='20261201.1224';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -4055,6 +4055,7 @@ const Preview={
   },
   /* 넓은 화면의 배율 막대: 미리보기 장 바로 아래 (보이는 칸 안으로, 도구함과 겹치지 않게) */
   zbPlace:function(){
+    this.ubAvoid();
     const zb=this._zb||(this._zb=$('#zoomBar')), stg=$('#stage'), host=$('#pageHost');
     if(!zb||!stg||!host||zb.parentNode!==stg||zb.hidden) return;
     const sr=stg.getBoundingClientRect(), hr=host.getBoundingClientRect(), vp=$('#viewport').getBoundingClientRect();
@@ -4074,6 +4075,16 @@ const Preview={
     const minTop=dr?dr.bottom-sr.top+8:8, maxTop=Math.min(vp.bottom,sr.bottom)-sr.top-zb.offsetHeight-8;
     top=Math.max(minTop,Math.min(top,maxTop));
     zb.style.top=Math.round(top)+'px';
+  },
+  /* 폰: 미리보기 아래 화자 칩 줄이 바닥의 배율 줄과 겹치지 않게 — 칩 줄을 그 왼쪽까지만 */
+  ubAvoid:function(){
+    const u=$('#underbar'), zr=$('#zoomRow'); if(!u||!zr) return;
+    let pr='';
+    if(innerWidth<=860){
+      const r=zr.getBoundingClientRect();
+      if(r.width){ const need=Math.ceil(u.getBoundingClientRect().right-(r.left-8)); if(need>0) pr=need+'px'; }
+    }
+    if(u.style.paddingRight!==pr) u.style.paddingRight=pr;
   },
   /* 배율: 슬라이더 · − + · 맞춤 (넓은 화면은 왼쪽 아래, 폰은 미리보기 아래) */
   zoomUi:function(){
@@ -4741,7 +4752,7 @@ function clampBar(bar){
        자리: 기준(사진 손잡이 상자 등)이 있으면 그 조금 아래 → 안 되면 위 → 그래도 안 되면 칸 안. 없으면 미리보기 칸 아래쪽 */
     const st=$('#stage').getBoundingClientRect();
     let right=innerWidth-8;
-    $$('#rcol .dock-in, #zoomRow > :not([hidden])').forEach(function(n){ if(!n.offsetWidth) return; const q=n.getBoundingClientRect(); right=Math.min(right,q.left-8); });
+    $$('#rcol .dock-in, #zoomRow > :not([hidden]), #histPill:not([hidden])').forEach(function(n){ if(!n.offsetWidth) return; const q=n.getBoundingClientRect(); right=Math.min(right,q.left-8); });
     const bb=$('#bgBar'), bq=bb&&!bb.hidden&&bb.offsetHeight?bb.getBoundingClientRect():null;
     const topMin=Math.max(st.top+8,bq?bq.bottom+6:0), vis=Math.min(st.bottom,innerHeight)-6;
     bar.style.position='fixed'; bar.style.maxWidth=Math.max(160,right-8)+'px';
