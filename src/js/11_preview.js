@@ -97,8 +97,9 @@ const Preview={
     z._pct=pct; z._fit=!S.ui.zoom;
     if(z._dragging){ const v=$('.zv',z); if(v) v.textContent=pct+'%'; return; }
     z.innerHTML='';
-    if(!this.page){ z.hidden=true; return; }
-    z.hidden=false;
+    const hp=$('#histPill');
+    if(!this.page){ z.hidden=true; if(hp) hp.hidden=true; return; }
+    z.hidden=false; if(hp) hp.hidden=innerWidth>860;
     const set=v=>{ S.ui.zoom=clamp(Math.round(v)/100,.1,3); Preview.fit(); Preview.overlays(); };
     const mn=el('button','zb','−'); mn.title='작게'; on(mn,'click',()=>set(pct-10));
     const tr=el('input','zr'); tr.type='range'; tr.min=10; tr.max=300; tr.step=5; tr.value=pct; tr.setAttribute('aria-label','미리보기 배율');
@@ -243,6 +244,9 @@ const Preview={
     const ph=page.offsetHeight*sc, below=(r.y+r.h)*sc+16, above=r.y*sc-bar.offsetHeight-10;
     bar.style.left=Math.max(4,((page.offsetWidth*sc-bar.offsetWidth)/2))+'px';
     bar.style.top=(below+bar.offsetHeight<ph?below:above>=6?above:ph+10)+'px';
+    /* 폰: 사진 손잡이 상자 조금 아래 (스크롤하면 따라간다) */
+    const hh=$('.inl-hh',o);
+    bar._anchor=()=>{ const a=box.getBoundingClientRect(), b=hh?hh.getBoundingClientRect():a; return {left:a.left,right:a.right,top:a.top,bottom:Math.max(a.bottom,b.bottom),width:a.width}; };
     clampBar(bar);
   },
   /* 높이 손잡이 · 보일 곳 끌기 (사진 하나) */
@@ -640,7 +644,8 @@ const Preview={
     const zb=this._zb||(this._zb=$('#zoomBar')), rc=$('#rcol'), stg=$('#stage');
     /* 배율: 넓은 화면은 오른쪽 그대로, 높이는 미리보기 바로 아래 / 폰은 도구함 바로 아래 */
     if(zb&&rc&&stg){
-      const wide=innerWidth>860, want=wide?stg:rc;
+      /* 폰은 되돌리기 묶음과 한 줄(#zoomRow) — 한 덩어리라 미리보기 칸이 움직여도 같이 움직인다 */
+      const wide=innerWidth>860, zr=$('#zoomRow')||rc, want=wide?stg:zr;
       if(zb.parentNode!==want) want.appendChild(zb);
       zb.classList.toggle('zb-float',wide);
     }
@@ -746,11 +751,23 @@ function clampBar(bar){
   const o=Preview.ovl; if(!o) return;
   const W=parseFloat(o.style.width)||o.offsetWidth, H=parseFloat(o.style.height)||o.offsetHeight;
   if(innerWidth<=860){
-    /* 폰: 미리보기 칸 아래쪽에 붙여 둔다 (작은 미리보기를 가리지 않고, 스크롤에 잘리지 않게) */
-    const st=$('#stage').getBoundingClientRect(), dk=$('#toolDock'), dw=dk&&dk.offsetWidth?dk.offsetWidth+12:12;
-    bar.style.position='fixed'; bar.style.maxWidth=(innerWidth-dw-12)+'px';
-    bar.style.left=Math.max(8,(innerWidth-dw-bar.offsetWidth)/2)+'px';
-    bar.style.top=Math.max(st.top+8,st.bottom-bar.offsetHeight-26)+'px';
+    /* 폰: 다른 막대와 절대 겹치지 않게 — 오른쪽 기둥(도구함 · 되돌리기 · 배율)의 왼쪽까지만, 위 배경 줄 아래로.
+       자리: 기준(사진 손잡이 상자 등)이 있으면 그 조금 아래 → 안 되면 위 → 그래도 안 되면 칸 안. 없으면 미리보기 칸 아래쪽 */
+    const st=$('#stage').getBoundingClientRect();
+    let right=innerWidth-8;
+    $$('#rcol .dock-in, #zoomRow > :not([hidden])').forEach(function(n){ if(!n.offsetWidth) return; const q=n.getBoundingClientRect(); right=Math.min(right,q.left-8); });
+    const bb=$('#bgBar'), bq=bb&&!bb.hidden&&bb.offsetHeight?bb.getBoundingClientRect():null;
+    const topMin=Math.max(st.top+8,bq?bq.bottom+6:0), vis=Math.min(st.bottom,innerHeight)-6;
+    bar.style.position='fixed'; bar.style.maxWidth=Math.max(160,right-8)+'px';
+    const w=bar.offsetWidth, h=bar.offsetHeight, a=bar._anchor?bar._anchor():null;
+    const cx=a?a.left+a.width/2:(right+8)/2;
+    bar.style.left=Math.round(Math.max(8,Math.min(cx-w/2,right-w)))+'px';
+    let top;
+    if(a){
+      const below=a.bottom+10, above=a.top-h-10;
+      top=below+h<=vis?below:above>=topMin?above:Math.max(topMin,Math.min(below,vis-h));
+    }else top=Math.max(topMin,st.bottom-h-26);
+    bar.style.top=Math.round(top)+'px';
     return;
   }
   bar.style.maxWidth=Math.max(150,W-8)+'px';
@@ -989,7 +1006,7 @@ function applySelectionMark(){
 /* ---------- 무대 이벤트 (하나로 모아서) ---------- */
 function wireStage(){
   const host=$('#pageHost'), vp=$('#viewport');
-  on(vp,'scroll',()=>Preview.zbPlace(),{passive:true});
+  on(vp,'scroll',()=>{ Preview.zbPlace(); const b=$('.inl-ebar'); if(b&&b._anchor&&innerWidth<=860) clampBar(b); },{passive:true});
   on(window,'resize',debounce(()=>Preview.zbPlace(),120));
   let hold=0, hx=0, hy=0, holdTarget=null, swipe=null, holdWho=0, whoTap=0;
   on(host,'pointerdown',function(e){

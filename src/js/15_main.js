@@ -171,6 +171,8 @@ function wire(){
   if(ENV.popup){ const st=$('#tabs [data-tab="style"]'); if(st) st.textContent='간단 편집'; }
   on($('#btnRailL'),'click',()=>{ document.body.classList.toggle('rail-l-off'); requestAnimationFrame(()=>{ if(Preview.page){ Preview.fit(); Preview.overlays(); } }); });
   on($('#btnUndo'),'click',()=>Hist.undo()); on($('#btnRedo'),'click',()=>Hist.redo());
+  /* 폰: 배율 줄 왼쪽 같은 줄의 되돌리기 · 다시 실행 (상단 줄에는 자리가 없다) */
+  on($('#btnUndoM'),'click',()=>Hist.undo()); on($('#btnRedoM'),'click',()=>Hist.redo());
   on($('#btnDark'),'click',()=>setDark(!document.documentElement.classList.contains('dark')));
   on($('#btnHelp'),'click',showHelp);
   on($('#btnEditTheme'),'click',()=>toggleEditTheme());

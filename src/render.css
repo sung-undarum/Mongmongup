@@ -68,15 +68,15 @@
   color:#e5484d!important;opacity:.6}
 
 /* ── 본문형 ── */
-.L-prose .mm-blk+.mm-blk{margin-top:var(--pgap)}
-.L-prose .mm-blk.after-gap{margin-top:calc(var(--pgap) + var(--gap-blank))}
+.L-prose .mm-blk+.mm-blk{margin-top:var(--pg)}
+.L-prose .mm-blk.after-gap{margin-top:var(--pg-blank)}
 .L-prose .mm-p{text-indent:var(--indent)}
 .mm-hd .mm-p,.mm-hd{text-indent:0}
 
 /* ── 웹소설형 ── */
 .mm-row{display:flex;gap:var(--av-gap);align-items:flex-start}
-.L-novel .mm-blk+.mm-blk{margin-top:var(--pgap)}
-.L-novel .mm-blk.after-gap{margin-top:calc(var(--pgap) + var(--gap-blank))}
+.L-novel .mm-blk+.mm-blk{margin-top:var(--pg)}
+.L-novel .mm-blk.after-gap{margin-top:var(--pg-blank)}
 .L-novel .mm-blk.cont{margin-top:var(--cgap)}
 .mm-row.right{flex-direction:row-reverse}
 .mm-row.right .mm-rc{display:flex;flex-direction:column;align-items:flex-end}
@@ -100,7 +100,7 @@ img.mm-av{background:none}
 .mm-bub .mm-p{text-indent:0}
 
 /* ── OOC 스레드형 ── */
-.L-ooc .mm-blk+.mm-blk{margin-top:var(--pgap)}
+.L-ooc .mm-blk+.mm-blk{margin-top:var(--pg)}
 .L-ooc .mm-line{display:flex;gap:.6em;align-items:flex-start}
 .L-ooc .mm-line.right{flex-direction:row-reverse}
 .L-ooc .mm-line{gap:var(--av-gap)}
@@ -113,7 +113,7 @@ img.mm-av{background:none}
 .L-ooc .mm-bub{max-width:100%}
 
 /* ── 대화 내역형 ── */
-.L-log .mm-blk+.mm-blk{margin-top:var(--pgap)}
+.L-log .mm-blk+.mm-blk{margin-top:var(--pg)}
 .L-log .mm-turn{margin-top:calc(var(--pgap) * 2 + 1.1em)}
 .L-log .mm-blk:first-child.mm-turn{margin-top:0}
 .mm-spk{display:flex;align-items:center;gap:.5em;margin-bottom:.65em}
@@ -169,8 +169,11 @@ img.mm-av{background:none}
 .mm-inl.you.av{padding-left:2.85em}
 .mm-inl.me .mm-inl-f,.mm-inl.you .mm-inl-f{max-width:72%}
 .mm-mbody .mm-inl{margin:.8em 0}
-.mm-flow>.mm-inl{margin:1em 0}
+/* 글 사이 사진: 위아래 같은 여백(--igap) — 다음 문단의 문단 여백과 겹쳐 커지지 않게 */
+.mm-flow>.mm-inl{margin:var(--igap,1em) 0}
 .mm-flow>.mm-inl:first-child{margin-top:0}
+.mm-flow>.mm-inl:last-child{margin-bottom:0}
+.mm-flow>.mm-inl+.mm-blk,.mm-flow>.mm-inl+.mm-blk.after-gap{margin-top:0}
 .mm-ct{font-size:.6em;color:var(--time-c);white-space:nowrap;line-height:1.2;font-variant-numeric:tabular-nums}
 .mm-csys{align-self:center;text-align:center;font-size:.74em;line-height:1.66;margin:1.15em auto .35em;padding:.85em 1.25em;border-radius:1.05em;text-wrap:pretty;
   background:var(--sys-bg);color:var(--sys-c);white-space:pre-wrap;max-width:86%}
