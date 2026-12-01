@@ -103,6 +103,7 @@ const ICONS={
   ar:'<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>',
   aj:'<path d="M4 6h16M4 10h16M4 14h16M4 18h16"/>',
   pen:'<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
+  grip:'<circle cx="9" cy="6" r="1.3"/><circle cx="15" cy="6" r="1.3"/><circle cx="9" cy="12" r="1.3"/><circle cx="15" cy="12" r="1.3"/><circle cx="9" cy="18" r="1.3"/><circle cx="15" cy="18" r="1.3"/>',
   up:'<path d="M6 15l6-6 6 6"/>',
   /* 놓는 자리: 가로 좌 · 중 · 우 / 세로 상 · 중 · 하 */
   xl:'<path d="M4 4v16"/><rect x="7.5" y="8" width="9" height="8" rx="1.5"/>',

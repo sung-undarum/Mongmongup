@@ -336,6 +336,15 @@ body.touch .edge-add{opacity:.8}
 .pnl-edit .rz{position:absolute;background:#ff9500;border-radius:99px;box-shadow:0 0 0 2px #fff}
 .pnl-edit .rz{touch-action:none;z-index:2}
 .pnl-edit .rz::after{content:"";position:absolute;inset:-20px -22px}
+/* 고치기 막대 손잡이: 끌어서 옮기기 · 눌러서 접기 */
+.pnl-bar .bar-grip{flex:0 0 auto;display:grid;place-items:center;width:20px;align-self:stretch;min-height:26px;margin-right:1px;border-radius:7px;color:var(--label);cursor:grab;touch-action:none}
+.pnl-bar .bar-grip svg{fill:currentColor;stroke:none}
+.pnl-bar .bar-grip:hover{background:var(--fill)}
+.pnl-bar.dragging{cursor:grabbing;opacity:.92;box-shadow:var(--shadow-2),0 0 0 2px var(--accent)}
+.pnl-bar.dragging .bar-grip{cursor:grabbing}
+.pnl-bar.min>:not(.bar-grip){display:none!important}
+.pnl-bar.min{padding:3px}
+.pnl-bar.min .bar-grip{width:26px;min-height:30px;color:var(--ink-2)}
 .pnl-bar{position:absolute;display:flex;flex-wrap:wrap;gap:4px;padding:4px;background:var(--panel-solid);border-radius:10px;box-shadow:var(--shadow-2);z-index:15}
 .pnl-bar button{white-space:nowrap;height:26px;padding:0 9px;border-radius:7px;font-size:12px;font-weight:550;background:var(--fill)}
 .pnl-bar button.pri{background:var(--accent);color:#fff}

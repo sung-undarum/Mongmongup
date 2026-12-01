@@ -261,7 +261,7 @@ const Preview={
     /* 폰: 사진 손잡이 상자 조금 아래 (스크롤하면 따라간다) */
     const hh=$('.inl-hh',o);
     bar._anchor=()=>{ const a=box.getBoundingClientRect(), b=hh?hh.getBoundingClientRect():a; return {left:a.left,right:a.right,top:a.top,bottom:Math.max(a.bottom,b.bottom),width:a.width}; };
-    clampBar(bar);
+    clampBar(bar); barGrip(bar,'inl:'+id);
   },
   /* 높이 손잡이 · 보일 곳 끌기 (사진 하나) */
   inlHandles:function(o,n,x){
@@ -437,7 +437,7 @@ const Preview={
     const ph=page.offsetHeight*s;
     bar.style.left=((page.offsetWidth*s-bar.offsetWidth)/2)+'px';
     bar.style.top=(ph-bar.offsetHeight-14)+'px';
-    clampBar(bar);
+    clampBar(bar); barGrip(bar,'page');
   },
   /* 글상자 옮기기 — 꾹 / 두 번 눌러서 (판화: 반대 명도로 옮기면 글자도 반전 · 다른 테마: 높이가 정해진 장의 글상자).
      끌면 가장자리(여백 안쪽) · 가운데에 붙고, 막대에서 가로 좌 · 중 · 우 / 세로 상 · 중 · 하로 맞추거나 원래 자리로 */
@@ -522,7 +522,7 @@ const Preview={
     const ph=page.offsetHeight*s, below=r.y*s+r.h*s+10, above=r.y*s-bar.offsetHeight-10;
     bar.style.left=((page.offsetWidth*s-bar.offsetWidth)/2)+'px';
     bar.style.top=(below+bar.offsetHeight<ph?below:above>=6?above:ph+10)+'px';
-    clampBar(bar);
+    clampBar(bar); barGrip(bar,'rgn:'+S.page);
   },
   /* 사진 창 고치기: 꾹 / 두 번 눌러서 */
   panelEdit:function(){
@@ -604,7 +604,7 @@ const Preview={
     o.appendChild(bar);
     const bw=bar.offsetWidth;
     bar.style.left=((r.x+r.w/2)*s-bw/2)+'px'; bar.style.top=((r.y+r.h)*s+8)+'px';
-    clampBar(bar);
+    clampBar(bar); barGrip(bar,'pnl:'+id);
     function btn(t,fn){ const b=el('button',null,esc(t)); on(b,'click',fn); return b; }
   },
   /* 스티커 손잡이 상자 */
@@ -799,8 +799,43 @@ function panelRef(id){
   };
 }
 /* 손잡이 막대는 미리보기 안에서만 — 폭이 모자라면 줄을 바꾼다 */
+/* 고치기 막대: 왼쪽 손잡이(⋮⋮)나 빈 곳을 끌면 막대를 옮기고, 손잡이를 누르면 접어 치운다(다시 누르면 펼침).
+   옮긴 자리 · 접힘은 같은 것을 고치는 동안 남는다 (다른 사진 · 글상자를 열면 처음 자리) */
+function barPlace(bar,x,y){
+  bar.style.position='fixed'; bar.style.maxWidth=Math.max(160,innerWidth-16)+'px';
+  const w=bar.offsetWidth, h=bar.offsetHeight;
+  bar.style.left=Math.round(clamp(x,4,Math.max(4,innerWidth-w-4)))+'px';
+  bar.style.top=Math.round(clamp(y,4,Math.max(4,innerHeight-h-4)))+'px';
+}
+function barGrip(bar,key){
+  const g=el('span','bar-grip',ico('grip',14)); g.title='끌어서 막대 옮기기 · 누르면 접기/펼치기'; g.setAttribute('aria-label','막대 옮기기 · 접기');
+  bar.insertBefore(g,bar.firstChild);
+  const B=S.ui.barPos&&S.ui.barPos.key===key?S.ui.barPos:null;
+  if(B&&B.min) bar.classList.add('min');
+  if(B&&B.x!=null){ bar._moved=true; barPlace(bar,B.x,B.y); }
+  on(bar,'pointerdown',function(e){
+    if(e.target!==bar&&!e.target.closest('.bar-grip,.pnl-hint')) return;
+    e.preventDefault(); e.stopPropagation();
+    try{ bar.setPointerCapture(e.pointerId); }catch(_){}
+    const r=bar.getBoundingClientRect(), st={x:e.clientX,y:e.clientY,l:r.left,t:r.top,moved:false,grip:!!e.target.closest('.bar-grip')};
+    const mv=ev=>{ const dx=ev.clientX-st.x, dy=ev.clientY-st.y; if(!st.moved&&Math.hypot(dx,dy)<5) return; st.moved=true; bar.classList.add('dragging'); bar._moved=true; barPlace(bar,st.l+dx,st.t+dy); };
+    const up=ev=>{
+      bar.removeEventListener('pointermove',mv); bar.removeEventListener('pointerup',up); bar.removeEventListener('pointercancel',up);
+      bar.classList.remove('dragging');
+      const cur=S.ui.barPos&&S.ui.barPos.key===key?S.ui.barPos:{key:key};
+      if(st.moved){ const q=bar.getBoundingClientRect(); cur.x=q.left; cur.y=q.top; }
+      else if(ev.type==='pointerup'&&st.grip){   /* 잡은 채라 놓을 때의 대상은 막대 — 누른 곳으로 판단 */
+        cur.min=!cur.min; bar.classList.toggle('min',cur.min);
+        if(bar._moved){ const q=bar.getBoundingClientRect(); barPlace(bar,q.left,q.top); }
+      }
+      S.ui.barPos=cur;
+    };
+    bar.addEventListener('pointermove',mv); bar.addEventListener('pointerup',up); bar.addEventListener('pointercancel',up);
+  });
+}
 function clampBar(bar){
   const o=Preview.ovl; if(!o) return;
+  if(bar._moved) return;   /* 손으로 옮긴 막대는 그 자리 그대로 */
   const W=parseFloat(o.style.width)||o.offsetWidth, H=parseFloat(o.style.height)||o.offsetHeight;
   if(innerWidth<=860){
     /* 폰: 다른 막대와 절대 겹치지 않게 — 오른쪽 기둥(도구함 · 되돌리기 · 배율)의 왼쪽까지만, 위 배경 줄 아래로.
