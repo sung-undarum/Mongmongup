@@ -428,7 +428,8 @@ const LAYOUT={
       blocks.forEach(function(b){ if(b.who&&!whoInfo(b.who,ctx).me&&names.indexOf(whoInfo(b.who,ctx).name)<0) names.push(whoInfo(b.who,ctx).name); });
       const room=blocks.find(b=>b.roomNames);
       const cnt=room?(room.roomNames.length>2?room.roomNames.length:0):(names.length>=3?names.length+1:0);
-      const title=C.title||names.join(', ')||ctx.doc.title||'채팅';
+      /* 방 이름: 정해 둔 이름 → 1:1 이면 상대 캐릭터 이름 → 여럿이면 글 제목(없으면 이름들) */
+      const title=C.title||(names.length===1?names[0]:(String(ctx.doc.title||'').trim()||names.join(', ')))||'채팅';
       const t=el('div','mm-top'); t.innerHTML='<span class="bk">‹</span><b>'+esc(title)+(cnt?'<em>'+cnt+'</em>':'')+'</b><span class="ham"><i></i><i></i><i></i></span>';
       ph.appendChild(t);
     }

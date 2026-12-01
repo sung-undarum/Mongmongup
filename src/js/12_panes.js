@@ -73,8 +73,8 @@ function paneContent(){
 function learnBox(){
   const w=el('div','learn');
   w.appendChild(el('div','hint','<b>예시로 배우기</b> — 대사 한 덩어리를 화자 이름부터 끝까지(해석이 있으면 해석까지) 그대로 붙여넣고 화자를 적으세요. 같은 꼴을 그 자리의 이름으로 나눕니다.'));
-  const ex=UI.text('',()=>{},{area:true,rows:3,ph:'예) 【프로메테우스】 "Paradise."\n(낙원.)'}); ex.id='learnEx';
-  const who=UI.text('',()=>{},{ph:'이 예시의 화자 (예: 프로메테우스)'}); who.id='learnWho';
+  const ex=UI.text('',()=>{},{area:true,rows:3,ph:'예) 【엘리오】 "À demain."\n(내일 봐.)'}); ex.id='learnEx';
+  const who=UI.text('',()=>{},{ph:'이 예시의 화자 (예: 엘리오)'}); who.id='learnWho';
   const out=el('div','learn-out'); out.id='learnOut';
   const row=el('div','src-acts');
   row.appendChild(UI.btn('배우기',()=>{
@@ -656,7 +656,7 @@ function paneStyle(){
     b.appendChild(row);
     UI.form([{p:'chat.status',l:'상태 표시줄',t:'toggle'},{p:'chat.top',l:'대화방 이름 줄',t:'toggle'},{p:'chat.input',l:'입력 칸',t:'toggle'},{p:'chat.time',l:'보낸 시각',t:'toggle'}],ovGet,ovSet,b);
     more('chat',b,[
-      {p:'chat.title',l:'방 이름',t:'text',ph:'비우면 상대 이름'},{p:'chat.date',l:'날짜 띠',t:'text',ph:'예: 2026년 12월 1일 화요일'},{p:'chat.clock',l:'시계',t:'text'},
+      {p:'chat.title',l:'방 이름',t:'text',ph:'비우면 상대 이름 (여럿이면 제목)'},{p:'chat.date',l:'날짜 띠',t:'text',ph:'예: 2026년 12월 1일 화요일'},{p:'chat.clock',l:'시계',t:'text'},
       {p:'chat.meBg',l:'내 말풍선',t:'color'},{p:'chat.meC',l:'내 글자',t:'color'},{p:'chat.youBg',l:'상대 말풍선',t:'color'},{p:'chat.youC',l:'상대 글자',t:'color'},
       {p:'bg.color',l:'바탕',t:'color'},{p:'chat.barBg',l:'윗줄 바탕',t:'color'},{p:'chat.r',l:'말풍선 둥글기',t:'slider',min:0,max:1.6,step:.05,u:'em'}
     ]);

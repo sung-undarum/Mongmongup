@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.1335 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.1339 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='20261201.1335';
+const VERSION='20261201.1339';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -785,8 +785,8 @@ function nameSepLine(L){ const m=NAME_SEP_LINE.exec(String(L||'')); return m&&ok
 /* ---------- 예시로 배운 읽는 방법 ----------
    예시 한 덩어리(화자 이름부터 대사 끝까지, 해석이 있으면 해석까지)와 그 화자 이름 → 규칙
    {id, head:'inline'|'line', pre, post, gloss:null|{pre,post}|{ko:true}, name, ex}
-   · inline : 이름 + 꾸밈 + 대사가 한 줄      【프로메테우스】 "…"  /  프로메테우스 » "…"
-   · line   : 이름(+꾸밈)만 한 줄, 다음 줄이 대사   ⟪프로메테우스⟫ ↵ "…"
+   · inline : 이름 + 꾸밈 + 대사가 한 줄      【엘리오】 "…"  /  엘리오 » "…"
+   · line   : 이름(+꾸밈)만 한 줄, 다음 줄이 대사   ⟪엘리오⟫ ↵ "…"
    · gloss  : 대사 뒤 해석 줄의 꼴 — 앞뒤 꾸밈((…) · → …)이 있으면 그것, 없으면 외국어 대사 뒤 한국어 줄
    별표(**)는 꾸밈으로 보지 않는다(텍스트 발췌는 굵게 표시를 먼저 걷는다) */
 const RULE_OPEN=/^[“"「『‘'«(（\[]/;
@@ -1082,6 +1082,23 @@ function memoWhenLabel(w){
 }
 
 /* ---------- 본체 ---------- */
+/* 앱에서 긁어 오며 줄이 합쳐진 채팅 · 메모: 한 줄에 머리(<보낸 사람 / 발신시간 … >)와 내용이 붙어 있으면 머리를 제 줄로 떼어 낸다.
+   <b> 같은 꾸밈 태그는 머리가 아니라 그대로 둔다 */
+function splitHeads(raw){
+  if(raw.indexOf('<')<0) return raw;
+  return raw.split('\n').map(function(L){
+    if(L.indexOf('<')<0||headInner(L)!=null) return L;
+    const re=/<[^<>\n]*>/g, parts=[]; let m, last=0;
+    while((m=re.exec(L))){
+      const h=m[0]; if(!(chatHead(h)||memoHead(h))) continue;
+      const before=L.slice(last,m.index).trim(); if(before) parts.push(before);
+      parts.push(h); last=m.index+h.length;
+    }
+    if(!parts.length) return L;
+    const rest=L.slice(last).trim(); if(rest) parts.push(rest);
+    return parts.join('\n');
+  }).join('\n');
+}
 function detectFmt(raw){
   if(/data-rofan-export|class=["']rofan-block/.test(raw)) return 'rofan';
   const lines=raw.split('\n');
@@ -1105,6 +1122,7 @@ function makeKeys(blocks){
 function parseDoc(raw,opt){
   opt=opt||{};
   raw=String(raw||'').replace(/\r\n?/g,'\n').replace(/ /g,' ');
+  if(opt.fmt!=='html') raw=splitHeads(raw);
   let fmt=opt.fmt&&opt.fmt!=='auto'?opt.fmt:detectFmt(raw);
   const known=opt.known||[];
   if(fmt==='rofan'){ raw=htmlToMarked(raw); fmt='text'; }
@@ -1251,7 +1269,13 @@ function parseChatDoc(src,opt){
       blocks.push({type:'chat',kind:'d',who:g.who,to:g.to,time:g.time,mis:bi===0?g.mis:'',text:t,room:rooms[key].i,roomNames:rooms[key].names});
     });
   });
-  let me='',best=-1; Object.keys(seen).forEach(k=>{ if(seen[k]>best){ best=seen[k]; me=k; } });
+  /* 나(오른쪽): 가장 많이 받은 사람 — 1:1 에서 상대(캐릭터)가 보내고 내가 받는 꼴이 흔하다.
+     같으면 첫 메시지를 받은 사람, 받는 사람이 없는 글이면 가장 자주 나온 사람 */
+  const recv={}; groups.forEach(g=>{ (g.tos.length?g.tos:[g.to]).filter(Boolean).forEach(n=>{ if(n!==g.who) recv[n]=(recv[n]||0)+1; }); });
+  let me='',best=-1;
+  const first=groups.length?((groups[0].tos.length?groups[0].tos:[groups[0].to]).filter(Boolean)[0]||''):'';
+  Object.keys(recv).forEach(k=>{ if(recv[k]>best||(recv[k]===best&&k===first)){ best=recv[k]; me=k; } });
+  if(!me){ best=-1; Object.keys(seen).forEach(k=>{ if(seen[k]>best){ best=seen[k]; me=k; } }); }
   pre.forEach((t,i)=>blocks.splice(i,0,{type:'chat',kind:'n',who:'',text:t,room:0,sys:true}));
   return {fmt:'chat',mode:'quote',blocks:makeKeys(blocks),names:Object.keys(seen),me:me};
 }
@@ -2808,7 +2832,8 @@ const LAYOUT={
       blocks.forEach(function(b){ if(b.who&&!whoInfo(b.who,ctx).me&&names.indexOf(whoInfo(b.who,ctx).name)<0) names.push(whoInfo(b.who,ctx).name); });
       const room=blocks.find(b=>b.roomNames);
       const cnt=room?(room.roomNames.length>2?room.roomNames.length:0):(names.length>=3?names.length+1:0);
-      const title=C.title||names.join(', ')||ctx.doc.title||'채팅';
+      /* 방 이름: 정해 둔 이름 → 1:1 이면 상대 캐릭터 이름 → 여럿이면 글 제목(없으면 이름들) */
+      const title=C.title||(names.length===1?names[0]:(String(ctx.doc.title||'').trim()||names.join(', ')))||'채팅';
       const t=el('div','mm-top'); t.innerHTML='<span class="bk">‹</span><b>'+esc(title)+(cnt?'<em>'+cnt+'</em>':'')+'</b><span class="ham"><i></i><i></i><i></i></span>';
       ph.appendChild(t);
     }
@@ -5533,8 +5558,8 @@ function paneContent(){
 function learnBox(){
   const w=el('div','learn');
   w.appendChild(el('div','hint','<b>예시로 배우기</b> — 대사 한 덩어리를 화자 이름부터 끝까지(해석이 있으면 해석까지) 그대로 붙여넣고 화자를 적으세요. 같은 꼴을 그 자리의 이름으로 나눕니다.'));
-  const ex=UI.text('',()=>{},{area:true,rows:3,ph:'예) 【프로메테우스】 "Paradise."\n(낙원.)'}); ex.id='learnEx';
-  const who=UI.text('',()=>{},{ph:'이 예시의 화자 (예: 프로메테우스)'}); who.id='learnWho';
+  const ex=UI.text('',()=>{},{area:true,rows:3,ph:'예) 【엘리오】 "À demain."\n(내일 봐.)'}); ex.id='learnEx';
+  const who=UI.text('',()=>{},{ph:'이 예시의 화자 (예: 엘리오)'}); who.id='learnWho';
   const out=el('div','learn-out'); out.id='learnOut';
   const row=el('div','src-acts');
   row.appendChild(UI.btn('배우기',()=>{
@@ -6116,7 +6141,7 @@ function paneStyle(){
     b.appendChild(row);
     UI.form([{p:'chat.status',l:'상태 표시줄',t:'toggle'},{p:'chat.top',l:'대화방 이름 줄',t:'toggle'},{p:'chat.input',l:'입력 칸',t:'toggle'},{p:'chat.time',l:'보낸 시각',t:'toggle'}],ovGet,ovSet,b);
     more('chat',b,[
-      {p:'chat.title',l:'방 이름',t:'text',ph:'비우면 상대 이름'},{p:'chat.date',l:'날짜 띠',t:'text',ph:'예: 2026년 12월 1일 화요일'},{p:'chat.clock',l:'시계',t:'text'},
+      {p:'chat.title',l:'방 이름',t:'text',ph:'비우면 상대 이름 (여럿이면 제목)'},{p:'chat.date',l:'날짜 띠',t:'text',ph:'예: 2026년 12월 1일 화요일'},{p:'chat.clock',l:'시계',t:'text'},
       {p:'chat.meBg',l:'내 말풍선',t:'color'},{p:'chat.meC',l:'내 글자',t:'color'},{p:'chat.youBg',l:'상대 말풍선',t:'color'},{p:'chat.youC',l:'상대 글자',t:'color'},
       {p:'bg.color',l:'바탕',t:'color'},{p:'chat.barBg',l:'윗줄 바탕',t:'color'},{p:'chat.r',l:'말풍선 둥글기',t:'slider',min:0,max:1.6,step:.05,u:'em'}
     ]);
