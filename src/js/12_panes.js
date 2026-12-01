@@ -775,8 +775,17 @@ function paneStyle(){
   sec('title','title','제목 · 서명',t=>'제목 '+onOff(t.title.show)+' · 서명 '+onOff(t.sign.show)+(Settings.author?' · '+Settings.author:''),function(b){
     b.appendChild(UI.fld('제작자 (내 이름)',UI.text(Settings.author||'',v=>{ Set_.set('author',v.trim()); scheduleRender(); stySums(); },{ph:'예: 몽몽'}),
       {hint:'서명의 {캐릭터}는 글에서 읽은 이름, {제작자}는 이 이름. 비어 있는 쪽은 빠지고, 둘 다 비면 서명이 안 들어갑니다.'}));
+    UI.form([{p:'title.show',l:'제목',t:'toggle'}],ovGet,function(p,v,live){ ovSet(p,v,live); if(!live) setTimeout(paneStyle,0); },b);
+    /* 제목 글: 처음엔 내용 탭의 제목이 그대로 — 여기서 바꾸면 이 글의 그림 제목만 바뀌고, 비우면 다시 내용 제목을 따라간다 */
+    if(th.title.show){
+      const cur=String(S.doc.ttl||S.doc.title||'');
+      b.appendChild(UI.fld('제목 글',UI.text(cur,v=>{
+        const x=String(v||'').trim();
+        change(d=>{ if(!x||x===String(d.title||'').trim()) delete d.ttl; else d.ttl=x; });
+        stySums();
+      },{ph:'내용 탭의 제목을 따라갑니다'}),{hint:S.doc.ttl?'내용 탭 제목(‘'+(S.doc.title||'없음')+'’)과 다르게 이 그림에만 씁니다. 비우면 다시 내용 제목을 따라갑니다.':'처음엔 내용 탭에서 넣은 제목이 들어갑니다. 여기서 바꾸면 이 그림의 제목만 바뀝니다.'}));
+    }
     UI.form([
-      {p:'title.show',l:'제목',t:'toggle'},{p:'title.text',l:'제목 글',t:'text',ph:'{제목} = 위 제목 칸',if:g=>g('title.show')},
       {p:'sign.show',l:'서명',t:'toggle'},{p:'sign.text',l:'서명 글',t:'text',ph:'{캐릭터} | {제작자}',if:g=>g('sign.show')}
     ],ovGet,ovSet,b);
     /* 제목 자리: 글 위(따라 흐름) / 장 위 따로 — 따로면 가로 좌 · 중 · 우 · 세로 상 · 중 · 하 (미리보기에서 꾹 눌러 끌어도 됨) */

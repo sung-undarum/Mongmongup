@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.1556 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.1558 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='20261201.1556';
+const VERSION='20261201.1558';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -2525,11 +2525,13 @@ function tokenText(src,ctx){
   return out.join(' | ');
 }
 /* 제목: {제목} 자리에 문서 제목 — 제목이 없으면 통째로 빠진다 */
+/* 그림에 쓰는 제목: 꾸미기에서 새로 적은 제목(doc.ttl) → 내용 탭의 제목(doc.title) */
+function docTitle(doc){ return String((doc&&(doc.ttl||doc.title))||'').trim(); }
 function titleText(th,ctx){
-  const t=String(th.title.text||'');
-  if(!/\{제목\}/.test(t)) return t.trim()?t:'';
-  const v=String(ctx.doc.title||'').trim();
-  return v?t.replace(/\{제목\}/g,v):'';
+  /* 테마의 제목 글이 비어 있으면 {제목} (= 위 제목) — 제목을 켜면 바로 내용의 제목이 들어간다 */
+  const t=String(th.title.text||'').trim()?String(th.title.text):'{제목}';
+  if(/\{제목\}/.test(t)){ const v=docTitle(ctx.doc); return v?t.replace(/\{제목\}/g,v):''; }
+  return String(ctx.doc.ttl||'').trim()||(t.trim()?t:'');   /* 테마에 박힌 글보다 이 글에서 새로 적은 제목이 먼저 */
 }
 /* 두 색을 더한 색 — 차이(difference) 섞기에서 A 위는 B, B 위는 A 가 된다 */
 function addHex(a,b){
@@ -2841,7 +2843,7 @@ const LAYOUT={
       const room=blocks.find(b=>b.roomNames);
       const cnt=room?(room.roomNames.length>2?room.roomNames.length:0):(names.length>=3?names.length+1:0);
       /* 방 이름: 정해 둔 이름 → 1:1 이면 상대 캐릭터 이름 → 여럿이면 글 제목(없으면 이름들) */
-      const title=C.title||(names.length===1?names[0]:(String(ctx.doc.title||'').trim()||names.join(', ')))||'채팅';
+      const title=C.title||(names.length===1?names[0]:(docTitle(ctx.doc)||names.join(', ')))||'채팅';
       const t=el('div','mm-top'); t.innerHTML='<span class="bk">‹</span><b>'+esc(title)+(cnt?'<em>'+cnt+'</em>':'')+'</b><span class="ham"><i></i><i></i><i></i></span>';
       ph.appendChild(t);
     }
@@ -2926,7 +2928,7 @@ const LAYOUT={
     const w=el('div','mm-memo');
     if(M.date){ const d=el('div','mm-mdate'); d.textContent=M.when||nowMemoLabel(); w.appendChild(d); }
     if(M.tag){ const g=el('div','mm-mtag'); g.textContent=M.tag; w.appendChild(g); }
-    const title=M.head||ctx.doc.title;
+    const title=M.head||docTitle(ctx.doc);
     if(title){ const t=el('div','mm-mtitle'); t.textContent=title; w.appendChild(t); }
     const bd=el('div','mm-mbody');
     if(ctx.pi===0) inlPhotos(ctx,'@top').forEach(x=>bd.appendChild(inlEl(x,ctx)));
@@ -3202,11 +3204,11 @@ function buildPage(blocks,ctx,pi,total){
   const T=th.term||{};
   if(T.frame){
     boxes.classList.add('mm-term-win');
-    const ttx=T.title?tokenText(T.title,ctx):(ctx.doc.title||'');
+    const ttx=T.title?tokenText(T.title,ctx):docTitle(ctx.doc);
     if(ttx){ const tt=el('span','mm-term-tt'); tt.textContent=ttx; boxes.appendChild(tt); }
   }
   if(T.on){
-    const h=el('div','mm-term-h'); h.innerHTML='<span>'+esc(tokenText(T.head,ctx))+'</span><b>'+(T.frame?'':esc(T.title?tokenText(T.title,ctx):(ctx.doc.title||'')))+'</b><span>'+esc(tokenText(T.right,ctx))+'</span>';
+    const h=el('div','mm-term-h'); h.innerHTML='<span>'+esc(tokenText(T.head,ctx))+'</span><b>'+(T.frame?'':esc(T.title?tokenText(T.title,ctx):docTitle(ctx.doc)))+'</b><span>'+esc(tokenText(T.right,ctx))+'</span>';
     cell.insertBefore(h,cell.firstChild);
   }
   cell.appendChild(boxes);
@@ -3222,7 +3224,7 @@ function buildPage(blocks,ctx,pi,total){
   const deco=el('div','mm-deco');
   if(T.win){
     const w=el('div','mm-win');
-    w.innerHTML='<div class="mm-win-in"></div><div class="mm-win-t"><i class="ic"></i><b>'+esc(T.app?tokenText(T.app,ctx):(ctx.doc.title||''))+'</b><span class="bt"><i class="mn"></i><i class="mx"></i><i class="cl"></i></span></div>';
+    w.innerHTML='<div class="mm-win-in"></div><div class="mm-win-t"><i class="ic"></i><b>'+esc(T.app?tokenText(T.app,ctx):docTitle(ctx.doc))+'</b><span class="bt"><i class="mn"></i><i class="mx"></i><i class="cl"></i></span></div>';
     deco.appendChild(w);
   }
   if(th.frame.on){ const f=el('div','mm-frame'); const i=th.frame.inset; f.style.cssText='left:'+i+'px;top:'+i+'px;right:'+i+'px;bottom:'+i+'px;border:'+th.frame.w+'px solid '+th.frame.color+';border-radius:'+(th.frame.radius||0)+'px'; deco.appendChild(f); }
@@ -6371,8 +6373,17 @@ function paneStyle(){
   sec('title','title','제목 · 서명',t=>'제목 '+onOff(t.title.show)+' · 서명 '+onOff(t.sign.show)+(Settings.author?' · '+Settings.author:''),function(b){
     b.appendChild(UI.fld('제작자 (내 이름)',UI.text(Settings.author||'',v=>{ Set_.set('author',v.trim()); scheduleRender(); stySums(); },{ph:'예: 몽몽'}),
       {hint:'서명의 {캐릭터}는 글에서 읽은 이름, {제작자}는 이 이름. 비어 있는 쪽은 빠지고, 둘 다 비면 서명이 안 들어갑니다.'}));
+    UI.form([{p:'title.show',l:'제목',t:'toggle'}],ovGet,function(p,v,live){ ovSet(p,v,live); if(!live) setTimeout(paneStyle,0); },b);
+    /* 제목 글: 처음엔 내용 탭의 제목이 그대로 — 여기서 바꾸면 이 글의 그림 제목만 바뀌고, 비우면 다시 내용 제목을 따라간다 */
+    if(th.title.show){
+      const cur=String(S.doc.ttl||S.doc.title||'');
+      b.appendChild(UI.fld('제목 글',UI.text(cur,v=>{
+        const x=String(v||'').trim();
+        change(d=>{ if(!x||x===String(d.title||'').trim()) delete d.ttl; else d.ttl=x; });
+        stySums();
+      },{ph:'내용 탭의 제목을 따라갑니다'}),{hint:S.doc.ttl?'내용 탭 제목(‘'+(S.doc.title||'없음')+'’)과 다르게 이 그림에만 씁니다. 비우면 다시 내용 제목을 따라갑니다.':'처음엔 내용 탭에서 넣은 제목이 들어갑니다. 여기서 바꾸면 이 그림의 제목만 바뀝니다.'}));
+    }
     UI.form([
-      {p:'title.show',l:'제목',t:'toggle'},{p:'title.text',l:'제목 글',t:'text',ph:'{제목} = 위 제목 칸',if:g=>g('title.show')},
       {p:'sign.show',l:'서명',t:'toggle'},{p:'sign.text',l:'서명 글',t:'text',ph:'{캐릭터} | {제작자}',if:g=>g('sign.show')}
     ],ovGet,ovSet,b);
     /* 제목 자리: 글 위(따라 흐름) / 장 위 따로 — 따로면 가로 좌 · 중 · 우 · 세로 상 · 중 · 하 (미리보기에서 꾹 눌러 끌어도 됨) */
@@ -6918,7 +6929,7 @@ function themeEditor(box){
   const gx=G('제목 · 서명 · 액자','deco');
   form([
     {t:'h',l:'제목'},
-    {p:'title.show',l:'보이기',t:'toggle'},{p:'title.text',l:'글',t:'text',if:g=>g('title.show')},{p:'title.font',l:'글꼴',t:'font',inherit:'본문과 같게',if:g=>g('title.show')},
+    {p:'title.show',l:'보이기',t:'toggle'},{p:'title.text',l:'글',t:'text',ph:'비우면 {제목} — 글의 제목',if:g=>g('title.show')},{p:'title.font',l:'글꼴',t:'font',inherit:'본문과 같게',if:g=>g('title.show')},
     {p:'title.size',l:'크기',t:'slider',min:10,max:200,step:1,u:'px',if:g=>g('title.show')},{p:'title.weight',l:'굵기',t:'seg',opts:[[400,'보통'],[700,'굵게']],if:g=>g('title.show')&&!fontVarRange(g('title.font')||g('text.font'))},{p:'title.weight',l:'굵기',t:'slider',min:100,max:900,step:10,def:700,if:g=>g('title.show')&&!!fontVarRange(g('title.font')||g('text.font'))},
     {p:'title.color',l:'색',t:'color',empty:true,extra:extra,if:g=>g('title.show')},
     {p:'title.pos',l:'자리',t:'select',opts:[['flow','글 위 (따라 흐름)'],['tl','왼쪽 위'],['tc','가운데 위'],['tr','오른쪽 위'],['ml','왼쪽 가운데'],['mc','정가운데'],['mr','오른쪽 가운데'],['bl','왼쪽 아래'],['bc','가운데 아래'],['br','오른쪽 아래']],if:g=>g('title.show')},

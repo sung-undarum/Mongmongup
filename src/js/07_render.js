@@ -116,11 +116,13 @@ function tokenText(src,ctx){
   return out.join(' | ');
 }
 /* 제목: {제목} 자리에 문서 제목 — 제목이 없으면 통째로 빠진다 */
+/* 그림에 쓰는 제목: 꾸미기에서 새로 적은 제목(doc.ttl) → 내용 탭의 제목(doc.title) */
+function docTitle(doc){ return String((doc&&(doc.ttl||doc.title))||'').trim(); }
 function titleText(th,ctx){
-  const t=String(th.title.text||'');
-  if(!/\{제목\}/.test(t)) return t.trim()?t:'';
-  const v=String(ctx.doc.title||'').trim();
-  return v?t.replace(/\{제목\}/g,v):'';
+  /* 테마의 제목 글이 비어 있으면 {제목} (= 위 제목) — 제목을 켜면 바로 내용의 제목이 들어간다 */
+  const t=String(th.title.text||'').trim()?String(th.title.text):'{제목}';
+  if(/\{제목\}/.test(t)){ const v=docTitle(ctx.doc); return v?t.replace(/\{제목\}/g,v):''; }
+  return String(ctx.doc.ttl||'').trim()||(t.trim()?t:'');   /* 테마에 박힌 글보다 이 글에서 새로 적은 제목이 먼저 */
 }
 /* 두 색을 더한 색 — 차이(difference) 섞기에서 A 위는 B, B 위는 A 가 된다 */
 function addHex(a,b){
@@ -432,7 +434,7 @@ const LAYOUT={
       const room=blocks.find(b=>b.roomNames);
       const cnt=room?(room.roomNames.length>2?room.roomNames.length:0):(names.length>=3?names.length+1:0);
       /* 방 이름: 정해 둔 이름 → 1:1 이면 상대 캐릭터 이름 → 여럿이면 글 제목(없으면 이름들) */
-      const title=C.title||(names.length===1?names[0]:(String(ctx.doc.title||'').trim()||names.join(', ')))||'채팅';
+      const title=C.title||(names.length===1?names[0]:(docTitle(ctx.doc)||names.join(', ')))||'채팅';
       const t=el('div','mm-top'); t.innerHTML='<span class="bk">‹</span><b>'+esc(title)+(cnt?'<em>'+cnt+'</em>':'')+'</b><span class="ham"><i></i><i></i><i></i></span>';
       ph.appendChild(t);
     }
@@ -517,7 +519,7 @@ const LAYOUT={
     const w=el('div','mm-memo');
     if(M.date){ const d=el('div','mm-mdate'); d.textContent=M.when||nowMemoLabel(); w.appendChild(d); }
     if(M.tag){ const g=el('div','mm-mtag'); g.textContent=M.tag; w.appendChild(g); }
-    const title=M.head||ctx.doc.title;
+    const title=M.head||docTitle(ctx.doc);
     if(title){ const t=el('div','mm-mtitle'); t.textContent=title; w.appendChild(t); }
     const bd=el('div','mm-mbody');
     if(ctx.pi===0) inlPhotos(ctx,'@top').forEach(x=>bd.appendChild(inlEl(x,ctx)));
@@ -793,11 +795,11 @@ function buildPage(blocks,ctx,pi,total){
   const T=th.term||{};
   if(T.frame){
     boxes.classList.add('mm-term-win');
-    const ttx=T.title?tokenText(T.title,ctx):(ctx.doc.title||'');
+    const ttx=T.title?tokenText(T.title,ctx):docTitle(ctx.doc);
     if(ttx){ const tt=el('span','mm-term-tt'); tt.textContent=ttx; boxes.appendChild(tt); }
   }
   if(T.on){
-    const h=el('div','mm-term-h'); h.innerHTML='<span>'+esc(tokenText(T.head,ctx))+'</span><b>'+(T.frame?'':esc(T.title?tokenText(T.title,ctx):(ctx.doc.title||'')))+'</b><span>'+esc(tokenText(T.right,ctx))+'</span>';
+    const h=el('div','mm-term-h'); h.innerHTML='<span>'+esc(tokenText(T.head,ctx))+'</span><b>'+(T.frame?'':esc(T.title?tokenText(T.title,ctx):docTitle(ctx.doc)))+'</b><span>'+esc(tokenText(T.right,ctx))+'</span>';
     cell.insertBefore(h,cell.firstChild);
   }
   cell.appendChild(boxes);
@@ -813,7 +815,7 @@ function buildPage(blocks,ctx,pi,total){
   const deco=el('div','mm-deco');
   if(T.win){
     const w=el('div','mm-win');
-    w.innerHTML='<div class="mm-win-in"></div><div class="mm-win-t"><i class="ic"></i><b>'+esc(T.app?tokenText(T.app,ctx):(ctx.doc.title||''))+'</b><span class="bt"><i class="mn"></i><i class="mx"></i><i class="cl"></i></span></div>';
+    w.innerHTML='<div class="mm-win-in"></div><div class="mm-win-t"><i class="ic"></i><b>'+esc(T.app?tokenText(T.app,ctx):docTitle(ctx.doc))+'</b><span class="bt"><i class="mn"></i><i class="mx"></i><i class="cl"></i></span></div>';
     deco.appendChild(w);
   }
   if(th.frame.on){ const f=el('div','mm-frame'); const i=th.frame.inset; f.style.cssText='left:'+i+'px;top:'+i+'px;right:'+i+'px;bottom:'+i+'px;border:'+th.frame.w+'px solid '+th.frame.color+';border-radius:'+(th.frame.radius||0)+'px'; deco.appendChild(f); }
