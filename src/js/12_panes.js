@@ -309,6 +309,7 @@ function bgBar(){
       c.style.background='linear-gradient(135deg,'+q[0]+' 50%,'+q[1]+' 50%)';
       on(c,'click',()=>applyPrint(q[0],q[1])); pill.appendChild(c);
     });
+    mySkinDots('print',function(bg,title,fn,onx,cls){ const c=el('button','bgc'+(onx?' on':'')+(cls?' '+cls:'')); c.title=title; c.setAttribute('aria-label',title); if(bg) c.style.background=bg; on(c,'click',fn); pill.appendChild(c); return c; });
     const row=el('div','bg-row');
     const pick=function(label,cur,fn){
       const w=el('button','pchip','<i></i><span>'+label+'</span>'); $('i',w).style.background=cur;
@@ -353,9 +354,11 @@ function bgBar(){
   }else if(kind==='chat'){
     Object.keys(CHAT_SKINS).forEach(function(k){ const s=CHAT_SKINS[k]; chip('linear-gradient(135deg,'+s.bg+' 50%,'+s.meBg+' 50%)',s.n,()=>applyChatSkin(k),lc(th.chat.meBg)===lc(s.meBg)&&lc(th.chat.bg)===lc(s.bg)); });
     free(th.chat.meBg,applyChatColor);
+    mySkinDots('chat',chip);
   }else if(kind==='memo'){
     Object.keys(MEMO_SKINS).forEach(function(k){ const s=MEMO_SKINS[k]; chip('linear-gradient(135deg,'+s.bg+' 50%,'+s.acc+' 50%)',s.n,()=>applyMemoSkin(k),lc(th.memo.acc)===lc(s.acc)&&lc(th.memo.bg)===lc(s.bg)); });
     free(th.memo.acc,applyMemoColor);
+    mySkinDots('memo',chip);
   }else{
     chip('','오버레이 끄기',()=>applyOvl(null),!th.ovl.on,'off');
     if(th.box.auto==='region'?th.ovl.mode==='box':!gray) chip('linear-gradient(135deg,#e6e6e6 50%,#2a2a2a 50%)','사진 따라 자동',()=>applyOvl('auto'),th.ovl.on&&th.ovl.color==='auto','auto');
@@ -392,6 +395,58 @@ function bgBar(){
   }
   b.appendChild(pill);
 }
+/* ── 내가 저장한 색 조합: 채팅 · 메모 · 판화 — 설정(skins)에 남아 기기끼리 같이 간다. 지금 색을 이름 붙여 저장하고,
+   누르면 입히고, 꾹(또는 오른쪽 단추) 누르거나 꾸미기의 ✕ 로 지운다 ── */
+const SKIN_KEYS={chat:['bg','barBg','barC','meBg','meC','youBg','youC','nameC','name2','timeC','dateBg','dateC','inputBg'],memo:['bg','barBg','title','body','sub','acc','tagBg','tagC']};
+function mySkins(kind){ const L=Settings.skins&&Settings.skins[kind]; return Array.isArray(L)?L.filter(s=>s&&s.id):[]; }
+function skinNow(kind){
+  const th=TH();
+  if(kind==='print') return {a:th.bg.photo.duoA,b:th.bg.photo.duoB};
+  const C=th[kind]||{}, o={}; SKIN_KEYS[kind].forEach(k=>{ o[k]=C[k]==null?'':C[k]; });
+  if(th.bg&&th.bg.type==='solid'&&th.bg.color) o.bg=th.bg.color;          /* 실제로 깔린 바탕 */
+  return o;
+}
+function skinSwatch(kind,s){ return 'linear-gradient(135deg,'+(kind==='print'?s.a:s.bg)+' 50%,'+(kind==='print'?s.b:kind==='chat'?s.meBg:s.acc)+' 50%)'; }
+function skinSame(kind,s){ const n=skinNow(kind), lc=x=>String(x||'').toLowerCase(); return kind==='print'?lc(n.a)===lc(s.a)&&lc(n.b)===lc(s.b):SKIN_KEYS[kind].every(k=>lc(n[k])===lc(s[k])); }
+function skinsChanged(){ bgBar(); if(S.ui.tab==='style') paneStyle(); }
+async function saveSkin(kind){
+  const n=await Modal.prompt('색 조합 이름','내 색 '+(mySkins(kind).length+1)); if(n==null) return;
+  Set_.set('skins.'+kind,mySkins(kind).concat([Object.assign({id:'k'+uid(6),n:n||'내 색'},skinNow(kind))]));
+  toast('지금 색 조합을 ‘'+(n||'내 색')+'’ 로 저장했습니다'); skinsChanged();
+}
+async function delSkin(kind,s){
+  if(!(await Modal.confirm('이 색 조합을 지울까요?',s.n,'지우기'))) return;
+  Set_.set('skins.'+kind,mySkins(kind).filter(x=>x.id!==s.id)); skinsChanged();
+}
+function applyMySkin(kind,s){
+  if(kind==='print'){ applyPrint(s.a,s.b); return; }
+  const id=S.doc.theme;
+  SKIN_KEYS[kind].forEach(k=>{ if(s[k]!==undefined) Themes.setOv(id,kind+'.'+k,s[k]===''&&k==='name2'?undefined:s[k]); });
+  Themes.setOv(id,'bg.type','solid'); Themes.setOv(id,'bg.color',s.bg);
+  if(kind==='memo'){ Themes.setOv(id,'text.color',s.body); Themes.setOv(id,'dlg.color',s.body); Themes.setOv(id,'nar.color',s.body); }
+  themeCommit();
+}
+/* 꾹(0.6초) · 오른쪽 단추 → fn. 꾹 누른 뒤 따라오는 누르기는 흘린다 */
+function holdTo(node,fn){
+  let t=0, fired=false;
+  on(node,'pointerdown',()=>{ fired=false; clearTimeout(t); t=setTimeout(()=>{ fired=true; fn(); },600); });
+  ['pointerup','pointerleave','pointercancel'].forEach(ev=>on(node,ev,()=>clearTimeout(t)));
+  on(node,'contextmenu',e=>{ e.preventDefault(); clearTimeout(t); if(!fired){ fired=true; fn(); } });
+  on(node,'click',e=>{ if(fired){ fired=false; e.stopImmediatePropagation(); e.preventDefault(); } },true);
+}
+/* 바탕 막대 알약의 동그라미: 내 색 조합 + 「지금 색 저장」 */
+function mySkinDots(kind,chip){
+  mySkins(kind).forEach(s=>{ const c=chip(skinSwatch(kind,s),s.n+' — 꾹 누르면 지우기',()=>applyMySkin(kind,s),skinSame(kind,s),'mine'); c.setAttribute('data-skin',s.id); holdTo(c,()=>delSkin(kind,s)); });
+  const sv=chip('','지금 색 조합 저장',()=>saveSkin(kind),false,'save'); sv.setAttribute('data-skin-save',kind);
+}
+/* 꾸미기 칸의 이름 붙은 칩: 내 색 조합(✕ 로 지우기) + 「지금 색 저장」 */
+function mySkinChips(kind,row){
+  mySkins(kind).forEach(s=>{
+    const c=el('button','chip mine','<i></i>'+esc(s.n)+'<b class="del" aria-label="지우기">✕</b>'); $('i',c).style.background=skinSwatch(kind,s); c.setAttribute('data-skin',s.id);
+    on(c,'click',e=>{ if(e.target.closest('.del')){ e.stopPropagation(); delSkin(kind,s); return; } applyMySkin(kind,s); }); row.appendChild(c);
+  });
+  const sv=el('button','chip save','＋ 지금 색 저장'); sv.setAttribute('data-skin-save',kind); on(sv,'click',()=>saveSkin(kind)); row.appendChild(sv);
+}
 const PRINT_PRESETS=[['#2a2a2a','#b8b8b8','먹 · 회색'],['#111111','#f2f2f2','검정 · 흰색'],['#1c2340','#efe6d2','남색 · 크림'],['#3a2a1e','#e8d9bf','세피아'],
   ['#1f3329','#d9e6d3','숲'],['#3b1722','#f2d5dc','와인 · 분홍'],['#14315c','#cfe2f7','파랑 · 하늘']];
 /* 판화 두 색 바꾸기 — 끄는 중(live)이면 저장만 미룬다 */
@@ -420,10 +475,10 @@ function applyBg(c){
   if(th.frame.on) set('frame.color',dark?mix(c,'#ffffff',.3):mix(c,'#000000',.25));
   themeCommit();
 }
-function applyChatSkin(k){ const s=CHAT_SKINS[k], id=S.doc.theme; Object.keys(s).forEach(kk=>{ if(kk!=='n') Themes.setOv(id,'chat.'+kk,s[kk]); }); Themes.setOv(id,'bg.type','solid'); Themes.setOv(id,'bg.color',s.bg); themeCommit(); }
+function applyChatSkin(k){ const s=CHAT_SKINS[k], id=S.doc.theme; Object.keys(s).forEach(kk=>{ if(kk!=='n') Themes.setOv(id,'chat.'+kk,s[kk]); }); Themes.setOv(id,'chat.name2',undefined); Themes.setOv(id,'bg.type','solid'); Themes.setOv(id,'bg.color',s.bg); themeCommit(); }
 function applyChatColor(v){
   const id=S.doc.theme, set=(p,x)=>Themes.setOv(id,'chat.'+p,x);
-  set('meBg',v); set('meC',inkOn(v)); set('bg',mix(v,'#ffffff',.8)); set('barBg',mix(v,'#ffffff',.88)); set('barC',mix(v,'#000000',.7));
+  set('name2',undefined); set('meBg',v); set('meC',inkOn(v)); set('bg',mix(v,'#ffffff',.8)); set('barBg',mix(v,'#ffffff',.88)); set('barC',mix(v,'#000000',.7));
   set('youBg','#ffffff'); set('youC','#1b1b1f'); set('nameC',mix(v,'#000000',.6)); set('timeC',mix(v,'#000000',.35)); set('dateBg',mix(v,'#ffffff',.45)); set('dateC','#ffffff');
   Themes.setOv(id,'bg.type','solid'); Themes.setOv(id,'bg.color',mix(v,'#ffffff',.8));
   themeCommit();
@@ -653,7 +708,11 @@ function paneStyle(){
       const s2=CHAT_SKINS[k], c=el('button','chip','<i></i>'+esc(s2.n)); $('i',c).style.background='linear-gradient(135deg,'+s2.bg+' 50%,'+s2.meBg+' 50%)';
       on(c,'click',()=>applyChatSkin(k)); row.appendChild(c);
     });
+    mySkinChips('chat',row);
     b.appendChild(row);
+    /* 채팅 이름 색: 따로 정하면 그 색(비우면 바탕에 맞춰 자동). 꾸미기 「이름 색」 이 한 색이면 이것이 가려지므로 캐릭터 색으로 돌린다 —
+       프로필에서 이름 색을 고른 캐릭터는 그 색 그대로 */
+    UI.form([{p:'chat.name2',l:'이름 색',t:'color',empty:true,hint:'비우면 바탕에 맞춰 자동 · 프로필에서 색을 고른 캐릭터는 그 색'}],ovGet,function(p,v,live){ ovSet(p,v,live); if(v&&TH().sp.nameColor!=='char') ovSet('sp.nameColor','char',live); },b);
     UI.form([{p:'chat.status',l:'상태 표시줄',t:'toggle'},{p:'chat.top',l:'대화방 이름 줄',t:'toggle'},{p:'chat.input',l:'입력 칸',t:'toggle'},{p:'chat.time',l:'보낸 시각',t:'toggle'}],ovGet,ovSet,b);
     more('chat',b,[
       {p:'chat.title',l:'방 이름',t:'text',ph:'비우면 상대 이름 (여럿이면 제목)'},{p:'chat.date',l:'날짜 띠',t:'text',ph:'예: 2026년 12월 1일 화요일'},{p:'chat.clock',l:'시계',t:'text'},
@@ -670,6 +729,7 @@ function paneStyle(){
       const s2=MEMO_SKINS[k], c=el('button','chip','<i></i>'+esc(s2.n)); $('i',c).style.background='linear-gradient(135deg,'+s2.bg+' 50%,'+s2.acc+' 50%)';
       on(c,'click',()=>applyMemoSkin(k)); row.appendChild(c);
     });
+    mySkinChips('memo',row);
     b.appendChild(row);
     UI.form([{p:'memo.status',l:'상태 표시줄',t:'toggle'},{p:'memo.top',l:'윗줄',t:'toggle'},{p:'memo.date',l:'날짜',t:'toggle'},{p:'memo.home',l:'홈 막대',t:'toggle'}],ovGet,ovSet,b);
     more('memo',b,[
