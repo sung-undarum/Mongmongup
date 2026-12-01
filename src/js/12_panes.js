@@ -764,6 +764,42 @@ function paneStyle(){
   if(sc) sc.scrollTop=keep;
 }
 
+/* 기존 프로필 찾기: 이름 · 다른 이름으로 검색해 하나 고른다 (exceptId 는 목록에서 뺌) */
+function pickProfile(exceptId,q0){
+  return new Promise(function(res){
+    let done=false;
+    const body=el('div','pp');
+    const q=el('input','tx pp-q'); q.type='search'; q.placeholder='이름 · 다른 이름으로 찾기'; q.value=q0||'';
+    const list=el('div','pp-list');
+    const draw=function(){
+      list.innerHTML='';
+      const k=norm(q.value);
+      const L=Chars.list().filter(c=>c.id!==exceptId&&(!k||[c.name].concat(c.aliases||[]).some(n=>norm(n).indexOf(k)>=0)));
+      if(!L.length){ list.appendChild(el('div','hint',k?'찾는 프로필이 없습니다':'프로필이 없습니다')); return; }
+      L.forEach(function(c){
+        const b=el('button','pp-it');
+        const av=el('span','av'); av.style.background=c.color||tintFor(c.name);
+        if(c.avatar&&Assets.url(c.avatar)) av.innerHTML='<img alt="" src="'+Assets.url(c.avatar)+'">'; else av.textContent=initials(c.name||'?');
+        b.appendChild(av);
+        const tx=el('span','tx2'); tx.appendChild(el('b',null,esc(c.name||'이름 없음')));
+        if((c.aliases||[]).length) tx.appendChild(el('small',null,esc(c.aliases.join(', '))));
+        b.appendChild(tx);
+        on(b,'click',()=>{ done=true; M.close(); res(c); });
+        list.appendChild(b);
+      });
+    };
+    on(q,'input',draw);
+    body.appendChild(q); body.appendChild(list);
+    const M=Modal.open({title:'기존 프로필과 연동',body:body,cls:'small',buttons:[{t:'취소'}],onClose:()=>{ if(!done) res(null); }});
+    draw(); setTimeout(()=>{ try{ q.focus(); }catch(e){} },60);
+  });
+}
+/* 이름들을 그 프로필의 다른 이름으로 더한다 */
+async function linkNames(t,names){
+  const al=(t.aliases||[]).slice();
+  names.forEach(function(n){ n=String(n||'').trim(); if(n&&norm(n)!==norm(t.name)&&!al.some(a=>norm(a)===norm(n))) al.push(n); });
+  t.aliases=al; await Chars.save(t); return t;
+}
 /* ---------- 설정 ---------- */
 let charOpen=null;   /* 설정 → 캐릭터: 펼쳐 고치는 카드 */
 function paneSettings(){
@@ -814,7 +850,26 @@ function paneSettings(){
     r.appendChild(el('span','sp'));
     r.appendChild(UI.color(c.color&&TINTS.indexOf(c.color)<0?c.color:'',v=>{ c.color=v; Chars.save(c); scheduleRender(); },{allowEmpty:true}));
     mid.appendChild(r);
-    const r2=el('div','row'); r2.appendChild(el('span','lbl-s','모양')); r2.appendChild(el('span','sp')); r2.appendChild(shp); mid.appendChild(r2);
+    /* ‘모양’ 자리: 다른 이름 그대로 사용 (기본 켬) — 글에 다른 이름으로 나와도 그 이름 그대로, 프사 · 색만 이 프로필 */
+    const r2=el('div','row wrap');
+    const kc=el('label','chk'); const cb=el('input'); cb.type='checkbox'; cb.checked=c.keepAlias!==false;
+    on(cb,'change',()=>{ c.keepAlias=cb.checked; Chars.save(c); PCache.k=''; scheduleRender(); });
+    kc.appendChild(cb); kc.appendChild(el('span',null,'다른 이름 그대로 사용'));
+    kc.title='켜면 글에 다른 이름(예: 별명)으로 나와도 그 이름 그대로 씁니다. 끄면 프로필 이름으로 바꿔 씁니다.';
+    r2.appendChild(kc); r2.appendChild(el('span','sp')); r2.appendChild(shp); mid.appendChild(r2);
+    /* 기존 프로필과 연동: 이 카드의 이름들을 다른 프로필의 다른 이름으로 합친다 */
+    if(Chars.list().length>1){
+      const r3=el('div','row');
+      r3.appendChild(UI.btn('기존 프로필과 연동',async()=>{
+        const names=[c.name].concat(c.aliases||[]).filter(n=>n&&n!=='새 캐릭터');
+        const t=await pickProfile(c.id,''); if(!t) return;
+        if(!names.length){ toast('이 카드에 이름을 먼저 적어 주세요','warn'); return; }
+        if(!(await Modal.confirm('기존 프로필과 연동','‘'+names.join(', ')+'’ 를 ‘'+t.name+'’ 의 다른 이름으로 합칩니다. 이 카드는 없어지고 ‘'+t.name+'’ 의 프사 · 색을 씁니다.','연동'))) return;
+        await linkNames(t,names); await Chars.remove(c.id); charOpen=t.id;
+        PCache.k=''; paneSettings(); scheduleRender(); toast('‘'+t.name+'’ 프로필과 연동했습니다');
+      },'ghost sm'));
+      mid.appendChild(r3);
+    }
     it.appendChild(mid);
     const side=el('div','cside');
     const fold=el('button','btn ico',ico('up',15)); fold.title='접기'; fold.setAttribute('aria-label','접기');

@@ -39,12 +39,15 @@ function whoInfo(name,ctx){
   if(!name) return null;
   if(ctx.who[name]) return ctx.who[name];
   const c=Chars.find(name);
+  /* 다른 이름으로 나온 화자: ‘다른 이름 그대로 사용’(기본)이면 글에 적힌 그 이름 그대로, 끄면 프로필 이름으로 (프사 · 색은 프로필 것) */
+  const al=c&&c.keepAlias!==false?(c.aliases||[]).find(a=>norm(a)===norm(name)):null;
+  const disp=c?(al?String(al).trim():c.name):name;
   /* 색을 따로 안 정한 캐릭터는 차분한 회색 (바탕이 어두우면 밝은 회색) — 예전에 자동으로 붙던 색도 '안 정함'으로 본다 */
   const auto=!c||!c.color||TINTS.indexOf(c.color)>=0;
-  const info={name:c?c.name:name,raw:name,char:c,color:auto?(ctx.th.sp.autoTint?freshTint(ctx,c?c.name:name):neutralInk(ctx.th)):c.color,
+  const info={name:disp,raw:name,char:c,color:auto?(ctx.th.sp.autoTint?freshTint(ctx,c?c.name:name):neutralInk(ctx.th)):c.color,
     av:c&&c.avatar?Assets.url(c.avatar):''};
   info.missing=!info.av;
-  info.hideAv=(ctx.doc.noAv||[]).indexOf(info.name)>=0;
+  info.hideAv=(ctx.doc.noAv||[]).indexOf(info.name)>=0||!!(c&&(ctx.doc.noAv||[]).indexOf(c.name)>=0);
   info.me=!!((c&&c.role==='user')||(ctx.doc.chatMe&&norm(ctx.doc.chatMe)===norm(name))||
     (!ctx.doc.chatMe&&!Chars.hasUser()&&autoMe(ctx)===name));
   ctx.who[name]=info;

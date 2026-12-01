@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.1348 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.1354 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='20261201.1348';
+const VERSION='20261201.1354';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -107,6 +107,7 @@ const ICONS={
   pen:'<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
   grip:'<circle cx="9" cy="6" r="1.3"/><circle cx="15" cy="6" r="1.3"/><circle cx="9" cy="12" r="1.3"/><circle cx="15" cy="12" r="1.3"/><circle cx="9" cy="18" r="1.3"/><circle cx="15" cy="18" r="1.3"/>',
   up:'<path d="M6 15l6-6 6 6"/>',
+  search:'<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
   /* 놓는 자리: 가로 좌 · 중 · 우 / 세로 상 · 중 · 하 */
   xl:'<path d="M4 4v16"/><rect x="7.5" y="8" width="9" height="8" rx="1.5"/>',
   xc:'<path d="M12 3.5v4.5M12 16v4.5"/><rect x="7.5" y="8" width="9" height="8" rx="1.5"/>',
@@ -2443,12 +2444,15 @@ function whoInfo(name,ctx){
   if(!name) return null;
   if(ctx.who[name]) return ctx.who[name];
   const c=Chars.find(name);
+  /* 다른 이름으로 나온 화자: ‘다른 이름 그대로 사용’(기본)이면 글에 적힌 그 이름 그대로, 끄면 프로필 이름으로 (프사 · 색은 프로필 것) */
+  const al=c&&c.keepAlias!==false?(c.aliases||[]).find(a=>norm(a)===norm(name)):null;
+  const disp=c?(al?String(al).trim():c.name):name;
   /* 색을 따로 안 정한 캐릭터는 차분한 회색 (바탕이 어두우면 밝은 회색) — 예전에 자동으로 붙던 색도 '안 정함'으로 본다 */
   const auto=!c||!c.color||TINTS.indexOf(c.color)>=0;
-  const info={name:c?c.name:name,raw:name,char:c,color:auto?(ctx.th.sp.autoTint?freshTint(ctx,c?c.name:name):neutralInk(ctx.th)):c.color,
+  const info={name:disp,raw:name,char:c,color:auto?(ctx.th.sp.autoTint?freshTint(ctx,c?c.name:name):neutralInk(ctx.th)):c.color,
     av:c&&c.avatar?Assets.url(c.avatar):''};
   info.missing=!info.av;
-  info.hideAv=(ctx.doc.noAv||[]).indexOf(info.name)>=0;
+  info.hideAv=(ctx.doc.noAv||[]).indexOf(info.name)>=0||!!(c&&(ctx.doc.noAv||[]).indexOf(c.name)>=0);
   info.me=!!((c&&c.role==='user')||(ctx.doc.chatMe&&norm(ctx.doc.chatMe)===norm(name))||
     (!ctx.doc.chatMe&&!Chars.hasUser()&&autoMe(ctx)===name));
   ctx.who[name]=info;
@@ -5058,7 +5062,7 @@ function openProfile(name,raw){
   raw=raw||name;
   const th=TH();
   const c=Chars.find(raw)||Chars.find(name);
-  const d={name:c?c.name:name,aliases:c?(c.aliases||[]).slice():[],color:c&&c.color&&TINTS.indexOf(c.color)<0?c.color:'',avatar:c?c.avatar||'':'',avatarSrc:c?c.avatarSrc||'':'',role:c?c.role||'char':'char',shape:c?c.shape||'':''};
+  const d={keepAlias:c?c.keepAlias!==false:true,name:c?c.name:name,aliases:c?(c.aliases||[]).slice():[],color:c&&c.color&&TINTS.indexOf(c.color)<0?c.color:'',avatar:c?c.avatar||'':'',avatarSrc:c?c.avatarSrc||'':'',role:c?c.role||'char':'char',shape:c?c.shape||'':''};
   let hide=(S.doc.noAv||[]).indexOf(name)>=0;
   const body=el('div','prof');
   const top=el('div','prof-top');
@@ -5080,8 +5084,23 @@ function openProfile(name,raw){
   const rm=UI.btn('사진 빼기',()=>{ d.avatar=''; d.avatarSrc=''; paint(); },'ghost');
   btns.appendChild(ch); btns.appendChild(fx); btns.appendChild(rm);
   top.appendChild(av); top.appendChild(btns); body.appendChild(top);
+  /* 새 이름이면: 기존 프로필과 연동 — 검색해서 고른 프로필의 다른 이름으로 (프사 · 색은 그 프로필, 이름은 그대로) */
+  let M=null;
+  if(!c&&Chars.list().length){
+    const lk=el('div','prof-link');
+    lk.appendChild(UI.btn(ico('search')+'기존 프로필과 연동',async()=>{
+      const t=await pickProfile('',''); if(!t) return;
+      await linkNames(t,[raw,name]);
+      if(M) M.close();
+      PCache.k=''; refreshPanes(['settings','content']); scheduleRender();
+      toast('‘'+name+'’ 를 ‘'+t.name+'’ 프로필과 연동했습니다');
+    },'ghost'));
+    lk.appendChild(el('span','hint','이미 만든 프로필이 있으면 검색해서 이어 쓰기'));
+    body.appendChild(lk);
+  }
   body.appendChild(UI.fld('이름',UI.text(d.name,v=>{ d.name=v.trim()||name; paint(); },{live:true})));
   body.appendChild(UI.fld('다른 이름',UI.text(d.aliases.join(', '),v=>{ d.aliases=v.split(/[,，]/).map(x=>x.trim()).filter(Boolean); },{ph:'쉼표로 — 이 이름들도 같은 프로필',live:true})));
+  body.appendChild(UI.fld('다른 이름 그대로 사용',UI.toggle(d.keepAlias,v=>{ d.keepAlias=v; }),{hint:'켜면 글에 다른 이름으로 나와도 그 이름 그대로(프사 · 색만 이 프로필), 끄면 프로필 이름으로'}));
   body.appendChild(UI.fld('이름 색',UI.color(d.color,v=>{ d.color=v; paint(); },{allowEmpty:true}),{hint:'비우면 차분한 회색'}));
   body.appendChild(UI.fld('프사 모양',UI.seg([['','테마대로'],['circle','동그라미'],['round','둥근 네모'],['square','네모']],d.shape,v=>{ d.shape=v; paint(); }),{stack:true}));
   body.appendChild(UI.fld('역할',UI.seg([['char','캐릭터'],['user','나']],d.role,v=>{ d.role=v; })));
@@ -5097,11 +5116,11 @@ function openProfile(name,raw){
   }
   body.appendChild(el('div','hint','저장하면 이 이름이 나올 때마다 같은 프로필이 들어갑니다. 설정 → 캐릭터 · 프로필에서도 고칠 수 있어요.'));
   paint();
-  Modal.open({title:name+' 프로필',body:body,cls:'small',buttons:[
+  M=Modal.open({title:name+' 프로필',body:body,cls:'small',buttons:[
     {t:'취소'},
     {t:'저장',pri:true,fn:function(){
       const rec=c||{id:'c'+uid(6),ct:Date.now()};
-      rec.name=d.name; rec.color=d.color; rec.avatar=d.avatar; rec.avatarSrc=d.avatarSrc||''; rec.role=d.role; rec.shape=d.shape;
+      rec.name=d.name; rec.keepAlias=d.keepAlias; rec.color=d.color; rec.avatar=d.avatar; rec.avatarSrc=d.avatarSrc||''; rec.role=d.role; rec.shape=d.shape;
       const al=d.aliases.slice();
       [raw,name].forEach(n=>{ if(n&&norm(n)!==norm(d.name)&&!al.some(a=>norm(a)===norm(n))) al.push(n); });
       rec.aliases=al;
@@ -6249,6 +6268,42 @@ function paneStyle(){
   if(sc) sc.scrollTop=keep;
 }
 
+/* 기존 프로필 찾기: 이름 · 다른 이름으로 검색해 하나 고른다 (exceptId 는 목록에서 뺌) */
+function pickProfile(exceptId,q0){
+  return new Promise(function(res){
+    let done=false;
+    const body=el('div','pp');
+    const q=el('input','tx pp-q'); q.type='search'; q.placeholder='이름 · 다른 이름으로 찾기'; q.value=q0||'';
+    const list=el('div','pp-list');
+    const draw=function(){
+      list.innerHTML='';
+      const k=norm(q.value);
+      const L=Chars.list().filter(c=>c.id!==exceptId&&(!k||[c.name].concat(c.aliases||[]).some(n=>norm(n).indexOf(k)>=0)));
+      if(!L.length){ list.appendChild(el('div','hint',k?'찾는 프로필이 없습니다':'프로필이 없습니다')); return; }
+      L.forEach(function(c){
+        const b=el('button','pp-it');
+        const av=el('span','av'); av.style.background=c.color||tintFor(c.name);
+        if(c.avatar&&Assets.url(c.avatar)) av.innerHTML='<img alt="" src="'+Assets.url(c.avatar)+'">'; else av.textContent=initials(c.name||'?');
+        b.appendChild(av);
+        const tx=el('span','tx2'); tx.appendChild(el('b',null,esc(c.name||'이름 없음')));
+        if((c.aliases||[]).length) tx.appendChild(el('small',null,esc(c.aliases.join(', '))));
+        b.appendChild(tx);
+        on(b,'click',()=>{ done=true; M.close(); res(c); });
+        list.appendChild(b);
+      });
+    };
+    on(q,'input',draw);
+    body.appendChild(q); body.appendChild(list);
+    const M=Modal.open({title:'기존 프로필과 연동',body:body,cls:'small',buttons:[{t:'취소'}],onClose:()=>{ if(!done) res(null); }});
+    draw(); setTimeout(()=>{ try{ q.focus(); }catch(e){} },60);
+  });
+}
+/* 이름들을 그 프로필의 다른 이름으로 더한다 */
+async function linkNames(t,names){
+  const al=(t.aliases||[]).slice();
+  names.forEach(function(n){ n=String(n||'').trim(); if(n&&norm(n)!==norm(t.name)&&!al.some(a=>norm(a)===norm(n))) al.push(n); });
+  t.aliases=al; await Chars.save(t); return t;
+}
 /* ---------- 설정 ---------- */
 let charOpen=null;   /* 설정 → 캐릭터: 펼쳐 고치는 카드 */
 function paneSettings(){
@@ -6299,7 +6354,26 @@ function paneSettings(){
     r.appendChild(el('span','sp'));
     r.appendChild(UI.color(c.color&&TINTS.indexOf(c.color)<0?c.color:'',v=>{ c.color=v; Chars.save(c); scheduleRender(); },{allowEmpty:true}));
     mid.appendChild(r);
-    const r2=el('div','row'); r2.appendChild(el('span','lbl-s','모양')); r2.appendChild(el('span','sp')); r2.appendChild(shp); mid.appendChild(r2);
+    /* ‘모양’ 자리: 다른 이름 그대로 사용 (기본 켬) — 글에 다른 이름으로 나와도 그 이름 그대로, 프사 · 색만 이 프로필 */
+    const r2=el('div','row wrap');
+    const kc=el('label','chk'); const cb=el('input'); cb.type='checkbox'; cb.checked=c.keepAlias!==false;
+    on(cb,'change',()=>{ c.keepAlias=cb.checked; Chars.save(c); PCache.k=''; scheduleRender(); });
+    kc.appendChild(cb); kc.appendChild(el('span',null,'다른 이름 그대로 사용'));
+    kc.title='켜면 글에 다른 이름(예: 별명)으로 나와도 그 이름 그대로 씁니다. 끄면 프로필 이름으로 바꿔 씁니다.';
+    r2.appendChild(kc); r2.appendChild(el('span','sp')); r2.appendChild(shp); mid.appendChild(r2);
+    /* 기존 프로필과 연동: 이 카드의 이름들을 다른 프로필의 다른 이름으로 합친다 */
+    if(Chars.list().length>1){
+      const r3=el('div','row');
+      r3.appendChild(UI.btn('기존 프로필과 연동',async()=>{
+        const names=[c.name].concat(c.aliases||[]).filter(n=>n&&n!=='새 캐릭터');
+        const t=await pickProfile(c.id,''); if(!t) return;
+        if(!names.length){ toast('이 카드에 이름을 먼저 적어 주세요','warn'); return; }
+        if(!(await Modal.confirm('기존 프로필과 연동','‘'+names.join(', ')+'’ 를 ‘'+t.name+'’ 의 다른 이름으로 합칩니다. 이 카드는 없어지고 ‘'+t.name+'’ 의 프사 · 색을 씁니다.','연동'))) return;
+        await linkNames(t,names); await Chars.remove(c.id); charOpen=t.id;
+        PCache.k=''; paneSettings(); scheduleRender(); toast('‘'+t.name+'’ 프로필과 연동했습니다');
+      },'ghost sm'));
+      mid.appendChild(r3);
+    }
     it.appendChild(mid);
     const side=el('div','cside');
     const fold=el('button','btn ico',ico('up',15)); fold.title='접기'; fold.setAttribute('aria-label','접기');
