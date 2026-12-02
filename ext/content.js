@@ -15,7 +15,7 @@
   let cfg = { enabled: true, labels: { quick: true, text: true, edit: true, site: true, range: true }, pick: true, favs: [], quickTheme: '' };
   let clipNow = null, hideT = 0, themeNow = '', breaksNow = null, rng = null;
   /* 고정된 라벨: 응답 단위 · 직접 설정 · 전체로 고른 범위 — 다른 데를 누르거나 드래그가 풀려도 사라지지 않고, 선택 취소로만 풀린다 */
-  let pinned = false, pinSig = '';
+  let pinned = false, pinSig = '', rangeKind = '';
   const isPinned = () => !!(pinned && box && !box.hidden && clipNow);
   /* 라벨: 맨 위 [이미지 | 텍스트] (처음은 늘 이미지), 이미지에서 고른 ★ 테마, 텍스트의 방제 · 유저 이름 */
   let tabNow = 'img', themeSel = '', lastRect = null, lastRanged = false, rangeNow = null, profSeq = 0;
@@ -192,6 +192,32 @@
       ':host(.light) .list,:host(.light) .pf{border-color:rgba(0,0,0,.08)}:host(.light) .pr{color:#1c1c1e}:host(.light) .pg{color:#0a6fd6}' +
       ':host(.light) .cut span{background:#fff}:host(.light) .cut:hover{color:#8e8e93}:host(.light) .cut:hover::before{border-top-color:rgba(0,0,0,.25)}:host(.light) .cut.on{color:#b26a00}:host(.light) .cut.on::before{border-top-color:#e0a100}' +
       ':host(.light) .pf .n{color:#6e6e73}' +
+      /* 라벨 다듬기 — 읽기 쉽게: 글자 크게 · 대비 높게 · 단추 높이 · 폭 고르게, 범위는 한 상자(요약 + 세 갈래) */
+      '.bar.lb{width:min(380px,calc(100vw - 16px));padding:10px;gap:9px;border-radius:16px;background:rgba(28,28,30,.97);color:#f2f2f7;font-size:13px}' +
+      '.bar.lb .r{gap:6px}.bar.lb .mark{width:24px;height:24px}' +
+      '.bar.lb .tabs{padding:3px;border-radius:10px;background:rgba(255,255,255,.08)}.bar.lb .tabs button{height:28px;padding:0 15px;border-radius:8px;font-size:13px;font-weight:600;color:#aeaeb2}.bar.lb .tabs button.on{background:#48484a;color:#fff}' +
+      '.bar.lb .lab{font-size:12px;font-weight:600;color:#aeaeb2}.bar.lb .dim2{font-size:12px;color:#aeaeb2}' +
+      '.bar.lb .chip{height:28px;padding:0 11px;border-radius:9px;font-size:12.5px;background:rgba(255,255,255,.09)}.bar.lb .chip:hover{background:rgba(255,255,255,.15)}' +
+      '.bar.lb .chip.dd{background:transparent;box-shadow:inset 0 0 0 1.2px rgba(255,255,255,.24);padding:0 10px 0 11px}.bar.lb .chip.dd:hover{background:rgba(255,255,255,.08)}' +
+      '.bar.lb .who{height:28px;padding:0 10px 0 4px;font-size:12.5px;background:rgba(255,255,255,.09)}.bar.lb .who img,.bar.lb .who i{width:20px;height:20px;flex-basis:20px}.bar.lb .sep{height:20px}' +
+      '.bar.lb .inp{height:30px;line-height:30px;font-size:12.5px;border-radius:8px}' +
+      '.r.acts{flex-wrap:nowrap;gap:6px}.r.acts button{flex:1 1 0;min-width:0;justify-content:center;height:36px;padding:0 8px;border-radius:10px;background:rgba(255,255,255,.09);font-size:13px;font-weight:650}' +
+      '.r.acts button:hover{background:rgba(255,255,255,.15)}.r.acts button.pri{flex:1.5 1 0;background:#0a84ff;color:#fff}.r.acts button.pri:hover{background:#2a94ff}' +
+      '.r.rg{flex-direction:column;align-items:stretch;flex-wrap:nowrap;gap:8px;padding:9px;border-radius:12px;background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07)}' +
+      '.rhead{display:flex;align-items:center;gap:8px;min-height:22px;padding:0 1px}.rhead .sp{flex:1 1 auto}.rlab{font-size:12px;font-weight:700;color:#aeaeb2}.rsum{font-size:13px;font-weight:600;color:#f2f2f7;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+      'button.lnk{height:24px;padding:0 9px;border-radius:7px;font-size:12px;font-weight:650;color:#ff6961;background:rgba(255,69,58,.15)}button.lnk:hover{background:rgba(255,69,58,.26)}' +
+      '.rseg{display:flex;gap:2px;padding:2px;border-radius:9px;background:rgba(0,0,0,.3)}.rseg button{flex:1 1 0;justify-content:center;height:29px;padding:0 6px;border-radius:7px;font-size:12.5px;font-weight:600;color:#d1d1d6}' +
+      '.rseg button:hover{background:rgba(255,255,255,.08)}.rseg button.on{background:#48484a;color:#fff;box-shadow:0 1px 2px rgba(0,0,0,.35)}' +
+      '.bar.lb .hr2{margin:0 2px}' +
+      '.r.tl{flex-wrap:nowrap;gap:6px}.r.tl button{flex:1 1 0;justify-content:center;height:32px;padding:0 8px;border-radius:10px;background:transparent;box-shadow:inset 0 0 0 1.2px rgba(255,255,255,.16);font-size:12.5px;font-weight:600;color:#f2f2f7;gap:6px}' +
+      '.r.tl button:hover{background:rgba(255,255,255,.08)}.r.tl button svg{width:15px;height:15px;flex:0 0 15px}.r.tl button.dl{color:#ff8a80}' +
+      ':host(.light) .bar.lb{background:#fff;color:#1c1c1e}:host(.light) .bar.lb .tabs{background:rgba(0,0,0,.06)}:host(.light) .bar.lb .tabs button{color:#6e6e73}:host(.light) .bar.lb .tabs button.on{background:#fff;color:#1c1c1e;box-shadow:0 1px 3px rgba(0,0,0,.16)}' +
+      ':host(.light) .bar.lb .lab,:host(.light) .bar.lb .dim2,:host(.light) .rlab{color:#6e6e73}:host(.light) .rsum{color:#1c1c1e}' +
+      ':host(.light) .bar.lb .chip,:host(.light) .bar.lb .who{background:rgba(0,0,0,.055)}:host(.light) .bar.lb .chip:hover,:host(.light) .bar.lb .who:hover{background:rgba(0,0,0,.1)}:host(.light) .bar.lb .chip.dd{background:transparent;box-shadow:inset 0 0 0 1.2px rgba(0,0,0,.2)}' +
+      ':host(.light) .r.acts button{background:rgba(0,0,0,.055);color:#1c1c1e}:host(.light) .r.acts button:hover{background:rgba(0,0,0,.1)}:host(.light) .r.acts button.pri{background:#0a84ff;color:#fff}:host(.light) .r.acts button.pri:hover{background:#2a94ff}' +
+      ':host(.light) .r.rg{background:rgba(0,0,0,.035);box-shadow:inset 0 0 0 1px rgba(0,0,0,.06)}:host(.light) .rseg{background:rgba(0,0,0,.07)}:host(.light) .rseg button{color:#3a3a3c}:host(.light) .rseg button:hover{background:rgba(0,0,0,.05)}:host(.light) .rseg button.on{background:#fff;color:#1c1c1e;box-shadow:0 1px 3px rgba(0,0,0,.16)}' +
+      ':host(.light) button.lnk{color:#d70015;background:rgba(255,59,48,.1)}:host(.light) button.lnk:hover{background:rgba(255,59,48,.18)}' +
+      ':host(.light) .r.tl button{box-shadow:inset 0 0 0 1.2px rgba(0,0,0,.14);color:#1c1c1e}:host(.light) .r.tl button:hover{background:rgba(0,0,0,.05)}:host(.light) .r.tl button.dl{color:#d70015}' +
       '</style><div class="bar" hidden></div>';
     box = root.querySelector('.bar');
     lookApply();
@@ -281,23 +307,28 @@
   function rangeRow(ranged) {
     if ((cfg.labels || {}).range === false) return;
     const r = row('rg');
-    r.appendChild(el2('span', 'lab', '범위'));
+    const head = el2('div', 'rhead'); r.appendChild(head);
+    head.appendChild(el2('span', 'rlab', '범위'));
     let n = 0; try { n = clipNow ? clipNow.text.length : String(getSelection() || '').trim().length; } catch (e) { n = 0; }
     const wh = clipNow && clipNow.whole;
-    r.appendChild(el2('span', 'dim2', (wh ? '대화 전체' + (wh === 'dom' ? ' (불러온 응답' + (isCrack && crackAllErr ? ' · 기록을 못 받음 ' + crackAllErr : '') + ')' : '') + (clipNow.partial ? ' · 일부' : '') : ranged ? '고른 범위' : '드래그한 곳') + (n ? ' · ' + n.toLocaleString() + '자' : '')));
-    if (pinned) { const x = btn('선택 취소', unpin, 'chip unpin'); x.title = '고른 범위를 풀고 보통 라벨로 (다른 데를 누르면 사라지는)'; r.appendChild(x); }
-    r.appendChild(el2('span', 'sp'));
-    const all = btn('전체', rangeAll, 'chip' + (wh ? ' on' : '')); all.title = isCrack ? '이 방 대화를 처음부터 끝까지' : '이 화면에 불러온 응답 전부'; r.appendChild(all);
-    const a = btn('응답 단위', () => rangeBegin('msg'), 'chip'); a.title = '응답 옆 (여기부터) → (여기까지) 로 고르기'; r.appendChild(a);
-    const b = btn('직접 설정', () => rangeBegin('free'), 'chip'); b.title = '시작 위치 · 끝 위치를 드래그해서 원하는 곳만'; r.appendChild(b);
+    head.appendChild(el2('span', 'rsum', (wh ? '대화 전체' + (wh === 'dom' ? ' (불러온 응답' + (isCrack && crackAllErr ? ' · 기록을 못 받음 ' + crackAllErr : '') + ')' : '') + (clipNow.partial ? ' · 일부' : '') : ranged ? '고른 범위' : '드래그한 곳') + (n ? ' · ' + n.toLocaleString() + '자' : '')));
+    head.appendChild(el2('span', 'sp'));
+    if (pinned) { const x = btn('선택 취소', unpin, 'lnk unpin'); x.title = '고른 범위를 풀고 보통 라벨로 (다른 데를 누르면 사라지는)'; head.appendChild(x); }
+    const seg = el2('div', 'rseg'); r.appendChild(seg);
+    const how = wh ? 'all' : ranged ? rangeKind : '';
+    const all = btn('전체', rangeAll, how === 'all' ? 'on' : ''); all.title = isCrack ? '이 방 대화를 처음부터 끝까지' : '이 화면에 불러온 응답 전부'; seg.appendChild(all);
+    const a = btn('응답 단위', () => rangeBegin('msg'), how === 'msg' ? 'on' : ''); a.title = '응답 옆 (여기부터) → (여기까지) 로 고르기'; seg.appendChild(a);
+    const b = btn('직접 설정', () => rangeBegin('free'), how === 'free' ? 'on' : ''); b.title = '시작 위치 · 끝 위치를 드래그해서 원하는 곳만'; seg.appendChild(b);
   }
+  const ICO_CAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5h3.2L9 6h6l1.8 2.5H20V19H4z"/><circle cx="12" cy="13.3" r="3.4"/></svg>';
+  const ICO_DEL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10.3 11v5.5M13.7 11v5.5"/></svg>';
   /* 라벨 맨 아래 — 가로줄 아래: 스크린샷(형광펜 · 삭제 · 가리기 · 설정) · 선택 범위 삭제(wrtn 채팅 · 로판: 지우는 길을 아는 곳만) */
   function toolsRow() {
     if ((cfg.labels || {}).tools === false || !window.__mmTools) return;
     box.appendChild(el2('div', 'hr2'));
     const r = row('tl');
-    const sh = btn('스크린샷', () => openTools('shot'), 'chip'); sh.title = '고른 범위를 사이트 모습 그대로 PNG 로 — 형광펜 · 삭제 · 가리기 · 설정'; r.appendChild(sh);
-    if (isCrack || isRofan) { const d = btn('선택 범위 삭제', () => openTools('del'), 'chip dl'); d.title = '고른 범위의 ' + (isRofan ? '응답 턴' : '메시지') + '을 사이트에서 하나씩 지웁니다 (되돌릴 수 없음)'; r.appendChild(d); }
+    const sh = btn('스크린샷', () => openTools('shot'), ''); sh.title = '고른 범위를 사이트 모습 그대로 PNG 로 — 형광펜 · 삭제 · 가리기 · 설정'; sh.insertAdjacentHTML('afterbegin', ICO_CAM); r.appendChild(sh);
+    if (isCrack || isRofan) { const d = btn('선택 범위 삭제', () => openTools('del'), 'dl'); d.insertAdjacentHTML('afterbegin', ICO_DEL); d.title = '고른 범위의 ' + (isRofan ? '응답 턴' : '메시지') + '을 사이트에서 하나씩 지웁니다 (되돌릴 수 없음)'; r.appendChild(d); }
   }
   /* 지금 라벨의 범위(고른 범위 · 끌어 고른 곳) — 화면 차례 조각 */
   function curPieces() {
@@ -345,7 +376,7 @@
     } else pr.appendChild(el2('span', 'lab', '프로필'));
     pr.appendChild(el2('span', 'dim2', '읽는 중…'));
     loadProfiles(pr);
-    const a = row();
+    const a = row('acts');
     if (L.quick !== false) a.appendChild(btn('바로 내보내기', () => { themeNow = themeSel; breaksNow = null; quick(); }, 'pri'));
     if (L.edit !== false) a.appendChild(btn('편집', () => send('edit', { theme: themeSel })));
     if (L.site !== false) a.appendChild(btn('사이트로', () => send('open-site', { theme: themeSel })));
@@ -394,7 +425,7 @@
     const rn = row('guess unote'); rn.hidden = true; rn.appendChild(el2('span', 'dim2 warn', ''));
     /* 1:1 대화의 상대 — 이름 없이 들어간 캐릭터 대사가 이 이름으로. 비우면 여러 캐릭터(스토리챗) */
     const r3 = row(); r3.appendChild(el2('span', 'lab', '캐릭터')); r3.appendChild(mk('char', '1:1 상대 (비우면 여러 캐릭터)'));
-    const a = row();
+    const a = row('acts');
     if (L.text !== false) {
       a.appendChild(btn('바로 내보내기', txQuickGo, 'pri'));
       a.appendChild(btn('편집', () => sendText('tx-edit')));
@@ -920,14 +951,38 @@
   }
   /* wrtn 채팅: 고른 범위에 걸친 메시지마다 한 덩어리(유저 / 캐릭터) — 메시지끼리 붙지 않고, 처음 · 끝 메시지는 고른 곳까지만.
      텍스트 발췌기가 덩어리마다 화자를 나눈다 */
+  /* wrtn 채팅의 메시지 묶음 — PC 크롬 실측: data-message-group-id 는 있고 data-search-message-id 는 없을 때가 있다(0개). 둘 다 보고 바깥 것만 */
+  const CRACK_SEL = '[data-message-group-id],[data-search-message-id]';
+  const crackIdOf = n => (n && n.getAttribute && (n.getAttribute('data-message-group-id') || n.getAttribute('data-search-message-id'))) || '';
   function crackNodes() {
-    try { return Array.from(document.querySelectorAll('[data-search-message-id]')).filter(n => { const id = n.getAttribute('data-search-message-id') || ''; return id && !/^(temp|error-message)/.test(id) && !(n.parentElement && n.parentElement.closest('[data-search-message-id]')); }); } catch (e) { return []; }
+    try {
+      crackRolesSoon();
+      return Array.from(document.querySelectorAll(CRACK_SEL)).filter(n => { const id = crackIdOf(n); return id && !/^(temp|error-message)/.test(id) && !(n.parentElement && n.parentElement.closest(CRACK_SEL)); });
+    } catch (e) { return []; }
   }
+  /* 유저 · 캐릭터: 방 기록(최신 100개, 방마다 한 번)의 role 이 먼저, 없으면 모양으로 —
+     말풍선 배치의 유저 칸(flex-col + items-end), 줄 배치의 유저 칸(border-y + flex-row). 줄 배치는 모든 칸이 items-end 라 그것만으로는 못 가른다 */
+  const crackRoles = new Map(); let crackRolesFor = '';
+  function crackRolesSoon() {
+    const r = crackRoute(); if (!r || /^c:/.test(r.id) || crackRolesFor === r.id) return;
+    crackRolesFor = r.id;
+    crackGet(r.chat + '/messages?limit=100').then(page => { ((page && (page.messages || page.list || page.items)) || []).forEach(m => { const k = m && (m._id || m.id); if (k && m.role) crackRoles.set(k, m.role); }); }).catch(() => { });
+  }
+  function crackOwner(n) {
+    const role = crackRoles.get(crackIdOf(n));
+    if (role) return role === 'user' ? 'user' : 'character';
+    try {
+      if (n.matches('.flex-col.items-end') || n.querySelector('.flex-col.items-end.mb-5')) return 'user';
+      if (n.querySelector('.flex-row.border-y')) return 'user';
+    } catch (e) { }
+    return 'character';
+  }
+
   function crackHtml(range, title) {
     if (!isCrack || !range) return '';
     const nodes = visSort(crackNodes());
     if (!nodes.length) return '';
-    return blocksHtml(range, title, nodes, n => /(^|\s)items-end(\s|$)/.test(String(n.className || '')) ? 'user' : 'character', []);
+    return blocksHtml(range, title, nodes, crackOwner, []);
   }
   /* 이 화면의 응답(메시지) 상자들 — 화면에 보이는 차례(위 → 아래).
      목록을 뒤집어 그리는 사이트(문서에는 최신 응답이 먼저 · 화면은 column-reverse)도 있어, 문서 순서를 그대로 쓰면 턴이 거꾸로 나온다 */
@@ -977,7 +1032,7 @@
     } catch (e) { return null; }
   }
   /* 시작 자리를 응답 id · 응답 안 글자 수로도 적어 둔다 — 사이트가 응답 상자를 새로 그려도(맨 아래로 이동 · 새 응답) 같은 자리를 다시 찾게 */
-  const msgId = m => (m && m.getAttribute && (m.getAttribute('data-search-message-id') || m.getAttribute('data-message-id') || m.getAttribute('data-id') || m.id)) || '';
+  const msgId = m => (m && m.getAttribute && (m.getAttribute('data-message-group-id') || m.getAttribute('data-search-message-id') || m.getAttribute('data-message-id') || m.getAttribute('data-id') || m.id)) || '';
   function posKey(pos) {
     try {
       const m = msgOf(pos.node); if (!m) return null;
@@ -1232,7 +1287,8 @@
     rng.pills = mode === 'msg'; rangeHint();
     if (rng.pills) pillsOn(); else pillsOff();
   }
-  function rangeEnd() { rng = null; if (hintEl) hintEl.hidden = true; clearHL(); pillsOff(); }
+  let rangeKindNext = '';
+  function rangeEnd() { if (rng) rangeKindNext = rng.pills ? 'msg' : 'free'; rng = null; if (hintEl) hintEl.hidden = true; clearHL(); pillsOff(); }
   /* 대화 전체 — wrtn 채팅은 사이트가 쓰는 기록 요청으로 처음부터(안 되면 화면에 불러온 응답), 다른 사이트는 화면에 불러온 응답 전부 */
   async function rangeAll() {
     const keep = lastRect;
@@ -1283,7 +1339,7 @@
     if (!got.length) throw new Error('기록이 비어 있어요');
     const tm = m => { const v = Date.parse((m && m.createdAt) || ''); return isFinite(v) ? v : NaN; };
     let ms = got.every(m => isFinite(tm(m))) ? got.map((m, i) => [m, i]).sort((x, y) => (tm(x[0]) - tm(y[0])) || (y[1] - x[1])).map(x => x[0]) : got.slice().reverse();
-    const shown = new Set(crackNodes().map(n => n.getAttribute('data-search-message-id')));
+    const shown = new Set(crackNodes().map(crackIdOf));
     const out = []; let grp = [];
     const flush = () => { if (grp.length) out.push(grp.find(m => shown.has(m._id || m.id)) || grp[grp.length - 1]); grp = []; };
     ms.forEach(m => { const ai = m && m.role !== 'user' && m.parentTurnId; if (ai && grp.length && grp[0].parentTurnId === m.parentTurnId) { grp.push(m); return; } flush(); if (ai) grp = [m]; else out.push(m); });
@@ -1448,6 +1504,7 @@
       const top = Math.max(0, Math.min(innerHeight - 60, near ? Math.max(near.top, near.bottom - 120) : last.top)), bottom = Math.max(40, Math.min(innerHeight - 50, last.bottom));
       const saved = clipNow;
       pinned = true; pinSig = selSig();
+      rangeKind = (a && a.node && rangeKindNext) || 'free'; rangeKindNext = '';
       show({ left: last.left, right: Math.min(innerWidth - 8, last.right), top, bottom, width: Math.max(0, Math.min(innerWidth - 8, last.right) - last.left), col: colOf(last, b.node) }, true, true);   /* 고르던 탭 그대로 */
       clipNow = saved;
       const mk = box.querySelector('.mark'); if (mk) mk.title = clipNow.text.length.toLocaleString() + '자';

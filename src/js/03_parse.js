@@ -235,7 +235,15 @@ function learnSeps(lines){
 function speakerOf(line,known,seps){
   const r=speakerOf0(line,known,seps);
   if(r&&r.rest) r.rest=r.rest.replace(/^[\s|｜:：]+/,'');
+  if(r&&statusLine(r.rest)) return null;   /* 「파트너: 하킴 / 유신 / 니힐」 — 이름표가 아니라 상태줄의 칸 이름 */
   return r;
+}
+/* 상태줄: 따옴표 없이 「 | 」 나 「 / 」 로 칸을 둘 이상 나눈 줄 — 「TURN 8 | D 41 | 날짜 | 장소」 · 「하킴 / 유신 / 니힐」.
+   대사로 읽지 않는다(따옴표 · 화자를 붙이지 않게) */
+function statusLine(t){
+  t=String(t||'').replace(/\*\*/g,'');
+  if(!t.trim()||t.length>400||/["“”「」『』]/.test(t)) return false;
+  return (t.match(/\s[|｜]\s/g)||[]).length>=2||(t.match(/\s\/\s/g)||[]).length>=2;
 }
 function speakerOf0(line,known,seps){
   let m;
@@ -754,6 +762,7 @@ function parseTextDoc(src,opt,known){
       if(gm){ const a=scriptMix(gm[1]), b=scriptMix(gm[2]);
         if((a.foreign||(a.fo>=1&&a.ko===0))&&(b.korean||(b.ko>=1&&b.fo===0))){ text=gm[1].trim(); gl0=gm[2].trim(); } } }
     let segs=segment(text,mode,opt);
+    if(!explicit&&mode!=='none'&&statusLine(text)) segs=[{k:'n',s:text}];   /* 상태줄은 지문처럼 */
     /* '이름: 대사' 처럼 화자가 분명한데 따옴표가 없으면 그 줄은 대사다 */
     if(explicit&&mode!=='none'&&!segs.some(g=>g.k==='d'||g.k==='t')&&!/^\s*\*[^*]/.test(text)) segs=segs.map(g=>({k:'d',s:g.s}));
     const kind=lineKind(segs,explicit&&!/^\s*\*[^*]/.test(text));

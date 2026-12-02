@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.4-9c58ea0c (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.5-64982225 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.4-9c58ea0c';
+const VERSION='1.13.5-64982225';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -821,7 +821,15 @@ function learnSeps(lines){
 function speakerOf(line,known,seps){
   const r=speakerOf0(line,known,seps);
   if(r&&r.rest) r.rest=r.rest.replace(/^[\s|｜:：]+/,'');
+  if(r&&statusLine(r.rest)) return null;   /* 「파트너: 하킴 / 유신 / 니힐」 — 이름표가 아니라 상태줄의 칸 이름 */
   return r;
+}
+/* 상태줄: 따옴표 없이 「 | 」 나 「 / 」 로 칸을 둘 이상 나눈 줄 — 「TURN 8 | D 41 | 날짜 | 장소」 · 「하킴 / 유신 / 니힐」.
+   대사로 읽지 않는다(따옴표 · 화자를 붙이지 않게) */
+function statusLine(t){
+  t=String(t||'').replace(/\*\*/g,'');
+  if(!t.trim()||t.length>400||/["“”「」『』]/.test(t)) return false;
+  return (t.match(/\s[|｜]\s/g)||[]).length>=2||(t.match(/\s\/\s/g)||[]).length>=2;
 }
 function speakerOf0(line,known,seps){
   let m;
@@ -1340,6 +1348,7 @@ function parseTextDoc(src,opt,known){
       if(gm){ const a=scriptMix(gm[1]), b=scriptMix(gm[2]);
         if((a.foreign||(a.fo>=1&&a.ko===0))&&(b.korean||(b.ko>=1&&b.fo===0))){ text=gm[1].trim(); gl0=gm[2].trim(); } } }
     let segs=segment(text,mode,opt);
+    if(!explicit&&mode!=='none'&&statusLine(text)) segs=[{k:'n',s:text}];   /* 상태줄은 지문처럼 */
     /* '이름: 대사' 처럼 화자가 분명한데 따옴표가 없으면 그 줄은 대사다 */
     if(explicit&&mode!=='none'&&!segs.some(g=>g.k==='d'||g.k==='t')&&!/^\s*\*[^*]/.test(text)) segs=segs.map(g=>({k:'d',s:g.s}));
     const kind=lineKind(segs,explicit&&!/^\s*\*[^*]/.test(text));
@@ -10941,7 +10950,7 @@ function txPlainChunks(){
     if(b.type==='hr'){ push('normal',b.text||'───'); return; }
     if(b.type==='html'){ const t=TXL.htmlToPlainText(b.html||'').trim(); if(t) push('normal',t); return; }
     const t=(b.segs?b.segs.map(g=>g.s).join(''):(b.text||'')).trim(); if(!t) return;
-    push(b.kind==='n'?'scene':'normal',t,b.kind!=='n'&&b.who?b.who:'',b.lead);
+    push(statusLine(t)?'keep':b.kind==='n'?'scene':'normal',t,b.kind!=='n'&&b.who?b.who:'',b.lead);
     if(b.gloss) push('gloss',b.gloss);
   });
   TX._plainK=k; TX._plain=out;
@@ -10979,6 +10988,7 @@ function txRender(chunks,o){
     if(O.removeDecor&&!prot){ if(TXL.isDecorOnlyParagraph(t,keep)) return; t=TXL.removeDecorLines(t,keep); if(!t) return; }
     let kind=c.kind==='scene'?'scene':c.kind==='gloss'?'gloss':'normal';
     if(kind==='normal'&&TXL.isDecorOnlyParagraph(t,keep)) kind='decor';
+    if(kind==='normal'&&t.split('\n').every(l=>!l.trim()||statusLine(l))) kind='keep';   /* 상태줄(TURN 8 | D 41 | … · 파트너: 하킴 / 유신 …)은 그대로 — 따옴표 · 화자 없이 */
     if(prot&&kind!=='gloss') kind=kind==='scene'?'scene':'keep';
     if(kind==='scene'||kind==='keep') t=TXL.normalizeBlankLinesInsideCell(t);
     out.push({id:c.id,key:txKey(c.text),blockId:c.blockId,owner:c.owner||'',kind:kind,text:t,who:c.who||'',whoSrc:c.who?'prefix':'',pre:c.who&&c.lead||''});
