@@ -413,6 +413,8 @@ const LAYOUT={
       flow.appendChild(n);
     });
   },
+  /* 웹소설 꼴: 모아보기(sp.group)면 같은 사람 대사가 이어질 때(사이에 지문 · 다른 사람이 없으면 — 빈 줄은 상관없이)
+     프로필 · 이름은 처음 한 번, 대사만 붙여 쌓는다. 따로보기(기본)면 대사마다. 미리보기에서 대사를 눌러도 바뀐다 */
   novel:function(blocks,ctx,flow){
     const th=ctx.th, sp=th.sp;
     let prev=null;
@@ -425,7 +427,7 @@ const LAYOUT={
         const rc=el('div','mm-rc'); rc.appendChild(textEl(b,th)); n.appendChild(rc);
         flow.appendChild(n); prev=null; return;
       }
-      const cont=sp.group&&prev&&prev.who===b.who&&!b.gap;
+      const cont=!!sp.group&&!!prev&&prev.who===b.who;
       n=blkEl(b,'mm-row dlg k-'+b.kind+(cont?' cont':'')+(sp.userRight&&info.me?' right':''));
       if(sp.avatar){
         const av=avatarEl(info,ctx);

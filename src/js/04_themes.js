@@ -76,7 +76,7 @@ const BUILTIN=[
     text:{font:'pretendard',size:31,lh:1.72,color:'#2b2b30',pgap:1.0},
     dlg:{color:'#1d1d22',bub:false},
     nar:{color:'#64646b',italic:true},tht:{color:'#8b7fa6'},
-    sp:{avatar:true,name:true,shape:'circle',size:80,gap:18,nameSize:24,nameGap:8}},
+    sp:{avatar:true,name:true,shape:'circle',size:80,gap:18,nameSize:24,nameGap:8,group:false}},   /* 이어지는 대사: 기본 따로보기 — 미리보기에서 대사를 누르면 모아보기 */
   {id:'kakao',name:'카톡',desc:'말풍선 채팅 화면',layout:'chat',
     page:{w:1080,h:0,pad:{t:0,r:0,b:0,l:0}},
     bg:{type:'solid',color:'#BACEE0'},

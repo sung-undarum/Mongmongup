@@ -610,31 +610,48 @@ const Preview={
     const P=panelRef(id);
     const isBg=id==='slot:bg';
     const side=isBg?null:panelSide(id);
-    /* 잘리는 위치 옮기기 */
-    const asset=P.get().asset, info=asset?Assets.info(asset):{w:480,h:600};
+    /* 잘리는 위치 옮기기 — 창에 꽉 차게(cover) 잘려 보이는 사진을 끌면, 먼저 잘려서 안 보이던 부분이 들어오고(보이는 위치 ox · oy),
+       사진 끝을 넘어서야 바탕이 보인다(dx · dy). 전에는 잘린 그림째로 밀려 끌자마자 잘린 끝이 드러났다 */
+    const asset=P.get().asset, info=asset?Assets.info(asset):null;
+    function geo(){
+      const cur=id==='slot:bg'?$('[data-slot="bg"]',Preview.page):$$('[data-panel]',Preview.page).find(x=>x.getAttribute('data-panel')===id);   /* 끄는 동안 장이 다시 그려져도 지금 것 */
+      const nn=cur||n, im=nn&&nn.isConnected?$('img',nn):null, v=P.get();
+      const iw=(im&&im.naturalWidth)||(info&&info.w)||0, ih=(im&&im.naturalHeight)||(info&&info.h)||0;
+      const op=String((im&&im.style.objectPosition)||'50% 50%').match(/(-?[\d.]+)%\s+(-?[\d.]+)%/);
+      const ox=(v.ox!=null?+v.ox:op?+op[1]:50)/100, oy=(v.oy!=null?+v.oy:op?+op[2]:50)/100, z=+v.zoom||1;
+      const q=Preview.rectOf(im?nn:box);
+      const bw=q.w||r.w, bh=q.h||r.h, k=iw&&ih?Math.max(bw/iw,bh/ih):0;
+      /* A: (확대한) 사진이 창보다 넓은(높은) 만큼 — 보이는 위치로 옮길 수 있는 거리. L = 사진 왼(위) 끝의 자리 */
+      const Ax=k?z*iw*k-bw:0, Ay=k?z*ih*k-bh:0;
+      return {bw,bh,Ax,Ay,ox,oy,Lx:-ox*Ax+(+v.dx||0)*bw/100,Ly:-oy*Ay+(+v.dy||0)*bh/100};
+    }
+    /* 사진 끝 자리 L → 보이는 위치(0~1, 끝을 넘으면 그 끝) + 남는 만큼 밀기(창 폭의 %) */
+    /* 사진 끝에 닿으면 조금(화면에서 28px) 더 끌 때까지 붙어 있다 — 끝에 딱 맞추기 쉽게, 그보다 더 끌면 바탕이 보이게 */
+    function split(L,A,o0,b){ let o=o0; if(Math.abs(A)>.5) o=clamp(-L/A,0,1); let px=L+o*A; if(Math.abs(A)>.5&&Math.abs(px)<28/s) px=0; return {o:o,d:clamp(px/b*100,-150,150)}; }
     let st=null, v0=null, cancelled=false; const pts=new Map();
     on(box,'pointerdown',function(e){
       if(e.target!==box||pts.size>=2) return;
       box.setPointerCapture(e.pointerId); pts.set(e.pointerId,[e.clientX,e.clientY]);
       Preview.drag={update:follow};
       const v=P.get();
-      if(pts.size===1){ v0={dx:+v.dx||0,dy:+v.dy||0,zoom:v.zoom||1}; cancelled=false; }
+      if(pts.size===1){ v0={dx:+v.dx||0,dy:+v.dy||0,zoom:v.zoom||1,ox:v.ox,oy:v.oy}; cancelled=false; }
       if(pts.size===2){ const p=Array.from(pts.values()); st={pinch:Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1]),z:v.zoom||1}; return; }
-      st={x:e.clientX,y:e.clientY,dx:+v.dx||0,dy:+v.dy||0,z:v.zoom||1,g:slopNew(e)};
+      st={x:e.clientX,y:e.clientY,dx:+v.dx||0,dy:+v.dy||0,z:v.zoom||1,g:slopNew(e),G:geo()};
     });
     on(box,'pointermove',function(e){
       if(!st||!pts.has(e.pointerId)) return;
       pts.set(e.pointerId,[e.clientX,e.clientY]);
       if(st.pinch){ const p=Array.from(pts.values()); if(p.length<2) return; P.set({zoom:clamp(round(st.z*Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1])/st.pinch,2),.2,5)},true); return; }
       if(!slopOk(st.g,e)) return;
-      /* 손가락을 따라 그대로 — 틀 밖으로도 (빈 곳은 바탕이 보인다) */
-      P.set({dx:clamp(round(st.dx+(e.clientX-st.x)/s/r.w*100,1),-150,150),dy:clamp(round(st.dy+(e.clientY-st.y)/s/r.h*100,1),-150,150)},true);
+      /* 손가락을 따라 그대로: 먼저 잘려 있던 부분이 들어오고, 사진 끝을 넘으면 틀 밖으로도 (빈 곳은 바탕이 보인다) */
+      const G=st.G, X=split(G.Lx+(e.clientX-st.x)/s,G.Ax,G.ox,G.bw), Y=split(G.Ly+(e.clientY-st.y)/s,G.Ay,G.oy,G.bh);
+      P.set({ox:round(X.o*100,2),oy:round(Y.o*100,2),dx:round(X.d,2),dy:round(Y.d,2)},true);
     });
     const end=e=>{
       if(!pts.has(e.pointerId)) return;
       pts.delete(e.pointerId); if(e.type==='pointercancel') cancelled=true;
       /* 두 손가락 중 하나를 떼면, 남은 손가락으로 이어서 끌 때 튀지 않게 그 자리에서 다시 잡는다 */
-      if(pts.size===1&&st&&st.pinch){ const id=pts.keys().next().value, p=pts.get(id), v=P.get(); st={x:p[0],y:p[1],dx:+v.dx||0,dy:+v.dy||0,z:v.zoom||1,g:{pid:id,x0:p[0],y0:p[1],sl:9,go:false}}; return; }
+      if(pts.size===1&&st&&st.pinch){ const id=pts.keys().next().value, p=pts.get(id), v=P.get(); st={x:p[0],y:p[1],dx:+v.dx||0,dy:+v.dy||0,z:v.zoom||1,g:{pid:id,x0:p[0],y0:p[1],sl:9,go:false},G:geo()}; return; }
       if(!pts.size){ st=null; if(cancelled&&v0) P.set(v0,true); Hist.commit(); Preview.drag=null; scheduleRender(); }
     };
     on(box,'pointerup',end); on(box,'pointercancel',end);
@@ -1037,12 +1054,13 @@ async function addPanel(side){
   toast('사진 창을 더했습니다 — 꾹(두 번) 누르면 폭 · 자르기 위치를 고칩니다');
 }
 /* 이 글에서만 그 캐릭터 프사 빼기 / 다시 넣기 */
-/* 말풍선 꼴: 이어지는 같은 사람 말풍선을 프로필 한 번(이어서) ↔ 말풍선마다 프로필 */
+/* 말풍선 · 웹소설 꼴: 이어지는 같은 사람 대사를 모아보기(프로필 처음 한 번) ↔ 따로보기(대사마다 프로필) */
 function toggleBubGroup(){
-  const each=TH().sp.group===false;
-  setOv('sp.group',each);
+  const th=TH(), on_=th.sp.group===false||(th.layout==='novel'&&!th.sp.group);
+  setOv('sp.group',on_);
   if(S.ui.tab==='style'&&typeof paneStyle==='function') paneStyle();
-  toast(each?'같은 사람 말풍선은 이어서 — 프로필은 처음 한 번':'말풍선마다 프로필');
+  const bub=th.layout==='ooc';
+  toast(on_?'모아보기 — 이어지는 같은 사람 '+(bub?'말풍선':'대사')+'는 프로필 · 이름을 처음 한 번':'따로보기 — '+(bub?'말풍선':'대사')+'마다 프로필 · 이름');
 }
 function toggleAvatar(name){
   const th=TH(); if(!th.sp.avatar) return;
@@ -1334,6 +1352,7 @@ function wireStage(){
   /* 꾹 누른 뒤에는 그 손가락으로 화면이 밀리지 않게 — 그래야 바로 끌 수 있다 */
   on(host,'touchmove',e=>{ if(S.ui.rgn&&Preview.rgnDrag&&Preview.rgnDrag.live()&&e.cancelable) e.preventDefault(); },{passive:false});
   on(host,'dblclick',function(e){
+    clearTimeout(bubTap);   /* 두 번 누르기면 대사 한 번 누르기(모아보기 ↔ 따로보기)는 취소 */
     if(S.ui.split||S.ui.mark||!Preview.page) return;
     if(titleHit(e.clientX,e.clientY)&&!(pageHit(e.clientX,e.clientY)||{closest:()=>null}).closest('[data-inl]')){ clearTimeout(whoTap); openTtlEdit(); return; }
     const t=pageHit(e.clientX,e.clientY); if(!t) return;
@@ -1362,14 +1381,16 @@ function wireStage(){
     clearTimeout(whoTap); whoTap=setTimeout(()=>toggleAvatar(name),e.detail>1?0:260);
     if(e.detail>1) clearTimeout(whoTap);
   });
-  /* 말풍선 꼴: 말풍선(대사)을 누르면 「이어지는 같은 사람 말풍선은 프로필 한 번」 ↔ 「말풍선마다 프로필」 — 두 번 누르기 · 이름 누르기와 헷갈리지 않게 잠깐 기다린다 */
+  /* 말풍선 · 웹소설 꼴: 대사(말풍선)를 누르면 모아보기(이어지는 같은 사람 대사는 프로필 한 번) ↔ 따로보기(대사마다 프로필)
+     — 두 번 누르기 · 이름 누르기와 헷갈리지 않게 잠깐 기다린다 */
   on(host,'click',function(e){
-    if(S.ui.mark||S.ui.split||!Preview.page||TH().layout!=='ooc') return;
-    const bb=e.target.closest('.mm-line .mm-bub,.mm-line .mm-rc'); if(!bb||!Preview.page.contains(bb)||e.target.closest('[data-who]')) return;
+    const L=TH().layout;
+    if(S.ui.mark||S.ui.split||!Preview.page||(L!=='ooc'&&L!=='novel')) return;
+    const bb=e.target.closest(L==='ooc'?'.mm-line .mm-bub,.mm-line .mm-rc':'.mm-row.dlg .mm-rc'); if(!bb||!Preview.page.contains(bb)||e.target.closest('[data-who]')) return;
+    clearTimeout(bubTap); if(e.detail>1) return;   /* 두 번째 누르기는 (글자가 골라져도) 먼저 취소 */
     if(Date.now()-holdWho<900) return;
     const sel=getSelection(); if(sel&&!sel.isCollapsed) return;
-    clearTimeout(bubTap); if(e.detail>1) return;
-    bubTap=setTimeout(toggleBubGroup,260);
+    bubTap=setTimeout(()=>{ const s2=getSelection(); if(s2&&!s2.isCollapsed) return; toggleBubGroup(); },260);
   });
   on(host,'click',function(e){
     if(!S.ui.mark) return;

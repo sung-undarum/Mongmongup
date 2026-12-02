@@ -734,7 +734,7 @@ async function applyTheme(id){
 /* '@qmode' = 대사 따옴표: 그대로 / 넣기 / 빼기 (넣기면 모양을 고른다) */
 function ovGet(p){
   if(p==='@imode') return TH().text.indentMode||'auto';
-  if(p==='@bgrp') return TH().sp.group===false?'each':'cont';
+  if(p==='@bgrp'){ const t=TH(); return (t.sp.group===false||(t.layout==='novel'&&!t.sp.group))?'each':'cont'; }
   if(p==='@aw') return artWeight(TH().art);
   if(p==='@qmode'){ const q=TH().dlg.quote; return q==='auto'?'auto':q==='keep'?'keep':q==='none'?'none':'add'; }
   return getPath(TH(),p);
@@ -859,7 +859,7 @@ function paneStyle(){
   });
   if(L!=='memo') sec('speech','quote','대사 · 이름',function(t){
     const q=t.dlg.quote==='auto'?'자동('+(quoteAutoAdds(t)?'넣기':'빼기')+')':t.dlg.quote==='keep'?'그대로':t.dlg.quote==='none'?'빼기':'넣기';
-    return '따옴표 '+q+' · 이름 '+(t.sp.name?(t.sp.namePos==='inline'&&L!=='chat'&&L!=='log'?'앞에':'위에'):'없음')+(L!=='log'?' · 프사 '+(t.sp.avatar?'있음':'없음'):'')+(L==='ooc'&&t.sp.group===false?' · 말풍선마다':'');
+    return '따옴표 '+q+' · 이름 '+(t.sp.name?(t.sp.namePos==='inline'&&L!=='chat'&&L!=='log'?'앞에':'위에'):'없음')+(L!=='log'?' · 프사 '+(t.sp.avatar?'있음':'없음'):'')+(L==='ooc'&&t.sp.group===false?' · 따로보기':'')+(L==='novel'&&t.sp.group?' · 모아보기':'');
   },function(b){
     UI.form(QUOTE_FIELDS.concat([
       {p:'sp.name',l:'이름',t:'toggle'},
@@ -867,7 +867,8 @@ function paneStyle(){
       {p:'sp.sep',l:'이름 뒤 기호',t:'seg',opts:[['src','글 그대로'],['|','|'],[':',':'],['·','·'],['','없음']],if:g=>g('sp.name')&&g('sp.namePos')==='inline'&&L!=='chat'&&L!=='log'},
       {p:'sp.avatar',l:'프로필 사진',t:'toggle',if:()=>L!=='log'},
       {p:'sp.avInit',l:'기본 프사에 이름 보이기',t:'toggle',if:g=>g('sp.avatar')&&L!=='log'},
-      {p:'@bgrp',l:'이어지는 말풍선',t:'seg',opts:[['cont','프로필 한 번'],['each','말풍선마다 프로필']],if:()=>L==='ooc',hint:'같은 사람 대사가 이어질 때. 미리보기에서 말풍선을 눌러도 바뀝니다.'}
+      {p:'@bgrp',l:'이어지는 말풍선',t:'seg',opts:[['cont','모아보기'],['each','따로보기']],if:()=>L==='ooc',hint:'같은 사람 대사가 이어질 때 — 모아보기는 프로필 · 이름을 처음 한 번, 따로보기는 말풍선마다. 미리보기에서 말풍선을 눌러도 바뀝니다.'},
+      {p:'@bgrp',l:'이어지는 대사',t:'seg',opts:[['cont','모아보기'],['each','따로보기']],if:()=>L==='novel',hint:'같은 사람 대사가 이어질 때(사이에 지문이 없으면 — 빈 줄은 상관없이) — 모아보기는 프로필 · 이름을 처음 한 번, 따로보기는 대사마다. 미리보기에서 대사를 눌러도 바뀝니다.'}
     ]),ovGet,ovSet,b);
     b.appendChild(el('div','hint','미리보기에서 이름을 누르면 그 캐릭터 프사만 빼고, 꾹(두 번) 누르면 프로필을 고칩니다.'));
     more('speech',b,[
@@ -876,7 +877,6 @@ function paneStyle(){
       {p:'sp.nameColor',l:'이름 색',t:'seg',opts:[['char','캐릭터 색'],[th.sp.nameColor==='char'?th.text.color:th.sp.nameColor,'한 색']],if:g=>g('sp.name')},
       {p:'sp.nameColor',l:'',t:'color',if:g=>g('sp.name')&&g('sp.nameColor')!=='char',extra:extra},
       {p:'sp.nameSize',l:'이름 크기',t:'slider',min:10,max:60,step:1,u:'px',if:g=>g('sp.name')&&L!=='chat'},
-      {p:'sp.group',l:'같은 사람 묶기',t:'toggle',if:()=>L==='novel'},
       {p:'sp.userRight',l:'‘나’는 오른쪽',t:'toggle',if:g=>L==='novel'||L==='ooc'||(L==='prose'&&g('sp.avatar'))}
     ]);
   });
