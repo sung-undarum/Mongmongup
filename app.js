@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261202.0437 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261202.0441 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='20261202.0437';
+const VERSION='20261202.0441';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -10985,7 +10985,7 @@ function showHelp(){
   const b=el('div','help-b');
   b.innerHTML=
   '<h4>기본</h4><ul>'+
-  '<li>왼쪽 <b>내용</b>에 AI 채팅에서 긁은 글을 붙여넣으면 <b>기본 테마</b>로 바로 그려집니다. <b>PNG 저장</b>으로 이미지가 됩니다.</li>'+
+  '<li>왼쪽 <b>내용</b>에 AI 채팅에서 긁은 글을 붙여넣으면 <b>기본 테마</b>로 바로 그려집니다. <b>저장</b>으로 이미지가 됩니다(사진이 든 장은 JPG, 아니면 PNG).</li>'+
   '<li><code>이름: 대사</code>, <code>"대사"</code> 와 지문, <code>*지문*</code>, <code>**이름 |** 대사</code> 를 읽습니다. 화자 이름이 등록한 캐릭터면 그 프로필 사진과 색이 들어갑니다.</li>'+
   '<li>HTML 은 그대로 그립니다. <code>&lt; 보낸사람 / 시간 / 받는사람 &gt;</code> 와 <code>[ 문자 ]</code> 는 채팅, <code>&lt; 날짜 / 제목 &gt;</code> 은 메모로 읽습니다.</li>'+
   '<li>문단 목록에서 대사/지문/속마음과 화자를 바꾸고, 문단을 빼거나 그 뒤에서 이미지를 나눌 수 있습니다.</li>'+
