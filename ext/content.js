@@ -525,6 +525,21 @@
     if (m && RF_QUOTE.test(m[2])) return m[1];
     return '';
   }
+  /* 1.10.6 — 지문 별표가 여러 문단에 걸치면(*첫 문단 ⏎⏎ 둘째 문단*) 문단마다 닫고 다시 연다(사이트 파서 balanceStars 와 같은 규칙, 응답 안에서만) */
+  function rfStarBalance(text) {
+    const cnt = t => { let n = 0; for (let i = 0; i < t.length; i++) if (t[i] === '*' && t[i + 1] !== '*' && t[i - 1] !== '*') n++; return n; };
+    const L = String(text).split('\n');
+    for (let i = 0; i < L.length; i++) {
+      if (cnt(L[i]) % 2 === 0) continue;
+      let j = i + 1; while (j < L.length && cnt(L[j]) % 2 === 0) j++;
+      if (j >= L.length) continue;
+      L[i] = L[i].replace(/\s*$/, m => '*' + m);
+      for (let k = i + 1; k < j; k++) if (L[k].trim()) L[k] = L[k].replace(/^(\s*)([\s\S]*?)(\s*)$/, (m, a, b, c) => a + '*' + b + '*' + c);
+      L[j] = L[j].replace(/^(\s*)/, '$1*');
+      i = j;
+    }
+    return L.join('\n');
+  }
   function rfSpeakerText(parts, o) {
     const nameOf = w => o ? (w === 'user' ? o.user : o.char) : '';
     const own = String((o && o.char) || '').trim();
@@ -558,7 +573,7 @@
         const div = document.createElement('div'), mp = nlMap(r);
         div.appendChild(r.cloneContents()); fixNL(div, mp);
         const txt = rfFragText(div);
-        if (txt) pieces.push({ owner: p.owner, t: txt });
+        if (txt) pieces.push({ owner: p.owner, t: rfStarBalance(txt) });
       }
     }
     return rfSpeakerText(pieces, o);
