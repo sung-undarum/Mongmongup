@@ -95,7 +95,7 @@ const Hist={
   ui:function(){ const p=!this.past.length, f=!this.fut.length; ['#btnUndo','#btnUndoM'].forEach(s=>{ const n=$(s); if(n) n.disabled=p; }); ['#btnRedo','#btnRedoM'].forEach(s=>{ const n=$(s); if(n) n.disabled=f; }); }
 };
 
-const saveDoc=debounce(function(){ if(S.doc&&!ENV.offscreen) Store.set('local:doc',S.doc); },400);
+const saveDoc=debounce(function(){ if(S.doc&&!ENV.offscreen){ Store.set('local:doc',S.doc); if(typeof XHist!=='undefined') XHist.touch(); } },400);
 /* 문서를 고치는 길은 하나 */
 function change(fn,o){
   o=o||{};

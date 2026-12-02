@@ -118,6 +118,16 @@ html.dark .tabsw button.on{background:rgba(255,255,255,.16);box-shadow:none}
 .grp-t .src-ic svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .grp-t .src-ic:hover:not(:disabled){background:var(--fill)}
 .grp-t .src-ic:disabled{opacity:.3;cursor:default}
+/* 지난 발췌 모음: 한 줄씩, 화면 높이의 30% 까지만 — 그 안에서 스크롤 */
+.xh-pop{margin:-2px 0 10px;border-radius:10px;background:var(--panel-solid);box-shadow:var(--shadow-1),0 0 0 .5px var(--sep);overflow:hidden}
+.xh-list{max-height:30vh;overflow-y:auto;overscroll-behavior:contain;padding:4px}
+.xh-it{display:flex;align-items:center;gap:8px;width:100%;min-height:30px;padding:5px 8px;border-radius:7px;text-align:left;background:none;color:var(--ink)}
+.xh-it:hover{background:var(--fill)}
+.xh-it.on{background:var(--accent-soft);cursor:default}
+.xh-p{flex:1 1 auto;min-width:0;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xh-m{flex:0 0 auto;font-size:10.5px;color:var(--label);white-space:nowrap}
+.xh-foot{font-size:10.5px;color:var(--label);padding:5px 10px 7px;border-top:.5px solid var(--sep)}
+.xh-empty{padding:8px}
 /* 꾸미기: 주제별 칸 */
 .sty-head{padding:12px 14px 6px}
 .sty-t{font-size:12px;color:var(--ink-2);display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}

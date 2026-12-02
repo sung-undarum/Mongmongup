@@ -40,17 +40,20 @@ function paneContent(){
     /* 글 복사 */
     const cp=el('button','src-ic',ico('copy')); cp.id='srcCopy'; cp.title='글 복사'; cp.setAttribute('aria-label','글 복사'); cp.disabled=!doc.raw.trim();
     on(cp,'click',async()=>{ const t=String(S.doc.raw||''); if(!t.trim()) return; const ok=await copyText(t); if(ok) toast('글을 복사했습니다'); else toast('복사하지 못했습니다','warn'); });
-    gt.appendChild(cp); gt.appendChild(del); gt.appendChild(und); }
+    /* 지난 발췌 모음 */
+    const fd=el('button','src-ic',ico('folder')); fd.id='srcFolder'; fd.title='지난 발췌 — 골라서 다시 불러오기'; fd.setAttribute('aria-label','지난 발췌');
+    on(fd,'click',()=>XHist.toggle(gt));
+    gt.appendChild(fd); gt.appendChild(cp); gt.appendChild(del); gt.appendChild(und); }
   const box=el('div','src-box');
   const ta=el('textarea','tx'); ta.id='srcText'; ta.value=doc.raw; ta.placeholder='AI 채팅에서 긁어 온 글을 붙여넣으세요.\n\n· 이름: 대사  /  "대사" 와 지문  /  *지문* 모두 읽습니다\n· HTML 은 그대로 그립니다\n· < 보낸사람 / 시간 / 받는사람 > [ 문자 ] 는 채팅으로\n· < 12/04 23:58 / 제목 > 은 메모로';
   ta.spellcheck=false;
-  const upd=debounce(function(){ srcTyping=false; const v=ta.value; const was=!S.doc.raw.trim(); change(d=>{ d.raw=v; }); if(was&&v.trim()) onFreshText(); paneContentList(); srcHead(); },260);
+  const upd=debounce(function(){ srcTyping=false; const v=ta.value; const was=!S.doc.raw.trim(); change(d=>{ if(was&&v.trim()) d.id='d'+uid(6); d.raw=v; }); if(was&&v.trim()) onFreshText(); paneContentList(); srcHead(); },260);   /* 빈 칸에 새로 쓴 글은 새 발췌 */
   on(ta,'input',()=>{ srcTyping=true; upd(); });
   box.appendChild(ta);
   const acts=el('div','src-acts');
   acts.appendChild(UI.btn(ico('paste')+'붙여넣기',()=>pasteFromClipboard(),'ghost sm'));
   acts.appendChild(UI.btn(ico('file')+'파일 열기',async()=>{ const f=await pickFile('.txt,.html,.htm,.md,text/*'); if(!f) return; const t=await readFile(f,'text'); loadText(t,f.name.replace(/\.[^.]+$/,'')); },'ghost sm'));
-  acts.appendChild(UI.btn('새로 시작',async()=>{ if(S.doc.raw&&!(await Modal.confirm('새로 시작할까요?','지금 글과 표시 · 스티커 · 나누기를 비웁니다. (되돌리기로 살릴 수 있습니다)','비우기'))) return; srcSnap(); const t=S.doc.theme, ts=S.doc.themeSet; S.doc=newDoc(''); S.doc.theme=t; S.doc.themeSet=ts; S.page=0; saveDoc(); Hist.commit(); refreshAll(); },'ghost sm'));
+  acts.appendChild(UI.btn('새로 시작',async()=>{ if(S.doc.raw&&!(await Modal.confirm('새로 시작할까요?','지금 글과 표시 · 스티커 · 나누기를 비웁니다. (되돌리기로 살릴 수 있습니다)','비우기'))) return; srcSnap(); if(typeof XHist!=='undefined') await XHist.touchNow(); const t=S.doc.theme, ts=S.doc.themeSet; S.doc=newDoc(''); S.doc.theme=t; S.doc.themeSet=ts; S.page=0; saveDoc(); Hist.commit(); refreshAll(); },'ghost sm'));
   acts.appendChild(UI.btn('예시',()=>loadSample(),'ghost sm'));
   box.appendChild(acts);
   g.body.appendChild(box);

@@ -147,6 +147,7 @@ const Backup={
       await this.check(); this.saveCfg();
       const n=await this.pull({quiet:true});
       await this.push(false);
+      if(typeof XHist!=='undefined'){ await XHist.load(); await this.pushX(); }
       c.verified=Date.now(); this.saveCfg();
       this.status('연결 확인됨 · '+c.owner+'/'+c.repo+' · '+new Date(c.verified).toLocaleTimeString('ko-KR')+(n?' · '+n+'개 받아 옴':''));
     }catch(e){
