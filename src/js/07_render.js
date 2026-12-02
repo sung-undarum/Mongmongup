@@ -317,6 +317,8 @@ function commonBlock(b,ctx){
   return null;
 }
 
+/* 아스키아트 굵기: 고른 값(100~900), 없으면 예전 「굵게」 (700 / 400) */
+function artWeight(a){ const w=+(a&&a.weight)||0; return w>=100?Math.min(900,Math.round(w/50)*50):(a&&a.bold?700:400); }
 /* 이름(위에 따로 / 대사 앞에) + 대사 (+ 말풍선) — 따옴표 · 이름 · 프사는 따로 켠다 */
 function nameEl(info,th,tag,cls){ const nm=el(tag,cls); nm.textContent=info.name; nm.setAttribute('data-who',info.name); nm.style.color=th.sp.nameColor==='char'?info.color:th.sp.nameColor; return nm; }
 function speechBody(into,b,info,ctx,o){
@@ -435,19 +437,23 @@ const LAYOUT={
       flow.appendChild(n); prev=b;
     });
   },
+  /* 말풍선 꼴: 같은 사람 대사가 이어지면(사이에 지문 · 다른 사람이 없으면 — 빈 줄은 상관없이) 프로필(사진 · 이름)은 처음 한 번,
+     말풍선만 붙여 쌓는다(sp.group, 기본). 끄면 말풍선마다 프로필. 미리보기에서 말풍선을 눌러도 바뀐다 */
   ooc:function(blocks,ctx,flow){
     const th=ctx.th, sp=th.sp;
+    let prev=null;
     blocks.forEach(function(b){
       let n=commonBlock(b,ctx);
-      if(n){ flow.appendChild(n); return; }
+      if(n){ flow.appendChild(n); prev=null; return; }
       const info=b.kind!=='n'&&b.who?whoInfo(b.who,ctx):null;
-      if(!info){ n=blkEl(b,'mm-note k-'+b.kind); n.appendChild(textEl(b,th)); flow.appendChild(n); return; }
-      n=blkEl(b,'mm-line'+(sp.userRight&&info.me?' right':''));
-      if(sp.avatar){ const av=avatarEl(info,ctx); if(av) n.appendChild(av); }
+      if(!info){ n=blkEl(b,'mm-note k-'+b.kind); n.appendChild(textEl(b,th)); flow.appendChild(n); prev=null; return; }
+      const cont=sp.group!==false&&!!prev&&prev.who===b.who;
+      n=blkEl(b,'mm-line'+(cont?' cont':'')+(sp.userRight&&info.me?' right':''));
+      if(sp.avatar){ const av=avatarEl(info,ctx); if(av){ if(cont) av.classList.add('hide'); n.appendChild(av); } }
       const rc=el('div','mm-rc');
-      speechBody(rc,b,info,ctx,{bub:th.dlg.bub,tint:th.dlg.tint});
+      speechBody(rc,b,info,ctx,{cont:cont,bub:th.dlg.bub,tint:th.dlg.tint});
       n.appendChild(rc);
-      flow.appendChild(n);
+      flow.appendChild(n); prev=b;
     });
   },
   log:function(blocks,ctx,flow){
@@ -737,7 +743,7 @@ function buildPage(blocks,ctx,pi,total){
     const pd=P.pad||{t:0,r:0,b:0,l:0}, ax=clamp(+th.art.x||0,0,100), ay=clamp(+th.art.y||0,0,100);
     a.style.cssText='left:calc('+(+pd.l||0)+'px + (100% - '+((+pd.l||0)+(+pd.r||0))+'px) * '+(ax/100)+');top:calc('+(+pd.t||0)+'px + (100% - '+((+pd.t||0)+(+pd.b||0))+'px) * '+(ay/100)+
       ');font-size:'+th.art.size+'px;line-height:'+th.art.lh+';color:'+(th.art.color||th.text.color)+
-      ';opacity:'+th.art.op+';font-weight:'+(th.art.bold?700:400)+';transform:translate(-'+ax+'%,-'+ay+'%)'+(+th.art.rot?' rotate('+th.art.rot+'deg)':'');
+      ';opacity:'+th.art.op+';font-weight:'+artWeight(th.art)+(th.art.font?';font-family:'+Fonts.stack(th.art.font):'')+';transform:translate(-'+ax+'%,-'+ay+'%)'+(+th.art.rot?' rotate('+th.art.rot+'deg)':'');
     L.appendChild(a); page.appendChild(L);
   }
   panels.forEach(function(p){
