@@ -12,7 +12,7 @@
     const S = { mode: '', a: null, z: null, ak: null, zk: null, marks: [], arm: '', cfg: null, mo: null, moT: 0, seen: new WeakSet(), busy: false, stop: false };
     let bar = null, pal = null, pop = null, tst = null, tstT = 0, res = null, shadeEl = null;
     const KEY = 'local:shot';
-    const DEF = { vis: 0.7, vpad: 30, hlOp: 0.55, hl: ['#FFE066', '#7FB2D6', '#FFB3C7', '#B4F0C0', '#E9EDF1'], words: [] };
+    const DEF = { vis: 0.7, vpad: 30, hpad: 18, hlOp: 0.55, hl: ['#FFE066', '#7FB2D6', '#FFB3C7', '#B4F0C0', '#E9EDF1'], words: [] };
     const sleep = ms => new Promise(r => setTimeout(r, ms));
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
     const esc = A.esc;
@@ -143,6 +143,7 @@
       if (which === 'a') { const r = ps[0]; S.a = P(r.startContainer, r.startOffset); S.ak = A.posKey(S.a); toast('시작점을 저장했어요.'); }
       else { const r = ps[ps.length - 1]; S.z = P(r.endContainer, r.endOffset); S.zk = A.posKey(S.z); toast('종료점을 저장했어요.'); }
       try { getSelection().removeAllRanges(); } catch (e) { }
+      if (S.mode === 'shot') autoMask(false);   /* 범위가 옮겨 가면 그 둘레의 가림 키워드도 */
       paintBar(); paintHL();
     }
 
@@ -274,7 +275,7 @@
       if (reset) { S.marks = S.marks.filter(m => !m.auto); S.seen = new WeakSet(); }
       const ws = (S.cfg.words || []).filter(w => w && w.on !== false && String(w.w || '').trim()).map(w => String(w.w).trim().toLowerCase());
       if (!ws.length) { paintHL(); return 0; }
-      const ms = A.msgNodes(), scope = ms.length ? ms : [document.body];
+      const scope = maskScope();
       let n = 0;
       for (const root of scope) {
         const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: t => (!t.nodeValue.trim() || S.seen.has(t) || !t.parentElement || t.parentElement.closest('script,style,noscript,textarea,input,button,[role=button],[contenteditable=true],mm-mongmongup')) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
@@ -291,6 +292,17 @@
       }
       paintHL();
       return n;
+    }
+    /* 가림 키워드는 찍을 범위 앞뒤 5턴(메시지 10개)까지만 훑는다 — 방 전체를 훑으면 오래 걸린다.
+       범위가 없으면 화면에 보이는 응답 앞뒤로. 새로 불러온 응답 · 시작점 · 종료점을 옮기면 그 둘레를 더 (이미 본 글은 다시 안 봄) */
+    function maskScope() {
+      const ms = A.msgNodes(); if (!ms.length) return [document.body];
+      let lo = -1, hi = -1;
+      const ps = pieces();
+      if (ps && ps.length) ms.forEach((m, i) => { if (ps.some(r => { try { return r.intersectsNode(m); } catch (e) { return false; } })) { if (lo < 0) lo = i; hi = i; } });
+      if (lo < 0) ms.forEach((m, i) => { const q = m.getBoundingClientRect(); if (q.bottom > 0 && q.top < innerHeight) { if (lo < 0) lo = i; hi = i; } });
+      if (lo < 0) return ms.slice(-10);
+      return ms.slice(Math.max(0, lo - 10), Math.min(ms.length, hi + 11));
     }
     /* 막대가 떠 있는 동안 새로 불러온 응답 · 다시 그린 응답에도 */
     function watch(on) {
@@ -321,13 +333,18 @@
         return r;
       };
       slider('배경 사진', Math.round(D.vis * 100), 0, 100, 5, v => v + '%', v => { D.vis = v / 100; }, '찍는 곳 뒤에 채팅 배경 사진이 있으면 — 100은 사진 그대로, 0은 사진 없이 배경색만');
-      /* 위 · 아래 여백: 밀대 + 숫자 */
-      { const f = el('div', 'tfl'); f.appendChild(el('label', null, '위·아래 여백'));
-        const r = document.createElement('input'); r.type = 'range'; r.min = 0; r.max = 150; r.step = 1; r.value = D.vpad;
-        const n = document.createElement('input'); n.className = 'num'; n.inputMode = 'numeric'; n.value = D.vpad;
-        r.addEventListener('input', () => { D.vpad = +r.value; n.value = r.value; });
-        n.addEventListener('input', () => { const v = clamp(parseInt(n.value, 10) || 0, 0, 150); D.vpad = v; r.value = v; });
-        f.appendChild(r); f.appendChild(n); f.appendChild(el('span', 'v', 'px')); d.appendChild(f); }
+      /* 여백: 위 · 아래, 왼쪽 · 오른쪽 — 밀대 + 숫자 */
+      const padRow = (lab, key) => {
+        if (!(D[key] >= 0)) D[key] = DEF[key];
+        const f = el('div', 'tfl'); f.appendChild(el('label', null, lab));
+        const r = document.createElement('input'); r.type = 'range'; r.min = 0; r.max = 150; r.step = 1; r.value = D[key];
+        const n = document.createElement('input'); n.className = 'num'; n.inputMode = 'numeric'; n.value = D[key];
+        r.addEventListener('input', () => { D[key] = +r.value; n.value = r.value; });
+        n.addEventListener('input', () => { const v = clamp(parseInt(n.value, 10) || 0, 0, 150); D[key] = v; r.value = v; });
+        f.appendChild(r); f.appendChild(n); f.appendChild(el('span', 'v', 'px')); d.appendChild(f);
+      };
+      padRow('위·아래 여백', 'vpad');
+      padRow('좌·우 여백', 'hpad');
       slider('형광펜 투명도', Math.round(D.hlOp * 100), 0, 100, 5, v => v + '%', v => { D.hlOp = v / 100; });
       /* 형광펜 색 다섯 — 누르면 색 고르기(사이트와 같은 손수 만든 고르개) */
       const fc = el('div', 'tfl'); fc.appendChild(el('label', null, '형광펜 색상'));
@@ -473,9 +490,10 @@
         if (p === '-webkit-text-fill-color' && v === s.color) continue;
         css += p + ':' + v + ';';
       }
-      /* 글꼴: 먼백업 프리텐다드를 앞에 (사이트 글꼴은 그림 안에서 못 불러온다) — 고정폭 글꼴은 그대로 */
+      /* 글꼴: 사이트 글꼴 그대로(그 글꼴 파일은 찍을 때 그림에 심는다 — siteFonts), 못 심으면 먼백업 프리텐다드로 — 일반 글꼴 이름(serif …) 앞에 */
       const ff = s.fontFamily || '';
-      css += 'font-family:' + (/mono|courier|consolas|menlo/i.test(ff) ? ff : '"MM Pretendard",' + ff) + ';';
+      css += 'font-family:' + fontStack(ff) + ';';
+      noteFont(ff, s);
       if (s.position === 'relative' || s.position === 'sticky' || s.position === 'absolute') css += 'position:relative;';
       if (!o.firstChild && !/^(IMG|BR|HR|WBR)$/.test(o.tagName) && (bgOn(s.backgroundColor) || ['top', 'right', 'bottom', 'left'].some(k => parseFloat(s.getPropertyValue('border-' + k + '-width')) > 0 && s.getPropertyValue('border-' + k + '-style') !== 'none'))) css += 'height:' + s.height + ';' + (blockish ? '' : 'width:' + s.width + ';');
       if (o.tagName === 'IMG') {
@@ -487,6 +505,117 @@
       c.setAttribute('style', css);
       const oc = o.childNodes, cc = c.childNodes;
       for (let i = 0; i < oc.length; i++) inline(oc[i], cc[i], pc, false);
+    }
+    /* ---------- 사이트 글꼴을 그림에 ----------
+       복제본이 쓰는 글꼴 이름 · 굵기 · 기울임을 적어 두고, 페이지의 @font-face 가운데 그 이름 · 굵기에 맞고 찍을 글자에 닿는
+       조각(unicode-range)만 받아 data: 로 심는다 — 한글 웹글꼴은 수십 조각이라 다 받으면 무겁다 */
+    const GENERIC = /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-serif|ui-sans-serif|ui-monospace|ui-rounded|emoji|math|fangsong|-apple-system|blinkmacsystemfont|inherit|initial|unset)$/i;
+    const famList = ff => String(ff || '').split(',').map(x => x.trim().replace(/^["']|["']$/g, '').trim()).filter(Boolean);
+    function fontStack(ff) {
+      const L = famList(ff);
+      if (!L.length) return '"MM Pretendard",sans-serif';
+      if (L.some(f => /mono|courier|consolas|menlo/i.test(f))) return ff;
+      const out = L.map(f => GENERIC.test(f) ? f : '"' + f.replace(/"/g, '') + '"');
+      const i = L.findIndex(f => GENERIC.test(f));
+      out.splice(i < 0 ? out.length : i, 0, '"MM Pretendard"');
+      return out.join(',');
+    }
+    let fontUse = new Map();
+    function noteFont(ff, s) {
+      const w = parseInt(s.fontWeight, 10) || 400, it = /italic|oblique/.test(s.fontStyle) ? 'italic' : 'normal';
+      famList(ff).filter(f => !GENERIC.test(f)).slice(0, 4).forEach(f => {
+        const k = f.toLowerCase(); let u = fontUse.get(k); if (!u) fontUse.set(k, u = { name: f, w: new Set(), it: new Set() });
+        u.w.add(w); u.it.add(it);
+      });
+    }
+    /* 선언 나누기 — data: 주소 안의 ; 에서 자르지 않게 괄호 · 따옴표 안은 건너뛴다 */
+    function decls(body) {
+      const d = {}; let cur = '', dep = 0, q = '';
+      const put = () => { const i = cur.indexOf(':'); if (i > 0) d[cur.slice(0, i).trim().toLowerCase()] = cur.slice(i + 1).trim(); cur = ''; };
+      for (const ch of body) {
+        if (q) { if (ch === q) q = ''; cur += ch; continue; }
+        if (ch === '"' || ch === "'") { q = ch; cur += ch; continue; }
+        if (ch === '(') dep++; else if (ch === ')') dep = Math.max(0, dep - 1);
+        if (ch === ';' && !dep) { put(); continue; }
+        cur += ch;
+      }
+      put(); return d;
+    }
+    function facesIn(css, base, out) {
+      const re = /@font-face\s*\{([^}]*)\}/gi; let m;
+      while ((m = re.exec(css))) {
+        const d = decls(m[1]); const fam = famList(d['font-family'])[0];
+        if (!fam || !d.src) continue;
+        const srcs = []; const sr = /url\(\s*(['"]?)([^'")]+)\1\s*\)\s*(?:format\(\s*['"]?([\w-]+)['"]?\s*\))?/g; let u;
+        while ((u = sr.exec(d.src))) srcs.push({ url: u[2], fmt: (u[3] || '').toLowerCase() });
+        if (srcs.length) out.push({ fam, w: d['font-weight'] || '400', st: /italic|oblique/i.test(d['font-style'] || '') ? 'italic' : 'normal', ur: d['unicode-range'] || '', srcs, base });
+      }
+    }
+    async function pageFaces() {
+      const out = [], seen = new Set();
+      const walk = async (rules, base) => {
+        for (const r of Array.from(rules || [])) {
+          try {
+            if (r.type === 5) facesIn(r.cssText, base, out);   /* CSSFontFaceRule */
+            else if (r.type === 3 && r.styleSheet) await sheet(r.styleSheet, r.href ? new URL(r.href, base).href : base);   /* @import */
+            else if (r.cssRules) await walk(r.cssRules, base);   /* @media · @supports · @layer */
+          } catch (e) { }
+        }
+      };
+      const sheet = async (sh, base) => {
+        const href = sh.href || base; if (seen.has(sh)) return; seen.add(sh);
+        let rules = null; try { rules = sh.cssRules; } catch (e) { rules = null; }
+        if (rules) { await walk(rules, href); return; }
+        if (sh.href) { try { const t = await (await fetch(sh.href, { credentials: 'omit' })).text(); facesIn(t, sh.href, out); } catch (e) { } }   /* 다른 곳 글꼴 CSS — 규칙을 못 읽으면 글로 받아 읽는다 */
+      };
+      for (const sh of Array.from(document.styleSheets)) await sheet(sh, location.href);
+      return out;
+    }
+    const wRange = w => { w = String(w || '400').trim().toLowerCase(); if (w === 'normal') return [400, 400]; if (w === 'bold') return [700, 700]; const p = w.split(/\s+/).map(x => parseInt(x, 10)).filter(x => x > 0); return p.length ? [p[0], p[p.length - 1]] : [400, 400]; };
+    function urHits(ur, cps) {
+      if (!ur) return true;
+      const rs = ur.split(',').map(x => x.trim().replace(/^u\+/i, '')).filter(Boolean).map(x => {
+        if (/\?/.test(x)) return [parseInt(x.replace(/\?/g, '0'), 16), parseInt(x.replace(/\?/g, 'F'), 16)];
+        const p = x.split('-'); const a = parseInt(p[0], 16), b = p[1] ? parseInt(p[1], 16) : a; return [a, b];
+      }).filter(r => r[0] >= 0 && r[1] >= r[0]);
+      for (const c of cps) for (const r of rs) if (c >= r[0] && c <= r[1]) return true;
+      return false;
+    }
+    const MIME = { woff2: 'font/woff2', woff: 'font/woff', truetype: 'font/ttf', opentype: 'font/otf' };
+    async function fontData(src, base) {
+      let url = ''; try { url = new URL(src.url, base).href; } catch (e) { return null; }
+      if (/^data:/i.test(url)) return url;
+      const mime = MIME[src.fmt] || (/\.woff2(\?|$)/i.test(url) ? 'font/woff2' : /\.woff(\?|$)/i.test(url) ? 'font/woff' : /\.otf(\?|$)/i.test(url) ? 'font/otf' : /\.ttf(\?|$)/i.test(url) ? 'font/ttf' : 'font/woff2');
+      try {
+        const r = await fetch(url, { credentials: 'omit' });
+        if (r.ok) { const b = await r.blob(); if (b.size > 6e6) return null; const d = await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = no; f.readAsDataURL(b); }); return String(d).replace(/^data:[^;,]*/, 'data:' + mime); }
+      } catch (e) { }
+      try { const r = await chrome.runtime.sendMessage({ type: 'font-fetch', url, mime }); if (r && r.data) return r.data; } catch (e) { }   /* 페이지에서 못 받으면 확장앱이 */
+      return null;
+    }
+    async function siteFonts(text) {
+      if (!fontUse.size) return '';
+      const cps = new Set(); for (const ch of String(text)) cps.add(ch.codePointAt(0));
+      const faces = await pageFaces();
+      const pick = [];
+      fontUse.forEach(u => {
+        const mine = faces.filter(f => f.fam.toLowerCase() === u.name.toLowerCase());
+        if (!mine.length) return;
+        u.it.forEach(it => u.w.forEach(w => {
+          let c = mine.filter(f => f.st === it); if (!c.length) c = mine.filter(f => f.st === 'normal'); if (!c.length) c = mine;
+          let hit = c.filter(f => { const r = wRange(f.w); return w >= r[0] && w <= r[1]; });
+          if (!hit.length) { const dist = f => { const r = wRange(f.w); return w < r[0] ? r[0] - w : w - r[1]; }; const best = Math.min.apply(null, c.map(dist)); hit = c.filter(f => dist(f) === best); }
+          hit.filter(f => urHits(f.ur, cps)).forEach(f => { if (pick.indexOf(f) < 0) pick.push(f); });
+        }));
+      });
+      let css = '', total = 0;
+      for (const f of pick.slice(0, 60)) {
+        const src = f.srcs.find(s => s.fmt === 'woff2') || f.srcs.find(s => /\.woff2(\?|$)/i.test(s.url)) || f.srcs.find(s => s.fmt === 'woff') || f.srcs[0];
+        const d = await fontData(src, f.base); if (!d) continue;
+        total += d.length; if (total > 14e6) break;
+        css += '@font-face{font-family:"' + f.fam.replace(/["\\]/g, '') + '";src:url(' + d + ');font-weight:' + wRange(f.w).join(' ') + ';font-style:' + f.st + ';' + (f.ur ? 'unicode-range:' + f.ur + ';' : '') + '}';
+      }
+      return css;
     }
     /* 걸친 글자만 감싸 칠하기 (뒤에서부터 — 앞쪽 글자 노드가 쪼개져도 남은 자리가 그대로) */
     function wrapRange(r, style) {
@@ -550,6 +679,7 @@
     }
     async function build(ps) {
       let lost = 0;
+      fontUse = new Map();
       const marks = S.marks.map(m => ({ kind: m.kind, c: m.c, rs: m.rs.filter(live) })).filter(m => { if (!m.rs.length) { lost++; return false; } return true; });
       const groups = [];
       if (ps.length > 1) ps.forEach(p => groups.push({ root: A.msgOf(p.startContainer) || elOf(p.commonAncestorContainer), piece: p }));
@@ -563,12 +693,15 @@
       if (!outs.length) return { empty: true, lost };
       const W = clamp(Math.round(Math.max.apply(null, outs.map(o => o.w))), 240, 1100);
       const gap = groups.length > 1 ? listGap(groups[0].root) : 0;
+      const hp = clamp(Math.round(S.cfg.hpad >= 0 ? S.cfg.hpad : DEF.hpad), 0, 150);
       const wrap = document.createElement('div');
-      wrap.setAttribute('style', 'width:' + W + 'px;box-sizing:content-box;padding:0 18px;display:flex;flex-direction:column;gap:' + gap + 'px;font-family:"MM Pretendard",sans-serif;-webkit-text-size-adjust:100%');
+      wrap.setAttribute('style', 'width:' + W + 'px;box-sizing:content-box;padding:0 ' + hp + 'px;display:flex;flex-direction:column;gap:' + gap + 'px;font-family:"MM Pretendard",sans-serif;-webkit-text-size-adjust:100%');
       outs.forEach(o => wrap.appendChild(o.el));
       const q = groups[0].root.getBoundingClientRect();
       const bg = 'rgb(' + A.pageRGB(clamp(q.left + 6, 1, innerWidth - 2), clamp(q.top + 6, 1, innerHeight - 2)).join(',') + ')';
-      return { html: wrap.outerHTML, width: W + 36, bg, lost };
+      let fontCss = '';
+      try { fontCss = await siteFonts(wrap.textContent || ''); } catch (e) { fontCss = ''; }
+      return { html: wrap.outerHTML, width: W + hp * 2, bg, lost, fontCss };
     }
     /* 찍는 곳 뒤의 채팅 배경 사진 (응답 안 사진은 아님) */
     async function findPhoto(ps) {
@@ -602,7 +735,7 @@
         const b = await build(ps);
         if (b.empty) { toast(S.marks.some(m => m.kind === 'del') ? '삭제 표시가 캡처할 부분을 전부 덮고 있어요. 표시를 눌러 푼 뒤 다시 해 주세요.' : '내용이 모두 삭제되었습니다.', 5000); return; }
         const photo = S.cfg.vis > 0 ? await findPhoto(ps) : '';
-        const r = await chrome.runtime.sendMessage({ type: 'shot', html: b.html, width: b.width, bg: b.bg, photo, vis: S.cfg.vis, vpad: S.cfg.vpad, name: fileName() });
+        const r = await chrome.runtime.sendMessage({ type: 'shot', html: b.html, width: b.width, bg: b.bg, photo, vis: S.cfg.vis, vpad: S.cfg.vpad, fontCss: b.fontCss || '', name: fileName() });
         if (!r || !r.ok) throw new Error((r && r.error) || '그리지 못했습니다');
         close();
         result(r, b.lost, !!photo);

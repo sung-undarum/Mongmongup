@@ -1534,29 +1534,36 @@
     pillWrap.appendChild(p);
     return (o[k] = p);
   }
-  /* 알약을 둘 세로 구간: 응답 목록을 담은 스크롤 상자 안, 그 위 · 아래를 덮는 사이트 막대(고정 · 붙박이 — 머리줄 · 입력 칸) 밖 */
+  /* 알약을 둘 세로 구간: 응답 목록을 담은 스크롤 상자 안, 그 위 · 아래를 덮는 사이트 막대(머리줄 · 방 머리 · 입력 칸) 밖.
+     1.13.10 — 고정 · 붙박이만 찾던 때는 목록 위에 겹쳐 놓은(absolute) 방 머리를 놓쳐 여기부터가 머리줄에 올라탔다 → 화면을 훑어 목록이 보이는 곳부터 */
   function pillBand(ms) {
-    let top = 0, bot = innerHeight;
+    let top = 0, bot = innerHeight, scBox = null;
     const m0 = ms.find(m => m.isConnected);
     for (let e = m0 && m0.parentElement; e && e !== document.body && e !== document.documentElement; e = e.parentElement) {
       let s = null; try { s = getComputedStyle(e); } catch (er) { break; }
-      if (/(auto|scroll|overlay)/.test(s.overflowY) && e.scrollHeight > e.clientHeight + 2) { const q = e.getBoundingClientRect(); top = Math.max(top, q.top); bot = Math.min(bot, q.bottom); break; }
+      if (/(auto|scroll|overlay)/.test(s.overflowY) && e.scrollHeight > e.clientHeight + 2) { const q = e.getBoundingClientRect(); top = Math.max(top, q.top); bot = Math.min(bot, q.bottom); scBox = e; break; }
     }
-    const cover = (x, y) => {
+    const sc = scBox;
+    /* 그 점이 응답 목록이 보이는 곳인가: 응답 글 · 응답을 품은 바탕(목록 · 틈)이면 예, 목록 스크롤 상자 안의 붙박이 · 고정 막대는 아니오.
+       그 밖(사이트 머리줄 · 방 머리 · 상태 줄 · 입력 칸 — 고정이든, 목록 위에 겹쳐 놓은 absolute 든, 그냥 줄이든)도 아니오 */
+    const listAt = (x, y) => {
       let e = null; try { e = document.elementsFromPoint(x, y).find(n => n !== host && !(host && host.contains(n))); } catch (er) { e = null; }
-      if (!e || e === document.body || e === document.documentElement) return null;
-      for (const m of ms) if (m === e || m.contains(e) || e.contains(m)) return null;   /* 응답 글 · 목록 바탕 */
-      for (let n = e; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
-        let p = ''; try { p = getComputedStyle(n).position; } catch (er) { p = ''; }
-        if (p === 'fixed' || p === 'sticky') return n.getBoundingClientRect();
+      if (!e || e === document.body || e === document.documentElement) return true;
+      for (const m of ms) if (m === e || m.contains(e) || e.contains(m)) return true;
+      if (sc && sc.contains(e)) {
+        for (let n = e; n && n !== sc; n = n.parentElement) { let p = ''; try { p = getComputedStyle(n).position; } catch (er) { p = ''; } if (p === 'fixed' || p === 'sticky') return false; }
+        return true;
       }
-      return null;
+      return false;
     };
+    /* 위에서부터 · 아래에서부터 훑어 목록이 처음 보이는 높이 (응답 글 기둥 가운데 · 왼쪽 안쪽) */
     const q0 = m0 ? m0.getBoundingClientRect() : null;
-    const xs = [innerWidth / 2]; if (q0 && q0.width) xs.push(clamp(q0.right + 60, 4, innerWidth - 4), clamp(q0.left + 20, 4, innerWidth - 4));
+    const xs = q0 && q0.width ? [clamp((q0.left + q0.right) / 2, 4, innerWidth - 4), clamp(q0.left + 24, 4, innerWidth - 4)] : [innerWidth / 2];
     for (const x of xs) {
-      for (let k = 0; k < 3; k++) { const q = cover(x, top + 2); if (!q || q.bottom <= top + 2 || q.bottom > innerHeight * 0.45) break; top = q.bottom; }
-      for (let k = 0; k < 3; k++) { const q = cover(x, bot - 2); if (!q || q.top >= bot - 2 || q.top < innerHeight * 0.55) break; bot = q.top; }
+      let y = top + 1; while (y < innerHeight * 0.45 && !listAt(x, y)) y += 5;
+      if (y < innerHeight * 0.45) top = Math.max(top, y);
+      let z = bot - 1; while (z > innerHeight * 0.55 && !listAt(x, z)) z -= 5;
+      if (z > innerHeight * 0.55) bot = Math.min(bot, z);
     }
     return { top, bot };
   }

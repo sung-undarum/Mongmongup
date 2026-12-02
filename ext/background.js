@@ -207,7 +207,7 @@ async function handle(msg, sender) {
     /* 스크린샷: 라벨 · 도구 막대가 만든 복제본을 오프스크린에서 그림으로(먼백업 글꼴을 심어) → 바로 내보내기와 같은 곳에 저장 */
     case 'shot': {
       const X = await extSettings();
-      const files = await toOffscreen({ type: 'mm-shot', html: msg.html, width: msg.width, bg: msg.bg, photo: msg.photo || '', vis: +msg.vis || 0, vpad: +msg.vpad || 0, name: msg.name, scale: X.quickScale || 2 });
+      const files = await toOffscreen({ type: 'mm-shot', html: msg.html, width: msg.width, bg: msg.bg, photo: msg.photo || '', vis: +msg.vis || 0, vpad: +msg.vpad || 0, fontCss: String(msg.fontCss || ''), name: msg.name, scale: X.quickScale || 2 });
       if (!Array.isArray(files) || !files.length) return { ok: false, error: '그리지 못했습니다' };
       let where = null, dirPerm = '';
       try { const r = await toOffscreen({ type: 'mm-savedir', kind: 'img', files }); if (r && r.ok) where = r.label; else if (r && r.reason === 'perm') dirPerm = r.name || '고른 폴더'; } catch (e) { where = null; }
@@ -291,6 +291,19 @@ async function handle(msg, sender) {
       await chrome.storage.local.set({ siterules: v }); return true;
     }
     /* 본문 사진: 페이지가 못 받은 사진(사진 서버가 다른 곳) — 긴 변 1600 까지 줄여 data: 로 */
+    /* 스크린샷에 심을 사이트 글꼴 — 페이지에서 못 받은 것만(다른 곳 글꼴 서버) */
+    case 'font-fetch': {
+      const u = String(msg.url || '');
+      if (!/^https?:\/\//.test(u)) return { error: 'url' };
+      const r = await fetch(u, { credentials: 'omit' });
+      if (!r.ok) return { error: 'HTTP ' + r.status };
+      const b = await r.blob();
+      if (b.size > 6e6) return { error: 'big' };
+      const by = new Uint8Array(await b.arrayBuffer()); let bin = '';
+      for (let i = 0; i < by.length; i += 0x8000) bin += String.fromCharCode.apply(null, by.subarray(i, i + 0x8000));
+      const mime = /^font\/(woff2|woff|ttf|otf)$/.test(msg.mime || '') ? msg.mime : 'font/woff2';
+      return { data: 'data:' + mime + ';base64,' + btoa(bin) };
+    }
     case 'img-fetch': {
       const u = String(msg.url || '');
       if (!/^https?:\/\//.test(u)) return { error: 'url' };
