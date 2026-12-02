@@ -344,7 +344,7 @@ function clipResponses(clip,paras){
 window.MM={
   ready:null,
   /* 앱 · 확장이 사이트가 할 줄 아는 것을 알 수 있게 — txSpeaker: 텍스트 발췌가 블록의 화자 표식(data-speaker)을 읽는다 */
-  caps:{txSpeaker:true,rules:true,assets:true,openClip:true,flush:true},
+  caps:{txSpeaker:true,rules:true,assets:true,openClip:true,flush:true,panels:true},
   /* 앱이 먼백업 창을 벗어날 때: 지금 판을 📁 모음에 남기고, 깃헙 연결돼 있으면 바뀐 것을 바로 올린다(떠날 때의 숨김과 같은 일) */
   flush:async function(){ await this.ready; await leaveSync(); return true; },
   /* 이미 떠 있는 페이지에서 새 글을 편집기로 연다 — 앱이 「발췌기로 이동」 마다 페이지를 처음부터 다시 열던 것(시작에 수 초)을 건너뛴다.
@@ -372,6 +372,17 @@ window.MM={
     S.doc.inl=(Array.isArray(S.doc.inl)?S.doc.inl:[]).concat(inl); S.doc.t=Date.now();
     saveDoc(); Hist.commit(); refreshAll();
     return inl.length;
+  },
+  /* 지금 열린 글에 사진 창(가장자리 사진)을 더한다 — 로판 뷰어앱 「배경 에셋 함께 내보내기」 가 그 방 배경 사진을 고른 쪽(위 · 아래 · 왼쪽 · 오른쪽)에.
+     문서 사진 창(doc.panels)과 같은 꼴 {id, side, size, fade, fadeSize, asset, ox, oy, zoom, filter} — ‘사진 추가’ 의 가장자리 ＋ 와 같다 */
+  addPanels:async function(panels){
+    await this.ready;
+    if(!Array.isArray(panels)||!panels.length) return 0;
+    const ok=panels.filter(p=>p&&p.asset&&/^(top|bottom|left|right)$/.test(p.side));
+    if(!ok.length) return 0;
+    S.doc.panels=(Array.isArray(S.doc.panels)?S.doc.panels:[]).concat(ok); S.doc.t=Date.now();
+    saveDoc(); Hist.commit(); refreshAll();
+    return ok.length;
   },
   /* 바로 내보내기 전에: 프로필이 없는 화자가 있는지 */
   analyze:async function(clip,o){
