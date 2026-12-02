@@ -207,7 +207,7 @@ function themeEditor(box){
     {p:'text.pgap',l:'문단 간격',t:'slider',min:0,max:3,step:.05,u:'em'},{p:'text.blank',l:'빈 줄 간격',t:'slider',min:0,max:3,step:.05,u:'em'},
     {p:'text.indent',l:'들여쓰기',t:'slider',min:0,max:4,step:.25,u:'em'},
     {p:'text.align',l:'정렬',t:'seg',opts:[['left','왼쪽'],['center','가운데'],['right','오른쪽'],['justify','양쪽']]},
-    {p:'text.color',l:'색',t:'color',extra:extra},
+    {p:'text.color',l:'색',t:'color',extra:extra,if:()=>th.layout!=='chat'},   /* 채팅 화면의 글자색은 아래 ‘채팅 색’ (말풍선마다) */
     {p:'text.cols',l:'단',t:'seg',opts:[[1,'1단'],[2,'2단'],[3,'3단']]},
     {p:'text.colGap',l:'단 사이',t:'slider',min:10,max:400,step:5,u:'px',if:g=>g('text.cols')>1},
     {p:'hr.style',l:'구분선 (---)',t:'seg',opts:[['line','선'],['dots','별표'],['space','빈칸']]}
@@ -295,7 +295,7 @@ function themeEditor(box){
   ],gart);
   if(th.layout==='chat'){
     const gch=G('채팅 색 (전부)','chat');
-    form(['bg','barBg','barC','meBg','meC','youBg','youC','nameC','timeC','dateBg','dateC','inputBg'].map(k=>({p:'chat.'+k,l:{bg:'바탕',barBg:'윗줄 바탕',barC:'윗줄 글자',meBg:'내 말풍선',meC:'내 글자',youBg:'상대 말풍선',youC:'상대 글자',nameC:'이름',timeC:'시각',dateBg:'날짜 띠',dateC:'날짜 글자',inputBg:'입력 칸'}[k],t:'color'})).concat([{p:'chat.avR',l:'얼굴 모양',t:'seg',opts:[['50%','동그라미'],['38%','둥근 네모'],['10%','네모']]}]),gch);
+    form(['bg','barBg','barC','meBg','meC','youBg','youC','nameC','timeC','dateBg','dateC','inputBg'].map(k=>({p:'chat.'+k,l:{bg:'바탕',barBg:'윗줄 바탕',barC:'윗줄 글자',meBg:'내 말풍선',meC:'내 글자',youBg:'상대 말풍선',youC:'상대 글자',nameC:'이름',timeC:'시각',dateBg:'날짜 띠',dateC:'날짜 글자',inputBg:'입력 칸'}[k],t:'color'})).concat([{p:'chat.sysC',l:'가운데 글',t:'color',empty:true,emptyLabel:'자동'},{p:'chat.avR',l:'얼굴 모양',t:'seg',opts:[['50%','동그라미'],['38%','둥근 네모'],['10%','네모']]}]),gch);
   }
   if(th.layout==='memo'){
     const gm=G('메모 색 (전부)','memo');
