@@ -339,12 +339,12 @@
   function imgRows(ranged) {
     const L = cfg.labels || {}, favs = (cfg.pick !== false && cfg.favs) || [];
     if (!themeSel || !favs.some(f => f.id === themeSel)) themeSel = favs.some(f => f.id === cfg.quickTheme) ? cfg.quickTheme : (favs[0] ? favs[0].id : '');
-    /* 한 줄: [★ 테마 ▾] | 프로필들 — 테마는 펼쳐 놓지 않고 눌러서 고른다 */
+    /* 한 줄: [테마 ▾] | 프로필들 — 테마는 펼쳐 놓지 않고 눌러서 고른다 */
     const pr = row();
     const cur = favs.find(f => f.id === themeSel);
     if (cur) {
       const dd = btn('', () => themeMenu(dd, favs), 'chip dd' + (favs.length > 1 ? '' : ' one'));
-      dd.innerHTML = '<b>★</b><span class="nm">' + esc(cur.name) + '</span>' + (favs.length > 1 ? '<i class="cv">▼</i>' : '');
+      dd.innerHTML = '<span class="nm">' + esc(cur.name) + '</span>' + (favs.length > 1 ? '<i class="cv">▼</i>' : '');
       dd.title = '내보낼 테마' + (favs.length > 1 ? ' — 눌러서 고르기' : '');
       pr.appendChild(dd); pr.appendChild(el2('span', 'sep'));
     } else pr.appendChild(el2('span', 'lab', '프로필'));
@@ -359,7 +359,7 @@
     let m = box.querySelector('.ddl'); if (m) { m.remove(); return; }
     if (favs.length < 2) return;
     m = el2('div', 'ddl');
-    favs.forEach(f => { const o = btn('', () => { themeSel = f.id; show(lastRect, lastRanged, true); }, 'ddo' + (f.id === themeSel ? ' on' : '')); o.innerHTML = '<b>★</b>&nbsp;' + esc(f.name) + (f.id === cfg.quickTheme ? '<small>기본</small>' : ''); m.appendChild(o); });
+    favs.forEach(f => { const o = btn('', () => { themeSel = f.id; show(lastRect, lastRanged, true); }, 'ddo' + (f.id === themeSel ? ' on' : '')); o.innerHTML = esc(f.name) + (f.id === cfg.quickTheme ? '<small>기본</small>' : ''); m.appendChild(o); });
     box.appendChild(m);
     const br = box.getBoundingClientRect(), ar = a.getBoundingClientRect(), mh = m.offsetHeight;
     m.style.left = Math.round(ar.left - br.left) + 'px';

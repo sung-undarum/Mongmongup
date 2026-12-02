@@ -8,7 +8,7 @@ function parseFor(doc){
   const rules=readRules();
   const k=doc.raw.length+'|'+hash(doc.raw)+'|'+JSON.stringify(p)+'|'+Chars.sig()+'|'+rulesSig(rules);
   if(PCache.k===k) return PCache.v;
-  const v=parseDoc(doc.raw,{fmt:p.fmt,mode:p.mode,split:p.lines,thought:p.thought,details:p.details,ooc:p.ooc,md:p.md,brk:p.brk,known:known,rules:rules});
+  const v=parseDoc(doc.raw,{fmt:p.fmt,mode:p.mode,split:p.lines,thought:p.thought,details:p.details,ooc:p.ooc,md:p.md,brk:p.brk,prose:p.prose,known:known,rules:rules});
   PCache={k:k,v:v};
   return v;
 }
@@ -886,6 +886,20 @@ function buildPage(blocks,ctx,pi,total){
     else if(bx.fill&&bx.fill.on&&!(bi===0&&canvasFill)) bleed={l:pad.l,r:pad.r};
     else if(bi===0&&canvasFill){ const m=+FB.inset||0; bleed={l:Math.max(0,cp.l-m),r:Math.max(0,cp.r-m)}; }
     if(th.layout!=='chat'&&th.layout!=='memo') inlInto(flow,ctx,bi===0,bi===(two?1:0),bleed);
+    /* 여러 단(2단 펼침 등): 미리보기에서 고른 자리(doc.colBr = 그 문단부터 다음 단)에서 넘긴다 — 장마다 단 수 - 1 곳까지, 나머지는 고르게 */
+    if(flow.classList.contains('cols')&&Array.isArray(ctx.doc.colBr)&&ctx.doc.colBr.length){
+      const want=new Set(ctx.doc.colBr), seen=new Set(), max=(+th.text.cols||2)-1; let n=0, first=true;
+      Array.prototype.forEach.call(flow.children,function(ch){
+        const k=ch.getAttribute('data-k'); if(!k) return;
+        if(seen.has(k)) return; seen.add(k);
+        if(!first&&want.has(k)&&n<max){
+          /* 그 문단 앞에 붙은 글 사이 사진이 있으면 사진부터 다음 단으로 */
+          let t=ch; while(t.previousElementSibling&&t.previousElementSibling.hasAttribute('data-inl')) t=t.previousElementSibling;
+          t.style.breakBefore='column'; ch.setAttribute('data-colbr','1'); n++;
+        }
+        first=false;
+      });
+    }
     box.appendChild(flow);
     boxes.appendChild(box);
   });

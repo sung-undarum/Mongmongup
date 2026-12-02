@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.3-9ff558df (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.5-ae1f8e0b (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.3-9ff558df';
+const VERSION='1.13.5-ae1f8e0b';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -130,6 +130,7 @@ const ICONS={
   ym:'<path d="M3.5 12H8M16 12h4.5"/><rect x="8" y="7.5" width="8" height="9" rx="1.5"/>',
   yb:'<path d="M4 20h16"/><rect x="8" y="7.5" width="8" height="9" rx="1.5"/>',
   ratio:'<rect x="4" y="6" width="16" height="12" rx="1.5"/><path d="M15 18v-4h5"/>',
+  cols:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16M6.5 8.5h3M6.5 12h3M6.5 15.5h3M14.5 8.5h3M14.5 12h3M14.5 15.5h2"/>',
   reset:'<path d="M4.5 9.5h9a5.5 5.5 0 1 1 0 11H8.5"/><path d="m8.5 5.5-4 4 4 4"/>',
   tsize:'<path d="M3 18 8 5.5h1L14 18M5 13.5h7"/><path d="M15.5 18l3-7.5h.8l3 7.5M16.6 15.5h4.6"/>',
   gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>'
@@ -1230,9 +1231,24 @@ function makeKeys(blocks){
 }
 
 /* opt: {fmt, split:'line'|'blank', mode:'auto'|'quote'|'asterisk'|'none', thought, details, ooc, known:[chars], rules:[예시로 배운 읽는 방법]} */
+/* 줄글로 간주(내용 칸의 켬/끔): 대사 · 지문 · 화자를 가르지 않고 글 그대로 — 줄마다 문단(빈 줄은 문단 사이),
+   별표(*)만 걷는다. 이름 · 따옴표 · 뜻풀이 · OOC 걷기 같은 읽기는 하지 않는다 */
+function parseProse(raw,opt){
+  let s=String(raw||'');
+  if(/data-rofan-export|class=["']rofan-block/.test(s)||(/^\s*</.test(s)&&/<\/(p|div|span|em|br)\b/i.test(s))) s=htmlToMarked(s);
+  s=s.replace(/\*+/g,'');
+  const blocks=[]; let gap=false;
+  s.split('\n').forEach(function(L){
+    const t=L.trim();
+    if(!t){ gap=blocks.length>0; return; }
+    blocks.push({type:'p',kind:'x',who:'',text:t,segs:[{k:'x',s:t}],gap:gap,explicit:false,lead:''}); gap=false;
+  });
+  return {fmt:'text',mode:'none',prose:true,blocks:makeKeys(blocks),names:[]};
+}
 function parseDoc(raw,opt){
   opt=opt||{};
   raw=String(raw||'').replace(/\r\n?/g,'\n').replace(/ /g,' ');
+  if(opt.prose) return parseProse(raw,opt);   /* 줄글로 간주 */
   if(opt.fmt!=='html') raw=splitHeads(raw);
   let fmt=opt.fmt&&opt.fmt!=='auto'?opt.fmt:detectFmt(raw);
   const known=opt.known||[];
@@ -2578,7 +2594,7 @@ function parseFor(doc){
   const rules=readRules();
   const k=doc.raw.length+'|'+hash(doc.raw)+'|'+JSON.stringify(p)+'|'+Chars.sig()+'|'+rulesSig(rules);
   if(PCache.k===k) return PCache.v;
-  const v=parseDoc(doc.raw,{fmt:p.fmt,mode:p.mode,split:p.lines,thought:p.thought,details:p.details,ooc:p.ooc,md:p.md,brk:p.brk,known:known,rules:rules});
+  const v=parseDoc(doc.raw,{fmt:p.fmt,mode:p.mode,split:p.lines,thought:p.thought,details:p.details,ooc:p.ooc,md:p.md,brk:p.brk,prose:p.prose,known:known,rules:rules});
   PCache={k:k,v:v};
   return v;
 }
@@ -3456,6 +3472,20 @@ function buildPage(blocks,ctx,pi,total){
     else if(bx.fill&&bx.fill.on&&!(bi===0&&canvasFill)) bleed={l:pad.l,r:pad.r};
     else if(bi===0&&canvasFill){ const m=+FB.inset||0; bleed={l:Math.max(0,cp.l-m),r:Math.max(0,cp.r-m)}; }
     if(th.layout!=='chat'&&th.layout!=='memo') inlInto(flow,ctx,bi===0,bi===(two?1:0),bleed);
+    /* 여러 단(2단 펼침 등): 미리보기에서 고른 자리(doc.colBr = 그 문단부터 다음 단)에서 넘긴다 — 장마다 단 수 - 1 곳까지, 나머지는 고르게 */
+    if(flow.classList.contains('cols')&&Array.isArray(ctx.doc.colBr)&&ctx.doc.colBr.length){
+      const want=new Set(ctx.doc.colBr), seen=new Set(), max=(+th.text.cols||2)-1; let n=0, first=true;
+      Array.prototype.forEach.call(flow.children,function(ch){
+        const k=ch.getAttribute('data-k'); if(!k) return;
+        if(seen.has(k)) return; seen.add(k);
+        if(!first&&want.has(k)&&n<max){
+          /* 그 문단 앞에 붙은 글 사이 사진이 있으면 사진부터 다음 단으로 */
+          let t=ch; while(t.previousElementSibling&&t.previousElementSibling.hasAttribute('data-inl')) t=t.previousElementSibling;
+          t.style.breakBefore='column'; ch.setAttribute('data-colbr','1'); n++;
+        }
+        first=false;
+      });
+    }
     box.appendChild(flow);
     boxes.appendChild(box);
   });
@@ -4862,6 +4892,8 @@ const Preview={
     if(S.ui.mark) return;
     document.body.classList.toggle('m-edit',!!(S.ui.pageEdit||S.ui.panel||S.ui.rgn));
     if(S.ui.pageEdit){ this.pageEdit(); return; }
+    if(S.ui.colEdit&&!(+TH().text.cols>1&&/^(prose|log)$/.test(TH().layout))) S.ui.colEdit=false;
+    if(S.ui.colEdit){ this.colEdit(o); return; }
     if(S.ui.inl){ this.inlEdit(); return; }
     if(S.ui.rgn){ this.rgnEdit(); return; }
     if(S.ui.ttl){ this.ttlEdit(); return; }
@@ -4900,6 +4932,53 @@ const Preview={
     if(S.ui.sel) this.handles();
     if(S.ui.editTheme&&!S.ui.sel&&!S.ui.panel) this.boxDrag();
     this.overflow();
+  },
+  /* 여러 단(2단 펼침 등): 단을 끊을 자리 — 문단 사이마다 ‘여기서 다음 단’, 끊은 자리를 다시 누르면 풀린다.
+     이 장에서 끊을 수 있는 곳은 단 수 - 1 곳 (2단이면 한 곳 — 다른 자리를 누르면 그리로 옮긴다) */
+  colEdit:function(o){
+    const pg=this.page, sc=Preview.scale, cols=+TH().text.cols||2;
+    const flow=$('.mm-flow.cols',pg);
+    const rows=[];
+    if(flow) Array.prototype.forEach.call(flow.children,function(n){
+      const k=n.getAttribute('data-k'); if(!k) return;
+      const r=Preview.rectOf(n), p=rows[rows.length-1];
+      if(p&&p.k===k){ p.b=Math.max(p.b,r.y+r.h); return; }
+      rows.push({k:k,n:n,x:r.x,w:r.w,t:r.y,b:r.y+r.h});
+    });
+    const keys=rows.map(r=>r.k), br=(S.doc.colBr||[]).filter(k=>keys.indexOf(k)>=0);
+    const setBr=function(next){
+      change(function(d){ const other=(d.colBr||[]).filter(k=>keys.indexOf(k)<0); const all=other.concat(next); if(all.length) d.colBr=all; else delete d.colBr; });
+      bgBar();
+    };
+    for(let j=1;j<rows.length;j++){
+      const a=rows[j-1], c=rows[j];
+      const forced=c.n.getAttribute('data-colbr')==='1', newCol=c.x>a.x+10;
+      const y=newCol?c.t-12:(a.b+c.t)/2;
+      const g=el('button','col-gap'+(forced?' on':newCol?' auto':''),'<i></i><b>'+(forced?'여기서 다음 단 ✕':newCol?'지금 여기서 넘어감':'여기서 다음 단')+'</b>');
+      g.title=forced?'누르면 이 자리 끊기를 풀어요 (고르게 나눔)':'이 문단부터 다음 단으로';
+      g.style.left=(c.x*sc)+'px'; g.style.width=(c.w*sc)+'px'; g.style.top=(y*sc-12)+'px';
+      on(g,'click',function(){
+        if(forced){ setBr(br.filter(k=>k!==c.k)); return; }
+        let nb=br.filter(k=>k!==c.k);
+        while(nb.length>=cols-1){   /* 끊을 곳이 꽉 찼으면 가장 가까운 끊기를 옮긴다 */
+          const ci=keys.indexOf(c.k); let bi=0, bd=1e9;
+          nb.forEach((k,i)=>{ const dd=Math.abs(keys.indexOf(k)-ci); if(dd<bd){ bd=dd; bi=i; } });
+          nb.splice(bi,1);
+        }
+        nb.push(c.k); nb.sort((x,y)=>keys.indexOf(x)-keys.indexOf(y));
+        setBr(nb);
+      });
+      o.appendChild(g);
+    }
+    const bar=el('div','pnl-bar col-bar');
+    bar.appendChild(el('span','pnl-hint',flow&&rows.length>1?(br.length?'이 장: 직접 끊음 '+br.length+'곳':'이 장: 고르게 나눔')+' — 문단 사이를 누르세요':'이 장은 나눌 문단이 없어요'));
+    const au=el('button',null,'고르게'); au.title='이 장의 단 끊기를 풀고 자동으로 고르게 나누기'; au.disabled=!br.length;
+    on(au,'click',()=>setBr([]));
+    const dn=el('button','pri','완료'); on(dn,'click',()=>{ S.ui.colEdit=false; Preview.overlays(); bgBar(); });
+    bar.appendChild(au); bar.appendChild(dn);
+    o.appendChild(bar);
+    bar.style.left=Math.max(6,(pg.offsetWidth*sc-bar.offsetWidth)/2)+'px'; bar.style.top='8px';
+    clampBar(bar);
   },
   /* 카톡 · 메모: 글 · 대사 사이마다 ＋ (그 자리에 사진), 넣은 사진에는 ✕ · 폭 */
   /* 사진 추가 첫 단계: 가운데 ‘＋ 문단 내 삽입’ */
@@ -6690,6 +6769,16 @@ function paneContent(){
   on(ta,'input',()=>{ srcTyping=true; upd(); });
   box.appendChild(ta);
   const acts=el('div','src-acts');
+  /* 맨 왼쪽: 줄글로 간주 — 켜면 대사 · 지문을 나누지 않고 글 그대로(줄바꿈 그대로, 별표만 걷기). 글마다 기억 */
+  { const pw=el('label','prose-tg');
+    pw.appendChild(UI.toggle(!!(doc.parse&&doc.parse.prose),function(v){
+      change(d=>{ d.parse=d.parse||{}; if(v) d.parse.prose=true; else delete d.parse.prose; });
+      paneContentList(); srcHead();
+      toast(v?'줄글로 읽습니다 — 대사 · 지문을 나누지 않고 글 그대로(별표만 걷음)':'대사 · 지문을 다시 나눠 읽습니다');
+    }));
+    pw.appendChild(el('span',null,'줄글로 간주'));
+    pw.title='켜면 대사 · 지문 · 화자를 나누지 않고 붙여넣은 글 그대로 — 줄바꿈은 그대로, 별표(*)만 걷습니다';
+    acts.appendChild(pw); }
   acts.appendChild(UI.btn(ico('paste')+'붙여넣기',()=>pasteFromClipboard(),'ghost sm'));
   acts.appendChild(UI.btn(ico('file')+'파일 열기',async()=>{ const f=await pickFile('.txt,.html,.htm,.md,text/*'); if(!f) return; const t=await readFile(f,'text'); loadText(t,f.name.replace(/\.[^.]+$/,'')); },'ghost sm'));
   acts.appendChild(UI.btn('새로 시작',async()=>{ if(S.doc.raw&&!(await Modal.confirm('새로 시작할까요?','지금 글과 표시 · 스티커 · 나누기를 비웁니다. (되돌리기로 살릴 수 있습니다)','비우기'))) return; srcSnap(); if(typeof XHist!=='undefined') await XHist.touchNow(); const t=S.doc.theme, ts=S.doc.themeSet; S.doc=newDoc(''); S.doc.theme=t; S.doc.themeSet=ts; S.page=0; saveDoc(); Hist.commit(); refreshAll(); },'ghost sm'));
@@ -7192,6 +7281,18 @@ function bgBar(){
   rp.title='발췌 이미지 비율 바꾸기';
   on(rp,'click',()=>{ if(S.ui.pageEdit){ S.ui.pageEdit=false; Preview.overlays(); Preview.under(); bgBar(); } else openPageEdit(); });
   b.appendChild(rp);
+  /* 여러 단 테마(2단 펼침 등): 단 나누기 — 누르면 미리보기의 문단 사이를 눌러 어디서 다음 단으로 넘길지 */
+  if(+th.text.cols>1&&(th.layout==='prose'||th.layout==='log')){
+    const n=(S.doc.colBr||[]).length;
+    const cb=el('button','bgdot pic cols'+(S.ui.colEdit?' on':''),'<i>'+ico('cols')+'</i><span>단 나누기 · '+(n?'직접':'자동')+'</span>');
+    cb.title='어디서 다음 단으로 넘길지 정하기 — 누르고 미리보기의 문단 사이를 누르세요';
+    on(cb,'click',function(){
+      S.ui.colEdit=!S.ui.colEdit;
+      if(S.ui.colEdit){ S.ui.pageEdit=false; S.ui.addPhoto=false; S.ui.addInl=false; toast('문단 사이 가로줄을 누르면 그 문단부터 다음 단으로 넘어갑니다'); }
+      Preview.overlays(); Preview.under(); bgBar();
+    });
+    b.appendChild(cb);
+  }
   /* 사진이 들어가는 테마: 사진 변경 (기본 사진이 있는 테마는 되돌리기도) */
   const slots=Themes.slots(th); let resetPh=null;
   if(slots.length){
@@ -12332,7 +12433,7 @@ const XHist={
   /* 지금 글을 모음에 (고칠 때마다 — 같은 발췌는 마지막 판으로 덮어씀) */
   touch:debounce(function(){ XHist.saveNow(); },1500),
   saveNow:async function(){
-    if(ENV.offscreen||ENV.popup) return;
+    if(ENV.offscreen) return;   /* 확장앱 편집 창에서 고친 발췌도 📁 모음에 (사이트와 같게) */
     const d=S.doc; if(!d||!d.id||!String(d.raw||'').trim()) return;
     /* 지금 판을 바로 찍어 둔다 — 기다리는 사이 글이 통째로 바뀌어도(새 글 붙여넣기) 앞 발췌는 앞 글 그대로 */
     const e=XHist.entry(d);
@@ -12821,7 +12922,6 @@ async function boot(){
   wire();
   let tab='content'; try{ tab=localStorage.getItem('mm.tab')||'content'; }catch(e){}
   if(ENV.manage) tab='settings';
-  if(ENV.popup&&tab==='settings') tab='style';
   setTab(tab);
   refreshAll();
   saveDoc();
@@ -12836,7 +12936,7 @@ async function boot(){
     if(lib.siterules&&!ENV.offscreen) Backup.auto();   /* 확장앱이 새로 배운 사이트 규칙도 깃헙에 */
   });
   Store.after=()=>Backup.auto();
-  if(!ENV.popup) setTimeout(()=>Backup.visit(),1200);
+  setTimeout(()=>Backup.visit(),1200);   /* 확장앱 편집 창도 사이트처럼 들어올 때 깃헙 확인 */
   if(ENV.manage){
     if(/save/.test(location.hash)){ const g=$$('.sv-row')[0]; if(g) g.scrollIntoView({block:'center'}); }
     else if(/rules/.test(location.hash)){ const g=$('#rulesGrp'); if(g){ g.classList.add('open'); g.scrollIntoView(); } }
@@ -12846,7 +12946,6 @@ async function boot(){
 }
 function wire(){
   $$('#tabs button').forEach(b=>on(b,'click',()=>setTab(b.getAttribute('data-tab'))));
-  if(ENV.popup){ const st=$('#tabs [data-tab="style"]'); if(st) st.textContent='간단 편집'; }
   on($('#btnRailL'),'click',()=>{ document.body.classList.toggle('rail-l-off'); requestAnimationFrame(()=>{ if(Preview.page){ Preview.fit(); Preview.overlays(); } }); });
   on($('#btnUndo'),'click',()=>Hist.undo()); on($('#btnRedo'),'click',()=>Hist.redo());
   /* 폰: 배율 줄 왼쪽 같은 줄의 되돌리기 · 다시 실행 (상단 줄에는 자리가 없다) */
