@@ -7,11 +7,11 @@
 저장소 맨 위가 그대로 웹사이트(GitHub Pages)이자 크롬 확장앱 폴더다.
 확장앱(MV3)은 인라인 스크립트를 막으므로 JS 는 늘 app.js 한 파일로 뺀다.
 """
+import hashlib
 import json
 import os
 import re
 import sys
-import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'src')
@@ -27,12 +27,23 @@ def write(path, text):
         f.write(text)
 
 
+def stamp(js_files):
+    """빌드 표시: 확장 판 + 원본 내용 지문(앞 8자리). 시각을 쓰지 않아 같은 원본이면 어디서 빌드해도 같은 결과 —
+    두 작업 브랜치를 합칠 때 만든 파일(app.js · app.css · index.html)이 빌드 시각 때문에 부딪치지 않는다."""
+    h = hashlib.sha1()
+    for p in [('js', f) for f in js_files] + [('app.css',), ('render.css',), ('index.html',)]:
+        h.update(read(SRC, *p).encode('utf-8')); h.update(b'\0')
+    h.update(read(ROOT, 'tools', 'ksx1001.b64').encode('utf-8'))
+    man = json.loads(read(ROOT, 'manifest.json'))
+    return '%s-%s' % (man.get('version', '0'), h.hexdigest()[:8])
+
+
 def main():
-    ver = time.strftime('%Y%m%d.%H%M', time.gmtime())
+    js_files = sorted(f for f in os.listdir(os.path.join(SRC, 'js')) if f.endswith('.js'))
+    ver = stamp(js_files)
     render_css = re.sub(r'/\*.*?\*/', '', read(SRC, 'render.css'), flags=re.S)
     render_css = re.sub(r'\n\s*\n+', '\n', render_css).strip()
     ksx = read(ROOT, 'tools', 'ksx1001.b64').strip()
-    js_files = sorted(f for f in os.listdir(os.path.join(SRC, 'js')) if f.endswith('.js'))
     body = '\n'.join(read(SRC, 'js', f) for f in js_files)
     body = (body.replace('__RENDER_CSS__', json.dumps(render_css, ensure_ascii=False))
                 .replace('__KSX__', ksx)
