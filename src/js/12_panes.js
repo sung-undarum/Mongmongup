@@ -316,12 +316,27 @@ function bgBar(){
   /* 사진 창(테마 것 · 더한 것)이 있으면: 그라데이션 얹기 켜고 끄기 */
   const pans=(th.panels||[]).map(p=>({fade:docPhoto(S.doc,S.doc.theme,p.slot).fade||p.fade})).concat((S.doc.panels||[]).map(p=>({fade:p.fade})));
   if(pans.length){
+    /* 글자 대신 아이콘 켜고 끄기 — 막대가 두 줄을 넘지 않게 */
     const onF=pans.every(p=>p.fade&&p.fade!=='none');
-    b.appendChild(tgl('그라데이션',onF,()=>{
+    b.appendChild(tgi('grad','그라데이션',onF,()=>{
       const v=onF?'none':'end';
       change(d=>{ d.photoAdj=d.photoAdj||{}; (th.panels||[]).forEach(p=>{ const k=photoAdjKey(d.theme,p.slot); d.photoAdj[k]=Object.assign({},d.photoAdj[k]||{},{fade:v}); }); (d.panels||[]).forEach(p=>{ p.fade=v; if(v!=='none'&&!p.fadeSize) p.fadeSize=45; }); });
       bgBar();
     },'사진 창 안쪽 가장자리를 바탕으로 번지게'));
+    /* 흑백: 테마의 사진 효과(반쪽 사진은 흑백)를 끄고 켠다 */
+    const effs=(th.panels||[]).map(p=>docPhoto(S.doc,S.doc.theme,p.slot).filter||p.filter||'none').concat((S.doc.panels||[]).map(p=>p.filter||'none'));
+    const onM=effs.every(f=>f&&f!=='none');
+    b.appendChild(tgi('mono','흑백',onM,()=>{
+      change(d=>{
+        d.photoAdj=d.photoAdj||{};
+        (th.panels||[]).forEach(p=>{
+          const k=photoAdjKey(d.theme,p.slot), base=p.filter||'none', want=onM?'none':(base!=='none'?base:'mono');
+          const a=Object.assign({},d.photoAdj[k]||{}); if(want===base) delete a.filter; else a.filter=want; d.photoAdj[k]=a;
+        });
+        (d.panels||[]).forEach(p=>{ p.filter=onM?'none':'mono'; });
+      });
+      bgBar();
+    },'사진 창 흑백 켜고 끄기'));
   }
   /* 테두리: PC통신은 바깥 창, 테두리 테마는 선 */
   const T=th.term||{};
@@ -332,6 +347,8 @@ function bgBar(){
     const rs=el('button','bgdot pic reset','<i>'+ico('reset')+'</i><span>기본 설정</span>');
     rs.title='이 테마를 처음대로 (넣은 사진은 그대로)'; on(rs,'click',()=>resetTheme()); b.appendChild(rs);
   }
+  /* 아이콘만 있는 켜고 끄기 (켜지면 파란 바탕) */
+  function tgi(icon,label,v,fn,title){ const t=el('button','bgdot ico'+(v?' on':''),'<i>'+ico(icon)+'</i>'); t.title=(title||label)+' — '+(v?'켜짐':'꺼짐'); t.setAttribute('aria-label',label); t.setAttribute('role','switch'); t.setAttribute('aria-checked',!!v); on(t,'click',fn); return t; }
   function tgl(label,v,fn,title){ const t=el('button','bgdot tg'+(v?' on':''),'<span class="sw"></span><span>'+label+'</span>'); t.title=title||label; t.setAttribute('role','switch'); t.setAttribute('aria-checked',!!v); on(t,'click',fn); return t; }
   if(!S.ui.bgOpen) return;
   const pill=el('div','bgpill');
@@ -557,10 +574,18 @@ async function applyTheme(id){
 /* ---------- 꾸미기 (테마 안에서 바꾸는 값 — 테마마다 기억) ---------- */
 /* '@qmode' = 대사 따옴표: 그대로 / 넣기 / 빼기 (넣기면 모양을 고른다) */
 function ovGet(p){
+  if(p==='@imode') return TH().text.indentMode||'auto';
   if(p==='@qmode'){ const q=TH().dlg.quote; return q==='auto'?'auto':q==='keep'?'keep':q==='none'?'none':'add'; }
   return getPath(TH(),p);
 }
 function ovSet(p,v,live){
+  /* '@imode' = 들여쓰기: 자동(따옴표가 붙는 테마는 넣기) / 넣기 / 빼기 — 넣기를 고르면 폭이 0 이면 1em 으로 */
+  if(p==='@imode'){
+    const id=S.doc.theme;
+    Themes.setOv(id,'text.indentMode',v);
+    if(v==='on'&&!(+TH().text.indent>0)) Themes.setOv(id,'text.indent',1);
+    Hist.commit(); scheduleRender(); refreshOvNote(); stySums(); return;
+  }
   if(p==='@qmode'){
     const id=S.doc.theme, q=TH().dlg.quote;
     if(v==='add'){ Themes.setOv(id,'dlg.quote',/^(curly|straight|corner|dcorner)$/.test(q)?q:'curly'); Themes.setOv(id,'dlg.addq',true); }
@@ -651,13 +676,15 @@ function paneStyle(){
 
   /* ── 글 ── */
   cat('글');
-  sec('text','txt','글자',t=>fontLabel(t.text.font)+' · '+t.text.size+'px · '+(ALIGN_NAMES[t.text.align]||'왼쪽'),function(b){
+  sec('text','txt','글자',t=>fontLabel(t.text.font)+' · '+t.text.size+'px · '+(ALIGN_NAMES[t.text.align]||'왼쪽')+(L==='prose'&&indentEm(t)>0?' · 들여쓰기':''),function(b){
     UI.form([
       {p:'text.font',l:'글꼴',t:'font'},
       {p:'text.size',l:'크기',t:'slider',min:10,max:80,step:1,u:'px'},
       {p:'text.lh',l:'행간',t:'slider',min:1,max:3,step:.05},
       {p:'text.pgap',l:'문단 간격',t:'slider',min:0,max:3,step:.05,u:'em'},
       {p:'text.align',l:'정렬',t:'seg',opts:[['left','왼쪽'],['center','가운데'],['right','오른쪽'],['justify','양쪽']]},
+      {p:'@imode',l:'들여쓰기',t:'seg',opts:[['auto','자동'],['on','넣기'],['off','빼기']],if:()=>L==='prose',hint:'자동: 이름 · 프사가 안 보이는(따옴표가 붙는) 테마는 넣습니다'},
+      {p:'text.indent',l:'들여쓰기 폭',t:'slider',min:.25,max:4,step:.25,u:'em',if:g=>L==='prose'&&g('@imode')==='on'},
       {p:'text.color',l:'글자 색',t:'color',extra:extra}
     ],ovGet,ovSet,b);
     more('text',b,[

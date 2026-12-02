@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.8.6-0b6b3cd1 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.8.7-2ca3ad01 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.8.6-0b6b3cd1';
+const VERSION='1.8.7-2ca3ad01';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -103,6 +103,8 @@ const ICONS={
   copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
   flip:'<path d="M12 3v18M8 7L3 12l5 5zM16 7l5 5-5 5z"/>',
   trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  grad:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 4v16"/><path d="M12.2 4v16" stroke-opacity=".6"/><path d="M15.8 4v16" stroke-opacity=".3"/>',
+  mono:'<circle cx="12" cy="12" r="8.2"/><path d="M12 3.8a8.2 8.2 0 0 1 0 16.4z" fill="currentColor" stroke="none"/>',
   folder:'<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.2h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
   grid:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/>',
   save:'<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
@@ -1438,7 +1440,7 @@ const T0={
   panels:[],
   box:{w:0,auto:'',ah:'center',av:'middle',x:0,y:0,color:'',pad:{t:0,r:0,b:0,l:0},fill:{on:false,color:'#ffffff',op:.88,radius:20,bw:0,bc:'#000000',mode:'text',inset:56}},
   box2:{on:false,w:0,ah:'left',av:'bottom',x:0,y:0,color:'',pad:{t:0,r:0,b:0,l:0},fill:{on:false,color:'#ffffff',op:.88,radius:20,bw:0,bc:'#000000'}},
-  text:{font:'pretendard',size:30,lh:1.8,ls:-.02,weight:400,halo:false,blend:'',align:'left',color:'#2a2a2e',pgap:.6,blank:.9,cols:1,colGap:80,indent:0},
+  text:{font:'pretendard',size:30,lh:1.8,ls:-.02,weight:400,halo:false,blend:'',align:'left',color:'#2a2a2e',pgap:.6,blank:.9,cols:1,colGap:80,indent:0,indentMode:'auto'},
   md:{mode:'style',b:true,i:true,s:true,u:true,wv:true,hl:true},
   split:{mode:'auto',lines:'line',thought:true},
   dlg:{color:'#1d1d1f',bold:false,italic:false,op:1,quote:'auto',addq:false,bub:false,tint:false,bubBg:'#f2f2f5',bubC:'',bubR:18,bubBw:0,bubBc:'#dddddd',bubPx:.75,bubPy:.45},
@@ -2701,6 +2703,16 @@ function regionTh(f){
 
 /* 대사 따옴표 ‘자동’: 이름이나 프사가 보이는 테마는 빼고, 둘 다 안 보이면 넣는다 */
 function quoteAutoAdds(th){ return th.layout==='memo'||!(th.sp.name||th.sp.avatar); }
+/* 들여쓰기 ‘자동’: 따옴표가 저절로 붙는 테마(이름 · 프사가 안 보이는 테마)는 넣는다(정한 폭, 없으면 1em).
+   이름 · 프사가 보이는 테마는 테마 본래 폭(대개 0) — 꾸미기에서 넣기로 정했던 폭은 자동에서 쓰지 않는다.
+   넣기 = 정한 폭(없으면 1em), 빼기 = 0 */
+function indentEm(th){
+  const t=th.text||{}, m=t.indentMode||'auto', w=+t.indent||0;
+  if(m==='off') return 0;
+  if(m==='on') return w||1;
+  if(quoteAutoAdds(th)) return w||1;
+  return +(((Themes.base(th.id)||{}).text||{}).indent)||0;
+}
 function quoteStyle(th){
   if(th.dlg.quote!=='auto') return [th.dlg.quote,th.dlg.addq];
   return quoteAutoAdds(th)?['addkeep',true]:['none',false];
@@ -3393,7 +3405,7 @@ function setVars(page,th){
   v['--f-ui']=Fonts.stack('pretendard');
   v['--fs']=t.size+'px'; v['--lh']=t.lh; v['--ls']=(t.ls||0)+'em'; v['--fw']=t.weight||400;
   v['--c-text']=t.color;
-  v['--pgap']=t.pgap+'em'; v['--gap-blank']=t.blank+'em'; v['--indent']=(t.indent||0)+'em';
+  v['--pgap']=t.pgap+'em'; v['--gap-blank']=t.blank+'em'; v['--indent']=indentEm(th)+'em';
   /* 지문끼리 · 사진과 글 사이 여백: 행간을 늘리면 같은 비율로 늘고(테마 기본 행간 기준), 줄 사이(행간)보다 좁아지지 않는다 */
   const B0=(Themes.base(th.id)||{}).text||{}, lh0=+B0.lh||+T0.text.lh||+t.lh||1.8, lhN=+t.lh||lh0, f=lhN/lh0, lead=Math.max(0,lhN-1);
   const sc=g=>(+Math.max((+g||0)*f,lead).toFixed(4))+'em', pg=+t.pgap||0, pb=pg+(+t.blank||0);
@@ -6261,12 +6273,27 @@ function bgBar(){
   /* 사진 창(테마 것 · 더한 것)이 있으면: 그라데이션 얹기 켜고 끄기 */
   const pans=(th.panels||[]).map(p=>({fade:docPhoto(S.doc,S.doc.theme,p.slot).fade||p.fade})).concat((S.doc.panels||[]).map(p=>({fade:p.fade})));
   if(pans.length){
+    /* 글자 대신 아이콘 켜고 끄기 — 막대가 두 줄을 넘지 않게 */
     const onF=pans.every(p=>p.fade&&p.fade!=='none');
-    b.appendChild(tgl('그라데이션',onF,()=>{
+    b.appendChild(tgi('grad','그라데이션',onF,()=>{
       const v=onF?'none':'end';
       change(d=>{ d.photoAdj=d.photoAdj||{}; (th.panels||[]).forEach(p=>{ const k=photoAdjKey(d.theme,p.slot); d.photoAdj[k]=Object.assign({},d.photoAdj[k]||{},{fade:v}); }); (d.panels||[]).forEach(p=>{ p.fade=v; if(v!=='none'&&!p.fadeSize) p.fadeSize=45; }); });
       bgBar();
     },'사진 창 안쪽 가장자리를 바탕으로 번지게'));
+    /* 흑백: 테마의 사진 효과(반쪽 사진은 흑백)를 끄고 켠다 */
+    const effs=(th.panels||[]).map(p=>docPhoto(S.doc,S.doc.theme,p.slot).filter||p.filter||'none').concat((S.doc.panels||[]).map(p=>p.filter||'none'));
+    const onM=effs.every(f=>f&&f!=='none');
+    b.appendChild(tgi('mono','흑백',onM,()=>{
+      change(d=>{
+        d.photoAdj=d.photoAdj||{};
+        (th.panels||[]).forEach(p=>{
+          const k=photoAdjKey(d.theme,p.slot), base=p.filter||'none', want=onM?'none':(base!=='none'?base:'mono');
+          const a=Object.assign({},d.photoAdj[k]||{}); if(want===base) delete a.filter; else a.filter=want; d.photoAdj[k]=a;
+        });
+        (d.panels||[]).forEach(p=>{ p.filter=onM?'none':'mono'; });
+      });
+      bgBar();
+    },'사진 창 흑백 켜고 끄기'));
   }
   /* 테두리: PC통신은 바깥 창, 테두리 테마는 선 */
   const T=th.term||{};
@@ -6277,6 +6304,8 @@ function bgBar(){
     const rs=el('button','bgdot pic reset','<i>'+ico('reset')+'</i><span>기본 설정</span>');
     rs.title='이 테마를 처음대로 (넣은 사진은 그대로)'; on(rs,'click',()=>resetTheme()); b.appendChild(rs);
   }
+  /* 아이콘만 있는 켜고 끄기 (켜지면 파란 바탕) */
+  function tgi(icon,label,v,fn,title){ const t=el('button','bgdot ico'+(v?' on':''),'<i>'+ico(icon)+'</i>'); t.title=(title||label)+' — '+(v?'켜짐':'꺼짐'); t.setAttribute('aria-label',label); t.setAttribute('role','switch'); t.setAttribute('aria-checked',!!v); on(t,'click',fn); return t; }
   function tgl(label,v,fn,title){ const t=el('button','bgdot tg'+(v?' on':''),'<span class="sw"></span><span>'+label+'</span>'); t.title=title||label; t.setAttribute('role','switch'); t.setAttribute('aria-checked',!!v); on(t,'click',fn); return t; }
   if(!S.ui.bgOpen) return;
   const pill=el('div','bgpill');
@@ -6502,10 +6531,18 @@ async function applyTheme(id){
 /* ---------- 꾸미기 (테마 안에서 바꾸는 값 — 테마마다 기억) ---------- */
 /* '@qmode' = 대사 따옴표: 그대로 / 넣기 / 빼기 (넣기면 모양을 고른다) */
 function ovGet(p){
+  if(p==='@imode') return TH().text.indentMode||'auto';
   if(p==='@qmode'){ const q=TH().dlg.quote; return q==='auto'?'auto':q==='keep'?'keep':q==='none'?'none':'add'; }
   return getPath(TH(),p);
 }
 function ovSet(p,v,live){
+  /* '@imode' = 들여쓰기: 자동(따옴표가 붙는 테마는 넣기) / 넣기 / 빼기 — 넣기를 고르면 폭이 0 이면 1em 으로 */
+  if(p==='@imode'){
+    const id=S.doc.theme;
+    Themes.setOv(id,'text.indentMode',v);
+    if(v==='on'&&!(+TH().text.indent>0)) Themes.setOv(id,'text.indent',1);
+    Hist.commit(); scheduleRender(); refreshOvNote(); stySums(); return;
+  }
   if(p==='@qmode'){
     const id=S.doc.theme, q=TH().dlg.quote;
     if(v==='add'){ Themes.setOv(id,'dlg.quote',/^(curly|straight|corner|dcorner)$/.test(q)?q:'curly'); Themes.setOv(id,'dlg.addq',true); }
@@ -6596,13 +6633,15 @@ function paneStyle(){
 
   /* ── 글 ── */
   cat('글');
-  sec('text','txt','글자',t=>fontLabel(t.text.font)+' · '+t.text.size+'px · '+(ALIGN_NAMES[t.text.align]||'왼쪽'),function(b){
+  sec('text','txt','글자',t=>fontLabel(t.text.font)+' · '+t.text.size+'px · '+(ALIGN_NAMES[t.text.align]||'왼쪽')+(L==='prose'&&indentEm(t)>0?' · 들여쓰기':''),function(b){
     UI.form([
       {p:'text.font',l:'글꼴',t:'font'},
       {p:'text.size',l:'크기',t:'slider',min:10,max:80,step:1,u:'px'},
       {p:'text.lh',l:'행간',t:'slider',min:1,max:3,step:.05},
       {p:'text.pgap',l:'문단 간격',t:'slider',min:0,max:3,step:.05,u:'em'},
       {p:'text.align',l:'정렬',t:'seg',opts:[['left','왼쪽'],['center','가운데'],['right','오른쪽'],['justify','양쪽']]},
+      {p:'@imode',l:'들여쓰기',t:'seg',opts:[['auto','자동'],['on','넣기'],['off','빼기']],if:()=>L==='prose',hint:'자동: 이름 · 프사가 안 보이는(따옴표가 붙는) 테마는 넣습니다'},
+      {p:'text.indent',l:'들여쓰기 폭',t:'slider',min:.25,max:4,step:.25,u:'em',if:g=>L==='prose'&&g('@imode')==='on'},
       {p:'text.color',l:'글자 색',t:'color',extra:extra}
     ],ovGet,ovSet,b);
     more('text',b,[

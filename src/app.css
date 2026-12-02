@@ -593,6 +593,12 @@ html.dark .toast{background:rgba(240,240,245,.95);color:#1b1b1d}
 .bgdot.pic i{display:grid;place-items:center;background:var(--fill);box-shadow:none}
 .bgdot.pic svg{width:14px;height:14px}
 .bgdot.txt{padding:0 12px}
+/* 아이콘만 있는 켜고 끄기: 꺼지면 옅게, 켜지면 파란 바탕 */
+.bgdot.ico{padding:0 4px}
+.bgdot.ico i{display:grid;place-items:center;background:var(--fill);box-shadow:none;color:var(--label)}
+.bgdot.ico svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.bgdot.ico.on{box-shadow:var(--shadow-1)}
+.bgdot.ico.on i{background:var(--accent);color:#fff}
 .bgdot.reset{color:var(--accent)}
 .bgdot.reset i{background:color-mix(in srgb,var(--accent) 14%,transparent)}
 .bgc.auto{box-shadow:inset 0 0 0 .5px rgba(0,0,0,.25)}
