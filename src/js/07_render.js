@@ -8,7 +8,7 @@ function parseFor(doc){
   const rules=readRules();
   const k=doc.raw.length+'|'+hash(doc.raw)+'|'+JSON.stringify(p)+'|'+Chars.sig()+'|'+rulesSig(rules);
   if(PCache.k===k) return PCache.v;
-  const v=parseDoc(doc.raw,{fmt:p.fmt,mode:p.mode,split:p.lines,thought:p.thought,details:p.details,ooc:p.ooc,md:p.md,known:known,rules:rules});
+  const v=parseDoc(doc.raw,{fmt:p.fmt,mode:p.mode,split:p.lines,thought:p.thought,details:p.details,ooc:p.ooc,md:p.md,brk:p.brk,known:known,rules:rules});
   PCache={k:k,v:v};
   return v;
 }
@@ -28,11 +28,32 @@ function leadFmt(P){
   const sep=top(sepN), q=top(qN);
   return (P._lf={sep:sep==null?null:sep,q:q||''});
 }
+/* ---------- 번역(뜻풀이) 잇기 — 자동으로 붙지 않은 외국어 대사에 손으로 ----------
+   bov[k].glossFrom = 다른 문단 열쇠(그 문단 글을 번역으로 — 그 문단은 그림에서 빠진다) · gloss = 직접 쓴 번역 · noGloss = 자동 번역 끄기.
+   원본 글은 그대로라 언제든 되돌린다 */
+function glossTextOf(b){ const t=String((b&&b.text)||'').trim(); const m=GLOSS_WRAP.exec(t); return (m?m[1]:t).trim(); }
+function glossInfo(doc,b,byKey){
+  const o=(doc.bov||{})[b.key]||{};
+  if(o.noGloss) return {g:'',src:'off'};
+  if(o.glossFrom&&byKey[o.glossFrom]) return {g:glossTextOf(byKey[o.glossFrom]),src:'link',from:o.glossFrom};
+  if(o.gloss) return {g:String(o.gloss),src:'own'};
+  return b.gloss?{g:b.gloss,src:'auto'}:{g:'',src:''};
+}
+/* 번역으로 이어 쓴 문단 → 그 대사 열쇠 */
+function glossLinked(doc,byKey){
+  const m={}, bov=doc.bov||{};
+  Object.keys(bov).forEach(function(k){ const o=bov[k], f=o&&o.glossFrom; if(f&&byKey[f]&&byKey[k]&&!o.hide&&!m[f]) m[f]=k; });
+  return m;
+}
+function isForeignLine(t){ const k=scriptMix(t); return k.fo>=1&&k.ko/(k.ko+k.fo)<.3; }
 function docBlocks(doc){
   const P=parseFor(doc), out=[];
+  const byKey={}; P.blocks.forEach(b=>{ byKey[b.key]=b; });
+  const used=glossLinked(doc,byKey);
   P.blocks.forEach(function(b){
     const o=doc.bov&&doc.bov[b.key];
     if(o&&o.hide) return;
+    if(used[b.key]) return;   /* 다른 대사의 번역으로 이은 문단 */
     let x=b;
     if(o&&(o.kind||o.who!=null)){
       x=Object.assign({},b);
@@ -50,6 +71,11 @@ function docBlocks(doc){
           if(x.segs) x.segs=[{k:x.segs[0].k==='x'?'x':'d',s:x.text}];
         }
       }
+    }
+    if(o&&(o.noGloss||o.glossFrom||o.gloss)){
+      if(x===b) x=Object.assign({},b);
+      const gi=glossInfo(doc,b,byKey);
+      if(gi.g) x.gloss=gi.g; else delete x.gloss;
     }
     out.push(x);
   });

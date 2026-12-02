@@ -499,6 +499,44 @@ window.MM={
     return out;
   },
   reload:async function(){ await loadLibrary(); },
+  /* 확장 스크린샷: 사이트 글의 복제본(모양을 글자 그대로 옮긴 것) → 먼백업 프리텐다드를 심은 SVG → 캔버스 → PNG.
+     바탕색 · 배경 사진(vis: 0 사진 없음 ~ 1 사진 그대로) · 위아래 여백 */
+  shot:async function(o){
+    await this.ready;
+    o=o||{};
+    const dp=new DOMParser().parseFromString('<!doctype html><html><body>'+String(o.html||'')+'</body></html>','text/html');
+    dp.querySelectorAll('script,iframe,object,embed,link,meta,style,base,form,frame,frameset').forEach(n=>n.remove());
+    dp.querySelectorAll('*').forEach(function(n){ Array.from(n.attributes).forEach(function(a){ const k=a.name.toLowerCase(); if(/^on/.test(k)||((k==='src'||k==='href'||k==='xlink:href')&&!/^data:image\//i.test(a.value))) n.removeAttribute(a.name); }); });
+    const pad=Math.max(0,Math.min(150,+o.vpad||0));
+    const box=document.createElement('div'); box.style.cssText='display:inline-block;padding:'+pad+'px 0;margin:0;background:transparent;line-height:normal';
+    Array.from(dp.body.childNodes).forEach(n=>box.appendChild(document.importNode(n,true)));
+    const host=exportHost(); host.appendChild(box);
+    await raf(); await raf();
+    const w=Math.max(1,Math.ceil(box.getBoundingClientRect().width)), h=Math.max(1,Math.ceil(box.getBoundingClientRect().height));
+    const fontCss=await Fonts.embed(['pretendard'],box.textContent||'');
+    const s=fitScale(w,h,+o.scale||2), W=Math.round(w*s), H=Math.round(h*s);
+    const xml=new XMLSerializer().serializeToString(box);
+    const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'"><foreignObject x="0" y="0" width="'+W+'" height="'+H+'">'+
+      '<div xmlns="http://www.w3.org/1999/xhtml" style="width:'+w+'px;height:'+h+'px;transform:scale('+s+');transform-origin:0 0;-webkit-text-size-adjust:100%">'+
+      '<style>'+xmlText(fontCss)+'</style>'+xml+'</div></foreignObject></svg>';
+    const im=new Image(); im.decoding='sync';
+    try{ await new Promise((res,rej)=>{ im.onload=res; im.onerror=()=>rej(new Error('svg')); im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg); }); try{ await im.decode(); }catch(e){} }
+    finally{ box.remove(); try{ host.remove(); }catch(e){} }
+    const c=document.createElement('canvas'); c.width=W; c.height=H;
+    const g=c.getContext('2d');
+    g.fillStyle=o.bg||'#ffffff'; g.fillRect(0,0,W,H);
+    const vis=Math.max(0,Math.min(1,+o.vis||0));
+    if(o.photo&&vis>0){
+      try{
+        const p=await loadImage(o.photo), k=Math.max(W/p.naturalWidth,H/p.naturalHeight), pw=p.naturalWidth*k, ph=p.naturalHeight*k;
+        g.drawImage(p,(W-pw)/2,(H-ph)/2,pw,ph);
+        g.globalAlpha=1-vis; g.fillStyle=o.bg||'#ffffff'; g.fillRect(0,0,W,H); g.globalAlpha=1;
+      }catch(e){}
+    }
+    g.drawImage(im,0,0,W,H);
+    const blob=await canvasToBlob(c,'image/png');
+    return [{name:safeFile(o.name||'스크린샷.png'),url:await blobToDataUrl(blob),w:W,h:H}];
+  },
   /* 확장 바로 내보내기: 관리 화면에서 고른 폴더가 있고 권한이 살아 있으면 거기에 (묻지 않는다 — 안 되면 확장이 다운로드 폴더로) */
   saveToDir:async function(files,kind){
     await this.ready;
