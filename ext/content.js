@@ -159,6 +159,7 @@
       'button.pill{position:fixed;height:24px;padding:0 11px;border-radius:99px;background:#0a84ff;color:#fff;font:700 11.5px/24px -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.28),0 0 0 1.5px rgba(255,255,255,.9);z-index:2}' +
       'button.pill:hover{background:#2a94ff}button.pill.to{background:#ff9f0a;color:#1c1c1e}button.pill.to:hover{background:#ffb340}' +
       'button.pill.st{background:#ffd43b;color:#1c1c1e;font-weight:700}button.pill.st:hover{background:#ffe066}' +
+      'button.pill.en{background:#ffd43b;color:#1c1c1e}' +
       /* 마우스가 올라간 응답: 그 응답 쪽을 가리키는 동그란 화살표 · 다른 응답의 알약은 조금 흐리게 */
       'button.pill{transition:opacity .12s,transform .12s}.pills.phov button.pill:not(.hv){opacity:.5}button.pill.hv{transform:scale(1.05)}' +
       '.parr{position:fixed;width:24px;height:24px;border-radius:99px;display:grid;place-items:center;pointer-events:none;background:#0a84ff;color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.28),0 0 0 1.5px rgba(255,255,255,.9);animation:parr .14s ease-out}' +
@@ -1405,7 +1406,7 @@
     }
     const sel = getSelection(); if (sel) sel.removeAllRanges(); rangeNow = null;
     if (box) box.hidden = true; clipNow = null; clearHL(); shownSig = '';
-    rng = { step: 1, start: null, startMsg: null, pills: mode === 'msg' };
+    rng = { step: 1, start: null, startMsg: null, end: null, endMsg: null, endKey: null, endFirst: false, pills: mode === 'msg' };
     rangeHint();
     if (rng.pills) pillsOn(); else pillsOff();
   }
@@ -1413,11 +1414,13 @@
     if (!rng) return;
     const other = rng.pills ? ['직접 설정', () => rangeMode('free')] : (msgNodes().length || (!isCrack && !(rule && rule.messages)) ? ['응답 단위', () => rangeMode('msg')] : null);
     const bs = [];
-    if (rng.step === 2) bs.push(['← 시작 다시', () => { rng.step = 1; rng.start = null; rng.startMsg = null; clearHL(); rangeHint(); pillsDraw(); }]);
+    if (rng.step === 2) bs.push([rng.endFirst ? '← 끝 다시' : '← 시작 다시', rangeReset]);
     if (other) bs.push(other);
     const tail = isCoarse() ? ' <i>· 스크롤해도 돼요 · 폰은 길게 눌러 고르기</i>' : ' <i>· 스크롤해도 돼요 · Esc 그만두기</i>';
     const w0 = warn ? '<span class="warn">' + warn + '</span><br>' : '';
-    if (rng.pills) hint(w0 + (rng.step === 1 ? '<b>시작</b> — 응답 옆 <b>여기부터</b>를 누르거나, 시작할 글을 드래그하세요' : '<b>끝</b> — 끝낼 응답의 <b>여기까지</b>를 누르거나, 끝낼 글을 드래그하세요') + tail, bs);
+    if (rng.pills) hint(w0 + (rng.step === 1 ? '<b>시작 · 끝</b> — 응답 옆 <b>여기부터</b>(시작)나 <b>여기까지</b>(끝)를 먼저 누르거나, 시작할 글을 드래그하세요'
+      : rng.endFirst ? '<b>시작</b> — 끝을 골랐어요. 시작할 응답의 <b>여기부터</b>를 누르거나, 시작할 글을 드래그하세요'
+      : '<b>끝</b> — 끝낼 응답의 <b>여기까지</b>를 누르거나, 끝낼 글을 드래그하세요') + tail, bs);
     else hint(w0 + (rng.step === 1 ? '<b>시작 위치</b> — 시작할 글을 드래그하세요 <i>(누르면 그 문단 처음부터)</i>' : '시작을 잡았어요. <b>끝 위치</b>까지 내려가 드래그하세요 <i>(누르면 그 문단 끝까지)</i>') + tail, bs);
   }
   /* 고르는 중에 방식만 바꾸기 (잡아 둔 시작은 그대로) */
@@ -1537,9 +1540,9 @@
   function pillFor(m, k) {
     let o = pillMap.get(m); if (!o) { o = {}; pillMap.set(m, o); }
     if (o[k]) return o[k];
-    const lab = k === 'from' ? '여기부터' : k === 'to' ? '여기까지' : '시작 ✓';
-    const p = btn(lab, () => pillClick(m, k), 'pill' + (k === 'to' ? ' to' : k === 'st' ? ' st' : ''));
-    p.title = k === 'from' ? '이 응답부터' : k === 'to' ? '이 응답까지' : '누르면 시작을 다시 골라요';
+    const lab = k === 'from' ? '여기부터' : k === 'to' ? '여기까지' : k === 'en' ? '끝 ✓' : '시작 ✓';
+    const p = btn(lab, () => pillClick(m, k), 'pill' + (k === 'to' ? ' to' : k === 'st' ? ' st' : k === 'en' ? ' st en' : ''));
+    p.title = k === 'from' ? '이 응답부터' : k === 'to' ? '이 응답까지' : k === 'en' ? '누르면 끝을 다시 골라요' : '누르면 시작을 다시 골라요';
     p.addEventListener('mousedown', e => e.preventDefault());
     p.addEventListener('mouseenter', () => pillHover(m));
     pillWrap.appendChild(p);
@@ -1586,18 +1589,24 @@
     let minY = 4, maxY = vh - 4;
     { const b = pillBand(ms); minY = Math.max(minY, b.top + 6); maxY = Math.min(maxY, b.bot - 6); }
     if (hintEl && !hintEl.hidden) { const hb = hintEl.getBoundingClientRect(); if (hb.height) { if (hb.top < vh / 2) minY = Math.max(minY, hb.bottom + 6); else maxY = Math.min(maxY, hb.top - 6); } }
-    if (rng.step === 2) startFix(ms);
+    if (rng.step === 2) { if (rng.endFirst) endFix(ms); else startFix(ms); }
     let si = rng.startMsg ? ms.indexOf(rng.startMsg) : -1;
     if (rng.step === 2 && si < 0 && rng.start) { const m = msgOf(rng.start.node, ms); si = m ? ms.indexOf(m) : -1; }
+    let ei = rng.endMsg ? ms.indexOf(rng.endMsg) : -1;
+    if (rng.endFirst && ei < 0 && rng.end) { const m = msgOf(rng.end.node, ms); ei = m ? ms.indexOf(m) : -1; }
     const rows = [], A = 30;   /* A: 화살표 자리 (원 24 + 틈) — 늘 비워 둬서 마우스를 올려도 알약이 움직이지 않게 */
     let arr = null;
     ms.forEach((m, i) => {
       const r = textRect(m);
       if (!r || (!r.width && !r.height) || r.bottom < minY || r.top > maxY) return;
-      const kinds = rng.step === 1 ? ['from'] : (i === si && rng.startMsg === m ? ['st', 'to'] : i >= si ? ['to'] : ['from']);
+      const kinds = rng.step === 1 ? ['from', 'to']
+        : rng.endFirst ? (i === ei && rng.endMsg === m ? ['from', 'en'] : i <= ei ? ['from'] : ['to'])
+        : (i === si && rng.startMsg === m ? ['st', 'to'] : i >= si ? ['to'] : ['from']);
       const vt = Math.max(r.top, minY), vb = Math.min(r.bottom, maxY);
       const ps = kinds.map(k => { const p = pillFor(m, k); used.add(p); return { k, p, w: p.offsetWidth || 72, h: p.offsetHeight || 24 }; });
-      const W = ps.reduce((s, q) => s + q.w, 0) + (ps.length - 1) * 6, H = ps[0].h;
+      /* 처음(둘 다 고를 수 있을 때): 여기부터 아래에 여기까지 — 위아래로 */
+      const stack = rng.step === 1 && ps.length === 2;
+      const W = stack ? Math.max(ps[0].w, ps[1].w) : ps.reduce((s, q) => s + q.w, 0) + (ps.length - 1) * 6, H = stack ? ps[0].h + 4 + ps[1].h : ps[0].h;
       /* 응답 옆(오른쪽, 자리가 없으면 왼쪽) — 시작 알약은 응답 위쪽, 끝 알약은 아래쪽. 둘 다면 나란히 */
       let x, side = true, dir;
       if (r.right + 10 + A + W <= vw - 6) { x = r.right + 10 + A; dir = 'l'; }
@@ -1608,7 +1617,8 @@
       if (side) y = lone ? clamp(vb - H, vt, maxY - H) : clamp(vt, minY, maxY - H);
       else { y = lone ? clamp(r.bottom + 3, minY, maxY - H) : clamp(r.top - H - 3, minY, maxY - H); dir = y > r.top ? 'u' : 'd'; }   /* 좁은 화면: 응답 위 · 아래 틈에 */
       const x0 = x, hv = m === pillHov;
-      ps.forEach(q => { q.p.style.left = Math.round(x) + 'px'; q.p.style.top = Math.round(y) + 'px'; q.p.classList.toggle('hv', hv); x += q.w + 6; });
+      if (stack) ps.forEach((q, j) => { q.p.style.left = Math.round(dir === 'r' ? x + W - q.w : x) + 'px'; q.p.style.top = Math.round(y + (j ? ps[0].h + 4 : 0)) + 'px'; q.p.classList.toggle('hv', hv); });
+      else ps.forEach(q => { q.p.style.left = Math.round(x) + 'px'; q.p.style.top = Math.round(y) + 'px'; q.p.classList.toggle('hv', hv); x += q.w + 6; });
       rows.push({ m, t: Math.min(vt, y) - 4, b: Math.max(vb, y + H) + 4, l: Math.min(r.left, x0 - A) - 16, r: Math.max(r.right, x0 + W) + 16 });
       if (hv) arr = { x: dir === 'r' ? x0 + W + 6 : x0 - A, y: y + (H - 24) / 2, dir, k: ps[0].k };
     });
@@ -1625,10 +1635,45 @@
   function pillClick(m, k) {
     if (!rng) return;
     if (!m.isConnected) { pillsDraw(); return; }
-    if (k === 'st') { rng.step = 1; rng.start = null; rng.startMsg = null; clearHL(); rangeHint(); pillsDraw(); return; }
-    if (k === 'from') { rangeStart({ node: m, offset: 0 }, m); return; }
+    if (k === 'st' || k === 'en') { rangeReset(); return; }
+    if (k === 'from') {
+      if (rng.step === 2 && rng.endFirst) { rangeFinish({ node: m, offset: 0 }, rng.end, null); return; }   /* 끝을 먼저 골랐으면 시작을 고르는 순간 범위 */
+      rangeStart({ node: m, offset: 0 }, m); return;
+    }
+    if (rng.step === 1) { rangeEndFirst({ node: m, offset: m.childNodes.length }, m); return; }   /* 여기까지를 먼저 */
     const r = textRect(m);
     rangeFinish(rng.start, { node: m, offset: m.childNodes.length }, r);
+  }
+  /* 처음부터 다시(시작 · 끝 모두 풀기) */
+  function rangeReset() {
+    if (!rng) return;
+    rng.step = 1; rng.start = null; rng.startMsg = null; rng.end = null; rng.endMsg = null; rng.endKey = null; rng.endFirst = false;
+    clearHL(); rangeHint(); pillsDraw();
+  }
+  /* 끝을 먼저 고르기 — 그 위 응답에 여기부터(또는 시작할 글 드래그) */
+  function rangeEndFirst(pos, msg, dragged) {
+    rng.end = pos; rng.endMsg = msg || null; rng.endKey = posKey(pos); rng.step = 2; rng.endFirst = true;
+    rng.start = null; rng.startMsg = null;
+    endHL(pos, msg, dragged);
+    const sel = getSelection(); if (sel) sel.removeAllRanges();
+    rangeHint(); pillsDraw();
+  }
+  function endHL(pos, msg, dragged) {
+    if (dragged && dragged.length && dragged.every(r => r.startContainer.isConnected && r.endContainer.isConnected)) { setHL('mm-start', dragged); return; }
+    try {
+      const r = document.createRange();
+      if (msg && msg.isConnected) r.selectNodeContents(msg); else r.setStart(pos.node, pos.node.nodeType === 3 ? Math.max(0, pos.offset - 24) : 0);
+      r.setEnd(pos.node, pos.offset);
+      setHL('mm-start', r);
+    } catch (e) { }
+  }
+  /* 사이트가 끝낸 응답을 새로 그렸으면 같은 자리를 다시 찾는다 */
+  function endFix(ms) {
+    if (!rng || !rng.end || (rng.end.node && rng.end.node.isConnected)) return true;
+    const p = posFind(rng.endKey, ms); if (!p) return false;
+    rng.end = p; if (rng.endMsg) rng.endMsg = msgOf(p.node, ms) || null;
+    endHL(p, rng.endMsg);
+    return true;
   }
   function rangeStart(pos, msg, dragged) {
     rng.start = pos; rng.step = 2; rng.startMsg = msg || null; rng.startKey = posKey(pos);
@@ -1660,6 +1705,10 @@
     const sel = getSelection();
     try {
       if (rng && a === rng.start && !startFix()) a = rng.start;
+      if (rng && rng.endFirst && b === rng.end) {
+        endFix(); b = rng.end;
+        if (!b || !b.node || !b.node.isConnected) { rangeHint('끝낸 응답을 화면에서 찾지 못했어요 — 내려가 그 응답이 다시 보이게 한 뒤 시작을 고르거나, ← 끝 다시'); return; }
+      }
       if (!a || !a.node || !a.node.isConnected) {
         /* 시작한 응답이 화면에서 내려갔다(사이트가 지난 응답을 치움) — 고르기는 그대로 두고 알린다 */
         if (rng) { rangeHint('시작한 응답을 화면에서 찾지 못했어요 — 위로 올려 그 응답이 다시 보이게 한 뒤 끝을 고르거나, ← 시작 다시'); return; }
@@ -1715,17 +1764,18 @@
       /* 끈 곳을 화면 차례 조각으로 — 뒤집어 그린 목록에서 여러 응답을 끌면 문서의 처음 · 끝이 화면의 처음 · 끝과 다르다 */
       dragged = (sel.anchorNode && sel.focusNode && spans({ node: sel.anchorNode, offset: sel.anchorOffset }, { node: sel.focusNode, offset: sel.focusOffset })) || [r];
       const vs = dragged[0], ve = dragged[dragged.length - 1];
-      pos = rng.step === 1 ? { node: vs.startContainer, offset: vs.startOffset } : { node: ve.endContainer, offset: ve.endOffset };
+      pos = rng.step === 1 || rng.endFirst ? { node: vs.startContainer, offset: vs.startOffset } : { node: ve.endContainer, offset: ve.endOffset };
     } else {
       if (rng.pills || !e || !(e.clientX || e.clientY)) return;   /* 응답 단위: 그냥 누르기는 넘긴다 (알약 · 드래그만) */
       /* 그냥 누르면 그 문단의 처음(시작점) · 끝(끝점)으로 */
       pos = caretAt(e.clientX, e.clientY);
       const n = pos && (pos.node.nodeType === 3 ? pos.node.parentElement : pos.node);
       const blk = n && n.closest && n.closest('p,li,blockquote,pre,h1,h2,h3,h4,h5,h6,td,div');
-      if (blk && blk !== document.body) pos = rng.step === 1 ? { node: blk, offset: 0 } : { node: blk, offset: blk.childNodes.length };
+      if (blk && blk !== document.body) pos = rng.step === 1 || rng.endFirst ? { node: blk, offset: 0 } : { node: blk, offset: blk.childNodes.length };
     }
     if (!pos || (host && host.contains(pos.node))) return;
     if (rng.step === 1) { rangeStart(pos, null, dragged); return; }
+    if (rng.endFirst) { rangeFinish(pos, rng.end, null); return; }
     rangeFinish(rng.start, pos, null);
   }
   /* 폰: 길게 눌러 고른 글 — 손을 떼고 선택이 멈추면 */
