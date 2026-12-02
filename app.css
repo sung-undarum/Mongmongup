@@ -1,4 +1,4 @@
-/* 먼백업 — 빌드 1.10.3-dba710bf */
+/* 먼백업 — 빌드 1.10.4-5b774ea3 */
 /* ══════════════════════════════════════════════════════════
    먼백업 — 앱 화면: 연회색 바탕 · 반투명 레일 · 12px 라운드.
    용지(발췌 이미지)는 render.css 가 따로 그린다.
@@ -744,6 +744,12 @@ textarea.art-in{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace
 .bgpill .sld{flex:1 1 140px;min-width:140px}
 .bgpill .bg-row{display:flex;align-items:center;gap:7px;flex:1 0 100%}
 .bgpill .bg-row .seg button{font-size:11.5px}
+.bgpill .print-row{flex-wrap:wrap}
+.bgpill .pcut{display:flex;align-items:center;gap:7px;flex:1 1 220px;min-width:200px}
+.bgpill .pcut .sld{flex:1 1 150px;min-width:150px;justify-content:flex-start}
+.bgpill .pcut .sld-track{max-width:240px}
+.bgpill .pcut .sld-track::before{top:11px;height:6px;background:var(--cutB,#b8b8b8);box-shadow:inset 0 0 0 .5px rgba(0,0,0,.3)}
+.bgpill .pcut .sld-fill{top:11px;height:6px;background:var(--cutA,#2a2a2a);opacity:1;border-radius:99px 0 0 99px}
 .photo-grid .emo-b{font-family:"MM Twemoji","Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;font-size:40px;line-height:1;background:var(--fill)}
 .emo{margin-top:14px}
 .emo .row{display:flex;gap:6px;align-items:center}

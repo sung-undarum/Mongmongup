@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.10.3-dba710bf (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.10.4-5b774ea3 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.10.3-dba710bf';
+const VERSION='1.10.4-5b774ea3';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -1868,6 +1868,15 @@ const PhotoDisk=(function(){
 function hexRgb(h){ const c=parseColor(h); return [c.r,c.g,c.b]; }
 const Photo={
   cache:{}, jobs:{},
+  /* 같은 사진 · 같은 효과의 바로 전 처리본 — 새 처리본을 만드는 동안 원본(색 사진)이나 빈 자리 대신 잠깐 보인다
+     (판화 색 · 계조를 바꿀 때 번쩍이지 않게). 효과 종류가 다르면 쓰지 않는다 */
+  last:{}, grp:{},
+  keep:function(g,k,v){
+    this.cache[k]=v; this.last[g]=v;
+    /* 같은 사진 · 같은 효과로 만든 처리본은 메모리에 몇 개만 (계조를 이리저리 끌면 쌓이므로) — 디스크 캐시에는 남는다 */
+    const a=this.grp[g]=(this.grp[g]||[]).filter(x=>x!==k); a.push(k);
+    while(a.length>6) delete this.cache[a.shift()];
+  },
   key:function(id,f){ return id+'|'+[f.filter,f.duoA,f.duoB,f.th,f.blur,f.bright,f.contrast,f.sat].join(','); },
   plain:function(f){ return (!f.filter||f.filter==='none')&&!+f.blur&&(+f.bright||100)===100&&(+f.contrast||100)===100&&(+f.sat||100)===100; },
   /* 동기: 준비된 처리본, 아직이면 원본을 주고 뒤에서 만든다 */
@@ -1877,20 +1886,21 @@ const Photo={
     const k=this.key(id,f);
     if(this.cache[k]) return this.cache[k];
     this.make(id,f).then(()=>{ if(typeof scheduleRender==='function') scheduleRender(); });
-    return raw;
+    return this.last[id+'|'+f.filter]||raw;
   },
   make:function(id,f){
     const k=this.key(id,f);
     if(this.cache[k]) return Promise.resolve(this.cache[k]);
     if(this.jobs[k]) return this.jobs[k];
     const self=this;
+    const g=id+'|'+f.filter;
     this.jobs[k]=PhotoDisk.get('m|'+k).then(function(hit){
-      if(hit){ self.cache[k]=hit; delete self.jobs[k]; return hit; }
+      if(hit){ self.keep(g,k,hit); delete self.jobs[k]; return hit; }
       return loadImage(Assets.url(id)).then(function(im){
         const c=toCanvas(im,2400);
         self.apply(c,f);
         const out=canvasOut(c,false,.93);
-        self.cache[k]=out; delete self.jobs[k];
+        self.keep(g,k,out); delete self.jobs[k];
         PhotoDisk.put('m|'+k,out);
         return out;
       });
@@ -1940,19 +1950,19 @@ const Photo={
     const k='U|'+url+'|'+this.key('',f||{});
     if(this.cache[k]) return this.cache[k];
     this.sampleUrlReady(url,f).then(()=>{ if(typeof scheduleRender==='function'&&!ENV.offscreen) scheduleRender(); });
-    return '';
+    return this.last['U|'+url+'|'+(f&&f.filter)]||'';
   },
   sampleUrlReady:function(url,f){
     const k='U|'+url+'|'+this.key('',f||{}), self=this;
     if(this.cache[k]) return Promise.resolve(this.cache[k]);
     if(this.urlJobs[k]) return this.urlJobs[k];
-    const dk='u|'+VERSION+'|'+k;   /* 사이트가 바뀌면 견본 사진도 바뀔 수 있다 */
+    const dk='u|'+VERSION+'|'+k, g='U|'+url+'|'+(f&&f.filter);   /* 사이트가 바뀌면 견본 사진도 바뀔 수 있다 */
     this.urlJobs[k]=PhotoDisk.get(dk).then(function(hit){
-      if(hit){ self.cache[k]=hit; delete self.urlJobs[k]; return hit; }
+      if(hit){ self.keep(g,k,hit); delete self.urlJobs[k]; return hit; }
       return loadImage(BASE+url).then(function(im){
         const c=toCanvas(im,1600);
         if(f&&!self.plain(f)) self.apply(c,f);
-        self.cache[k]=c.toDataURL('image/jpeg',.9); delete self.urlJobs[k];
+        self.keep(g,k,c.toDataURL('image/jpeg',.9)); delete self.urlJobs[k];
         if(f&&!self.plain(f)) PhotoDisk.put(dk,self.cache[k]);
         return self.cache[k];
       });
@@ -6471,6 +6481,14 @@ function bgFit(b){
 on(window,'resize',debounce(()=>bgFit($('#bgBar')),150));
 function bgBar(){
   const b=$('#bgBar'); if(!b) return;
+  /* 막대 안의 슬라이더(판화 계조 · 진하기 …)를 끄는 중이면 손을 뗀 뒤에 다시 만든다 — 끄는 사이 바뀐 값이 미리보기에 들어가며
+     막대를 새로 만들면 손잡이가 손에서 빠진다 */
+  if($('.sld.drag',b)){
+    if(!bgBar._later){ bgBar._later=true; const go=()=>{ off(); setTimeout(()=>{ if(bgBar._later) bgBar(); },0); }, off=()=>{ document.removeEventListener('pointerup',go,true); document.removeEventListener('pointercancel',go,true); };
+      document.addEventListener('pointerup',go,true); document.addEventListener('pointercancel',go,true); }
+    return;
+  }
+  bgBar._later=false;
   b.innerHTML='';
   if(!S.doc||!S.doc.raw.trim()){ b.hidden=true; return; }
   b.hidden=false;
@@ -6571,13 +6589,26 @@ function bgBar(){
       on(c,'click',()=>applyPrint(q[0],q[1])); pill.appendChild(c);
     });
     mySkinDots('print',function(bg,title,fn,onx,cls){ const c=el('button','bgc'+(onx?' on':'')+(cls?' '+cls:'')); c.title=title; c.setAttribute('aria-label',title); if(bg) c.style.background=bg; on(c,'click',fn); pill.appendChild(c); return c; });
-    const row=el('div','bg-row');
+    const row=el('div','bg-row print-row');
+    row.style.setProperty('--cutA',A); row.style.setProperty('--cutB',B);
     const pick=function(label,cur,fn){
       const w=el('button','pchip','<i></i><span>'+label+'</span>'); $('i',w).style.background=cur;
       on(w,'click',()=>Picker.open({value:cur,anchor:w,onInput:v=>{ $('i',w).style.background=v; fn(v); }}));
       row.appendChild(w);
     };
-    pick('어두운 색',A,v=>applyPrint(v,null,true)); pick('밝은 색',B,v=>applyPrint(null,v,true));
+    pick('어두운 색',A,v=>{ row.style.setProperty('--cutA',v); applyPrint(v,null,true); });
+    pick('밝은 색',B,v=>{ row.style.setProperty('--cutB',v); applyPrint(null,v,true); });
+    /* 계조: 사진의 어느 밝기에서 두 색으로 나눌지. 막대가 곧 그 결과 — 손잡이 왼쪽(더 어두운 곳)은 어두운 색, 오른쪽은 밝은 색.
+       오른쪽으로 끌수록 어두운 면이 넓어진다. (사진 효과를 ‘두 색 끊기’로 둔 판화에서만) */
+    const eff=docPhoto(S.doc,th.id,'bg').filter||th.bg.photo.filter;
+    if(eff==='thresh'){
+      const cut=el('span','pcut'); cut.appendChild(el('span','lbl','계조'));
+      const cv=th.bg.photo.th==null?50:+th.bg.photo.th;
+      const sl=UI.slider({min:5,max:95,step:1,value:cv,noSteps:true,onInput:v=>applyPrint(null,null,true,v),onChange:v=>applyPrint(null,null,false,v)});
+      sl.title='이 밝기보다 어두운 곳은 어두운 색, 밝은 곳은 밝은 색 — 오른쪽으로 끌수록 어두운 면이 넓어져요';
+      $('.num',sl).setAttribute('aria-label','계조 — 두 색으로 나누는 밝기');
+      cut.appendChild(sl); row.appendChild(cut);
+    }
     pill.appendChild(row);
     b.appendChild(pill); return;
   }
@@ -6710,17 +6741,17 @@ function mySkinChips(kind,row){
 }
 const PRINT_PRESETS=[['#2a2a2a','#b8b8b8','먹 · 회색'],['#111111','#f2f2f2','검정 · 흰색'],['#1c2340','#efe6d2','남색 · 크림'],['#3a2a1e','#e8d9bf','세피아'],
   ['#1f3329','#d9e6d3','숲'],['#3b1722','#f2d5dc','와인 · 분홍'],['#14315c','#cfe2f7','파랑 · 하늘']];
-/* 판화 두 색 바꾸기 — 끄는 중(live)이면 저장만 미룬다 */
-function applyPrint(a,b,live){
-  /* 색을 끄는 동안은 사진을 매번 다시 깎지 않게 잠깐 모았다가 */
-  if(live){
-    const q=applyPrint._p=applyPrint._p||{}; if(a) q.a=a; if(b) q.b=b;
-    clearTimeout(applyPrint._t); applyPrint._t=setTimeout(()=>{ const p=applyPrint._p; applyPrint._p=null; applyPrint(p.a,p.b,false); },220);
-    return;
-  }
+/* 판화 두 색 · 계조(나누는 밝기) 바꾸기 — 끄는 중(live)이면 저장만 미룬다 */
+function applyPrint(a,b,live,cut){
+  /* 색 · 계조를 끄는 동안은 사진을 매번 다시 깎지 않게 잠깐 모았다가 */
+  const q=applyPrint._p=applyPrint._p||{}; if(a) q.a=a; if(b) q.b=b; if(cut!=null) q.cut=cut;
+  clearTimeout(applyPrint._t);
+  if(live){ applyPrint._t=setTimeout(()=>applyPrint(null,null,false),220); return; }
+  applyPrint._p=null;
   const id=S.doc.theme;
-  if(a) Themes.setOv(id,'bg.photo.duoA',a);
-  if(b) Themes.setOv(id,'bg.photo.duoB',b);
+  if(q.a) Themes.setOv(id,'bg.photo.duoA',q.a);
+  if(q.b) Themes.setOv(id,'bg.photo.duoB',q.b);
+  if(q.cut!=null) Themes.setOv(id,'bg.photo.th',q.cut);
   themeCommit();
 }
 function themeCommit(){ Hist.commit(); scheduleRender(); favBar(); refreshOvNote(); if(S.ui.tab==='style') paneStyle(); if(S.ui.editTheme) refreshInspector(); }
