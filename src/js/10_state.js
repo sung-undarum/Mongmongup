@@ -7,7 +7,7 @@ const DEFAULT_SITES=['https://crack.wrtn.ai/*','https://rofan.ai/*','https://*.r
 const DROP_SITES=/^https:\/\/(chatgpt\.com|claude\.ai|gemini\.google\.com)\//;
 const SETTINGS0={
   defaultTheme:'plain', favs:['plain','novel','kakao','photo','log'], scale:2, fmt:'auto', author:'',
-  parse:{fmt:'auto',mode:'auto',lines:'line',thought:true,details:'keep',ooc:true,rules:[]},
+  parse:{fmt:'auto',mode:'auto',lines:'line',thought:true,details:'keep',ooc:true,rules:[],seps:[]},
   hlColors:['#FFE25A','#A8F0C6','#FFC2D6','#BFE0FF','#E2CCFF'],
   askPhoto:true,
   skins:{chat:[],memo:[],print:[]},      /* 내가 저장한 색 조합(채팅 · 메모 · 판화) */
@@ -22,6 +22,15 @@ const Set_={
 
 /* 예시로 배운 읽는 방법(설정에 남아 기기끼리 같이 간다) — 이미지 발췌 · 텍스트 발췌 둘 다 읽는다 */
 function readRules(){ try{ const L=Settings.parse&&Settings.parse.rules; return Array.isArray(L)?L.filter(r=>r&&r.head):[]; }catch(e){ return []; } }
+/* 글에서 배워 기억해 둔 이름 구분 기호(따옴표 대사가 뒤따른 적이 있는 것) — 다음 글에서도 처음부터 */
+function readSeps(){ try{ const L=Settings.parse&&Settings.parse.seps; return Array.isArray(L)?L.filter(s=>typeof s==='string'&&s&&s.length<=2):[]; }catch(e){ return []; } }
+function rememberSeps(add){
+  const L=readSeps(), n=(add||[]).filter(s=>typeof s==='string'&&s&&s.length<=2&&L.indexOf(s)<0);
+  if(!n.length||(typeof ENV!=='undefined'&&ENV.offscreen)) return false;
+  Set_.set('parse.seps',L.concat(n).slice(-24)); PCache.k='';
+  if(typeof paintLearnSeps==='function') setTimeout(()=>paintLearnSeps(),0);
+  return true;
+}
 function rulesSig(L){ return L&&L.length?hash(JSON.stringify(L.map(r=>[r.head,r.pre,r.post,r.gloss]))):''; }
 function saveRules(L){
   Set_.set('parse.rules',L); PCache.k='';
@@ -97,7 +106,7 @@ function settingsMigrate(){
   return ch;
 }
 /* 문서에는 읽는 방법 옵션만 — 배운 규칙(rules)은 설정 하나에서 읽는다 */
-function docParse(){ const p=clone(Settings.parse); delete p.rules; return p; }
+function docParse(){ const p=clone(Settings.parse); delete p.rules; delete p.seps; return p; }
 function newDoc(raw){
   return {v:1,id:'d'+uid(6),title:'',raw:raw||'',theme:Settings.defaultTheme||'plain',
     parse:docParse(),bov:{},marks:[],breaks:[],boxBreaks:[],stickers:[],photos:{},mainPhoto:'',photoT:{},photoAdj:{},rgnT:{},panels:[],chatMe:'',t:Date.now()};

@@ -129,7 +129,21 @@ function learnBox(){
     });
   }
   paintRules();
+  const sl=el('div','chips learn-seps'); sl.id='learnSeps'; w.appendChild(sl);
+  paintLearnSeps(sl);
   return w;
+}
+/* 글에서 배워 기억해 둔 이름 구분 기호 칩(✕ 로 잊기) — 새로 배우면 다시 칠한다 */
+function paintLearnSeps(sl){
+  sl=sl||document.getElementById('learnSeps'); if(!sl) return;
+  sl.innerHTML='';
+  const L=readSeps(); if(!L.length) return;
+  sl.appendChild(el('span','hint','기억한 이름 구분 기호'));
+  L.forEach(function(s){
+    const c=el('button','chip',esc(s)+' ✕'); c.title='이름 '+s+' 대사 — 글에서 배워 기억해 둔 기호. 눌러서 잊기';
+    on(c,'click',function(){ Set_.set('parse.seps',readSeps().filter(x=>x!==s)); PCache.k=''; paintLearnSeps(); scheduleRender(); paneContentList(); });
+    sl.appendChild(c);
+  });
 }
 /* 서명: 꾸미기 → 제목 · 서명과 같은 값(서명 켜기 · 서명 글은 이 테마, 제작자는 모든 테마) — 한쪽에서 바꾸면 다른 쪽도 맞춘다 */
 function signBox(){
