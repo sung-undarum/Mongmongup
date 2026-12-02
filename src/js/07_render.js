@@ -49,10 +49,23 @@ function glossLinked(doc,byKey){
   return m;
 }
 function isForeignLine(t){ const k=scriptMix(t); return k.fo>=1&&k.ko/(k.ko+k.fo)<.3; }
+/* 합친 문단(doc.mrg=[{keys,sep:'nl'|'sp'}]): 앞 문단에 뒤 문단 글을 줄바꿈 · 띄어쓰기로 이어 붙인다 — 원본 글은 그대로 */
+function joinInto(H,x,sep){
+  const s=sep==='sp'?' ':'\n', ht=String(H.text||''), xt=String(x.text||'');
+  if(H.segs||x.segs){
+    const a=H.segs?H.segs.slice():[{k:H.kind||'n',s:ht}], z=x.segs?x.segs:[{k:x.kind||'n',s:xt}];
+    a.push({k:a.length?a[a.length-1].k:(H.kind||'n'),s:s});
+    H.segs=a.concat(z);
+  }
+  H.text=ht+s+xt;
+  if(x.gloss) H.gloss=H.gloss?H.gloss+s+x.gloss:x.gloss;
+}
 function docBlocks(doc){
   const P=parseFor(doc), out=[];
   const byKey={}; P.blocks.forEach(b=>{ byKey[b.key]=b; });
   const used=glossLinked(doc,byKey);
+  const mrg=Array.isArray(doc.mrg)?doc.mrg.filter(g=>g&&Array.isArray(g.keys)&&g.keys.length>1):[], mrgOf={}, heads={}, alias={};
+  mrg.forEach((g,i)=>g.keys.forEach(k=>{ if(mrgOf[k]==null) mrgOf[k]=i; }));
   P.blocks.forEach(function(b){
     const o=doc.bov&&doc.bov[b.key];
     if(o&&o.hide) return;
@@ -80,9 +93,25 @@ function docBlocks(doc){
       const gi=glossInfo(doc,b,byKey);
       if(gi.g) x.gloss=gi.g; else delete x.gloss;
     }
+    const mi=mrgOf[b.key];
+    if(mi!=null){
+      const H=heads[mi];
+      if(H){ joinInto(H,x,mrg[mi].sep); alias[b.key]=H.key; (H.mkeys=H.mkeys||[]).push(b.key); return; }
+      if(x===b) x=Object.assign({},b);
+      heads[mi]=x;
+    }
     out.push(x);
   });
-  return {P:P,blocks:out};
+  return {P:P,blocks:out,alias:alias};
+}
+/* 합친 문단의 뒤 문단에 걸린 장 나누기 · 단 나누기 · 글 사이 사진은 합친 문단에 */
+function joinDoc(doc,al){
+  if(!al||!Object.keys(al).length) return doc;
+  const m=k=>al[k]||k, d=Object.assign({},doc);
+  if(Array.isArray(doc.breaks)) d.breaks=doc.breaks.map(m);
+  if(Array.isArray(doc.colBr)) d.colBr=doc.colBr.map(m);
+  if(Array.isArray(doc.inl)) d.inl=doc.inl.map(x=>x&&al[x.at]?Object.assign({},x,{at:al[x.at],pos:'after'}):x);
+  return d;
 }
 function pageGroups(blocks,doc,one){
   if(one||!blocks.length) return [blocks];
@@ -1116,7 +1145,7 @@ function applyMarks(page,ctx){
 /* ---------- 바깥 ---------- */
 function makeCtx(doc,th,opt){
   const r=docBlocks(doc);
-  return {doc:doc,th:th,opt:opt||{},P:r.P,blocks:r.blocks,who:{}};
+  return {doc:joinDoc(doc,r.alias),th:th,opt:opt||{},P:r.P,blocks:r.blocks,who:{}};
 }
 /* opt: {one (분리 무시), only (그 장만), markEdit, noMissing} */
 /* 장 크기에 맞춰 글 키우기 · 자동 높이 여백
@@ -1188,7 +1217,7 @@ function renderDoc(doc,th,opt){
   th=autoTone(doc,th);
   th=fitTheme(doc,th,opt);
   const ctx=makeCtx(doc,th,opt);
-  const groups=pageGroups(ctx.blocks,doc,opt.one);
+  const groups=pageGroups(ctx.blocks,ctx.doc,opt.one);
   const pages=[];
   groups.forEach(function(g,i){
     if(opt.only!=null&&opt.only!==i) return;

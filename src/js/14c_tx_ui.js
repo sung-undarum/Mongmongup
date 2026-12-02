@@ -664,6 +664,10 @@ function txPaneName(){
   gl.body.appendChild(UI.fld('이름 자리',UI.seg([['above','위에 따로'],['inline','대사 앞에']],sp.style,v=>txSetF('sp.style',v))));
   gl.body.appendChild(UI.fld('이름 앞 기호',UI.select(TX_MARKERS.map(m=>({v:m[0],l:m[1]})),sp.marker,v=>txSetF('sp.marker',v))));
   if(sp.marker==='custom') gl.body.appendChild(UI.fld('기호',UI.text(sp.custom,v=>txSetF('sp.custom',v),{ph:'예: ▷'})));
+  if(sp.style==='inline'){
+    gl.body.appendChild(UI.fld('이름 뒤 기호',UI.select(TX_SEPS.map(m=>({v:m[0],l:m[1]})),sp.sep==null?':':sp.sep,v=>txSetF('sp.sep',v)),{hint:'대사 앞에 이름을 쓸 때 이름과 대사 사이'}));
+    if(sp.sep==='custom') gl.body.appendChild(UI.fld('기호',UI.text(sp.sepCustom,v=>txSetF('sp.sepCustom',v),{ph:'예: ⸾'})));
+  }
   gl.body.appendChild(UI.fld('색',UI.seg([['none','없음'],['name','이름만'],['line','이름 + 대사']],sp.paint,v=>txSetF('sp.paint',v)),{hint:'HTML · EPUB · 결과 보기에 씁니다 (TXT 는 글자만)'}));
   gl.body.appendChild(UI.fld('쓰는 곳',UI.select([{v:'output',l:'결과 · 저장 모두'},{v:'review',l:'결과 보기에서만'},{v:'noepub',l:'EPUB 에서는 빼기'}],sp.scope,v=>txSetF('sp.scope',v))));
   const n=Object.keys(sp.ovr||{}).length;

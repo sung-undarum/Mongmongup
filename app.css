@@ -1,4 +1,4 @@
-/* 먼백업 — 빌드 1.13.12-9c8b0dd1 */
+/* 먼백업 — 빌드 1.13.15-8f566f17 */
 /* ══════════════════════════════════════════════════════════
    먼백업 — 앱 화면: 연회색 바탕 · 반투명 레일 · 12px 라운드.
    용지(발췌 이미지)는 render.css 가 따로 그린다.
@@ -452,6 +452,16 @@ body.marking .pagehost .mm-hl,body.marking .pagehost .mm-mask,body.marking .page
 .rule-l{display:grid;grid-template-columns:3.6em 1fr;gap:6px;line-height:1.5;color:var(--ink-2)}.rule-l>span:first-child{color:var(--label);font-weight:650}.rule-l i{font-style:normal;color:var(--label)}
 .rule-json{width:100%;min-height:300px;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre;resize:vertical}
 .blist-bar{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.blist-bar .blm{display:inline-flex;align-items:center;gap:5px}
+.blist-bar .blm svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.blist-sub{display:flex;flex-direction:column;gap:7px;margin:-2px 0 10px;padding:9px 10px;border-radius:12px;background:var(--fill)}
+.blist-sub .jrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.blist-sub .jrow .lb{flex:1 1 100%;font-size:12px;font-weight:600;color:var(--ink)}
+.blist-sub .hint{font-size:11.5px;margin:0}
+.bitem.jh,.bitem.jm{box-shadow:inset 3px 0 0 var(--accent)}
+.bitem.jm{margin-top:-4px;border-top-left-radius:0;border-top-right-radius:0;padding-left:14px}
+.bitem.jh:has(+.bitem.jm),.bitem.jm:has(+.bitem.jm){border-bottom-left-radius:0;border-bottom-right-radius:0}
+.bitem.sel.jh,.bitem.sel.jm{box-shadow:inset 3px 0 0 var(--accent),inset 0 0 0 1.5px var(--accent)}
 /* 번역 연결 */
 .bitem .tx .gl{color:var(--ink-2);font-size:11.5px}.bitem .tx .gl.lk{color:var(--accent)}
 .bitem .act button.tr{width:auto;padding:0 5px;font-size:10.5px;font-weight:700}
