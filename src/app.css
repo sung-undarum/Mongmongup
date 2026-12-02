@@ -114,6 +114,9 @@ html.dark .tabsw button.on{background:rgba(255,255,255,.16);box-shadow:none}
 .grp-t .sp{flex:1}
 .grp-t small{font-weight:500;color:var(--label);font-size:11px}
 .grp-t .src-meta{margin-right:6px}
+/* 내용 탭 서명 칸: 다른 칸과 같은 글씨 크기 (아이폰은 확대 막으려 16px) */
+#signBox input.tx{font-size:13.5px;height:30px}
+@supports (-webkit-touch-callout:none){ #signBox input.tx{font-size:16px} }
 .grp-t .src-ic{width:26px;height:24px;border-radius:7px;display:grid;place-items:center;color:var(--ink-2);flex:0 0 auto}
 .grp-t .src-ic svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .grp-t .src-ic:hover:not(:disabled){background:var(--fill)}

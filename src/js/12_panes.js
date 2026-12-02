@@ -59,6 +59,8 @@ function paneContent(){
   g.body.appendChild(box);
   p.appendChild(g);
 
+  p.appendChild(signBox());
+
   const g2=UI.grp('읽는 방법',{fold:true,key:'read'});
   const pr=doc.parse;
   const setP=(k,v)=>{ change(d=>{ d.parse[k]=v; }); Set_.set('parse.'+k,v); paneContentList(); };
@@ -119,6 +121,24 @@ function learnBox(){
   paintRules();
   return w;
 }
+/* 서명: 꾸미기 → 제목 · 서명과 같은 값(서명 켜기 · 서명 글은 이 테마, 제작자는 모든 테마) — 한쪽에서 바꾸면 다른 쪽도 맞춘다 */
+function signBox(){
+  const th=TH();
+  const g=UI.grp('서명 <span class="sp"></span><small>'+(th.sign.show?'켜짐':'꺼짐')+' · 꾸미기와 같은 값</small>');
+  g.id='signBox';
+  const after=()=>{ scheduleRender(); stySums(); if(typeof paneStyle==='function'&&$('#paneStyle')&&$('#paneStyle').childNodes.length) refreshPanes(['style']); };
+  UI.form([{p:'sign.show',l:'서명 넣기',t:'toggle'}],ovGet,function(pp,v,live){ ovSet(pp,v,live); if(!live){ signBoxRefresh(); after(); } },g.body);
+  if(th.sign.show){
+    UI.form([{p:'sign.text',l:'서명 글',t:'text',ph:'{캐릭터} | {제작자}'}],ovGet,function(pp,v,live){ ovSet(pp,v,live); after(); },g.body);
+    const au=UI.text(Settings.author||'',v=>{ if(v.trim()===(Settings.author||'')) return; Set_.set('author',v.trim()); after(); },{ph:'내 이름 (예: 몽몽)'});
+    on(au,'input',debounce(()=>{ if(au.value.trim()===(Settings.author||'')) return; Set_.set('author',au.value.trim()); scheduleRender(); stySums(); },350));   /* 쓰는 동안에도 미리보기에 */
+    g.body.appendChild(UI.fld('제작자',au,
+      {hint:'{캐릭터}는 글에서 읽은 이름, {제작자}는 이 이름. 비어 있는 쪽은 빠집니다. 자리 · 크기는 꾸미기 → 제목 · 서명에서.'}));
+  }
+  return g;
+}
+/* 꾸미기 쪽에서 바뀌면 내용 탭의 서명 칸만 다시 (붙여넣은 글 칸은 그대로) */
+function signBoxRefresh(){ const old=$('#signBox'); if(!old) return; const n=signBox(); old.replaceWith(n); }
 /* 붙여넣은 글 되돌리기: 글을 통째로 바꾸기 전(지우기 · 붙여넣기 · 파일 열기 · 예시 · 새로 시작)의 글과 그 글에 딸린 표시를 쌓아 둔다 */
 const SrcUndo=[];
 function srcSnap(){
@@ -852,7 +872,7 @@ function paneStyle(){
     b.appendChild(el('div','hint','자주 쓰는 바탕색은 미리보기 위 동그란 칩에서도 바로 고릅니다.'));
   });
   sec('title','title','제목 · 서명',t=>'제목 '+onOff(t.title.show)+' · 서명 '+onOff(t.sign.show)+(Settings.author?' · '+Settings.author:''),function(b){
-    b.appendChild(UI.fld('제작자 (내 이름)',UI.text(Settings.author||'',v=>{ Set_.set('author',v.trim()); scheduleRender(); stySums(); },{ph:'예: 몽몽'}),
+    b.appendChild(UI.fld('제작자 (내 이름)',UI.text(Settings.author||'',v=>{ Set_.set('author',v.trim()); scheduleRender(); stySums(); signBoxRefresh(); },{ph:'예: 몽몽'}),
       {hint:'서명의 {캐릭터}는 글에서 읽은 이름, {제작자}는 이 이름. 비어 있는 쪽은 빠지고, 둘 다 비면 서명이 안 들어갑니다.'}));
     UI.form([{p:'title.show',l:'제목',t:'toggle'}],ovGet,function(p,v,live){ ovSet(p,v,live); if(!live) setTimeout(paneStyle,0); },b);
     /* 제목 글: 처음엔 내용 탭의 제목이 그대로 — 여기서 바꾸면 이 글의 그림 제목만 바뀌고, 비우면 다시 내용 제목을 따라간다 */
@@ -866,7 +886,7 @@ function paneStyle(){
     }
     UI.form([
       {p:'sign.show',l:'서명',t:'toggle'},{p:'sign.text',l:'서명 글',t:'text',ph:'{캐릭터} | {제작자}',if:g=>g('sign.show')}
-    ],ovGet,ovSet,b);
+    ],ovGet,function(pp,v,live){ ovSet(pp,v,live); signBoxRefresh(); },b);
     /* 제목 자리: 글 위(따라 흐름) / 장 위 따로 — 따로면 가로 좌 · 중 · 우 · 세로 상 · 중 · 하 (미리보기에서 꾹 눌러 끌어도 됨) */
     if(th.title.show){
       const fl=th.title.pos==='flow';
