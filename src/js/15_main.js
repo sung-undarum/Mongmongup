@@ -18,7 +18,10 @@ function sampleDoc(short){
 function loadSample(){ loadText(SAMPLE,'첫눈'); }
 function loadText(t,title){
   const fresh=!S.doc.raw.trim();
-  change(d=>{ d.raw=t; if(title&&!d.title) d.title=title; d.marks=[]; d.breaks=[]; d.bov={}; d.boxBreaks=[]; });
+  if(!fresh&&typeof srcSnap==='function') srcSnap();   /* 붙여넣은 글의 ↶ 되돌리기로 살릴 수 있게 */
+  /* 글을 통째로 바꾸면 새 발췌(새 id) — 앞 발췌는 📁 모음에 그대로 남는다 */
+  if(!fresh&&typeof XHist!=='undefined') XHist.touchNow();
+  change(d=>{ if(!fresh) d.id='d'+uid(6); d.raw=t; if(title&&!d.title) d.title=title; d.marks=[]; d.breaks=[]; d.bov={}; d.boxBreaks=[]; });
   S.page=0;
   if(fresh) onFreshText();
   refreshPanes(['content']); const ti=$('#docTitle'); if(ti) ti.value=S.doc.title||'';
@@ -329,6 +332,7 @@ window.MM={
     if(Mode.cur!=='img') Mode.set('img',true);
     /* 지금 편집 중인 것과 같은 글이면 그대로 (쓰던 테마 · 표시 · 스티커를 지키고) */
     if(sameClip(S.doc,clip)){ setTab('content'); return true; }
+    if(typeof XHist!=='undefined') await XHist.touchNow();   /* 앞 발췌의 마지막 판을 📁 모음에 */
     let d=docFromClip(clip);
     S.doc=migrateDoc(d&&d.v?merge(newDoc(),d):newDoc());
     if(!Themes.exists(S.doc.theme)) S.doc.theme=Settings.defaultTheme;
