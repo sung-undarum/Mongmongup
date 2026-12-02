@@ -113,7 +113,11 @@
       if (!tst) { tst = el('div', 'ttoast'); R().appendChild(tst); }
       tst.textContent = msg; tst.hidden = false;
       const q = bar && bar.isConnected ? bar.getBoundingClientRect() : null;
-      tst.style.bottom = (q ? innerHeight - q.top + 10 : 24) + 'px';
+      /* 막대 위(자리가 없으면 아래), 막대 가운데에 맞춰 */
+      if (q && q.top < 90) { tst.style.bottom = 'auto'; tst.style.top = Math.round(q.bottom + 10) + 'px'; }
+      else { tst.style.top = 'auto'; tst.style.bottom = (q ? innerHeight - q.top + 10 : 24) + 'px'; }
+      const tw = tst.offsetWidth || 300;
+      tst.style.left = Math.round(q ? clamp(q.left + q.width / 2, tw / 2 + 8, innerWidth - tw / 2 - 8) : innerWidth / 2) + 'px';
       clearTimeout(tstT);
       if (ms !== 0) tstT = setTimeout(() => { if (tst) tst.hidden = true; }, ms || 2800);
     }
@@ -143,8 +147,9 @@
     }
 
     /* ---------- 막대 ---------- */
-    function open(mode, ps) {
+    function open(mode, ps, at) {
       if (S.busy) return;
+      if (at) S.at = at;   /* 막대는 라벨이 떠 있던 자리에 (없으면 화면 아래 가운데) */
       ensureCss();
       if (mode !== S.mode) { S.marks = []; S.arm = ''; }
       S.mode = mode;
@@ -191,8 +196,19 @@
         r2.appendChild(B('✕', close, 'x', '닫기 (표시도 모두 지움)'));
         bar.appendChild(r2);
       }
+      placeAt(bar);
       const q = bar.getBoundingClientRect(); A.lookApply(q.left + q.width / 2, q.top + q.height / 2);
       if (pal) placePal();
+    }
+    /* 라벨 자리(왼쪽 위)에 맞춰 — 화면 밖으로 나가지 않게 */
+    function placeAt(x) {
+      if (!x) return;
+      const at = S.at;
+      if (!at) { x.style.left = x.style.top = x.style.bottom = x.style.transform = ''; return; }
+      const w = x.offsetWidth || 340, h = x.offsetHeight || 80;
+      x.style.transform = 'none'; x.style.bottom = 'auto';
+      x.style.left = Math.round(clamp(at.left, 8, Math.max(8, innerWidth - w - 8))) + 'px';
+      x.style.top = Math.round(clamp(at.top, 8, Math.max(8, innerHeight - h - 8))) + 'px';
     }
 
     /* ---------- 표시: 삭제 · 가리기 · 형광펜 ---------- */
@@ -231,7 +247,8 @@
       if (!pal || !bar) return;
       const q = bar.getBoundingClientRect(), w = pal.offsetWidth || 170;
       pal.style.left = Math.round(clamp(q.left + q.width / 2 - w / 2, 8, innerWidth - w - 8)) + 'px';
-      pal.style.top = Math.round(q.top - (pal.offsetHeight || 40) - 8) + 'px';
+      const ph = pal.offsetHeight || 40;
+      pal.style.top = Math.round(q.top - ph - 8 < 8 ? q.bottom + 8 : q.top - ph - 8) + 'px';
     }
     /* 칩: 끌어 고른 곳이 있으면 그 색으로 칠하고, 없으면 그 색을 켠다(켜 둔 동안 드래그하면 칠함) */
     function chip(i) {
@@ -392,16 +409,21 @@
       'background-color', 'background-image', 'color', '-webkit-text-fill-color', 'opacity',
       'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing', 'word-spacing', 'text-align', 'text-indent', 'text-transform',
       'text-decoration-line', 'text-decoration-color', 'text-decoration-style', 'text-shadow', 'white-space', 'word-break', 'overflow-wrap', 'vertical-align',
-      'flex-direction', 'flex-wrap', 'align-items', 'align-self', 'justify-content', 'row-gap', 'column-gap', 'flex-grow', 'flex-shrink', 'flex-basis', 'order',
-      'grid-template-columns', 'grid-template-rows', 'grid-column-start', 'grid-column-end', 'grid-row-start', 'grid-row-end',
+      'flex-direction', 'flex-wrap', 'align-items', 'align-self', 'align-content', 'justify-content', 'justify-items', 'justify-self', 'row-gap', 'column-gap', 'flex-grow', 'flex-shrink', 'flex-basis', 'order',
+      'grid-template-columns', 'grid-template-rows', 'grid-auto-flow', 'grid-auto-columns', 'grid-auto-rows', 'grid-column-start', 'grid-column-end', 'grid-row-start', 'grid-row-end',
+      'object-position', 'text-decoration-thickness', 'text-underline-offset', 'font-variant-numeric',
       'list-style-type', 'list-style-position', 'box-shadow', 'filter'];
     const SKIP = { 'margin-top': '0px', 'margin-right': '0px', 'margin-bottom': '0px', 'margin-left': '0px', 'padding-top': '0px', 'padding-right': '0px', 'padding-bottom': '0px', 'padding-left': '0px',
       'border-top-width': '0px', 'border-right-width': '0px', 'border-bottom-width': '0px', 'border-left-width': '0px', 'border-top-style': 'none', 'border-right-style': 'none', 'border-bottom-style': 'none', 'border-left-style': 'none',
       'border-top-left-radius': '0px', 'border-top-right-radius': '0px', 'border-bottom-right-radius': '0px', 'border-bottom-left-radius': '0px',
       'background-color': 'rgba(0, 0, 0, 0)', 'background-image': 'none', opacity: '1', 'letter-spacing': 'normal', 'word-spacing': '0px', 'text-indent': '0px', 'text-transform': 'none',
       'text-decoration-line': 'none', 'text-shadow': 'none', 'vertical-align': 'baseline', 'flex-grow': '0', 'flex-shrink': '1', 'flex-basis': 'auto', order: '0', 'row-gap': 'normal', 'column-gap': 'normal',
-      'grid-template-columns': 'none', 'grid-template-rows': 'none', 'grid-column-start': 'auto', 'grid-column-end': 'auto', 'grid-row-start': 'auto', 'grid-row-end': 'auto', 'box-shadow': 'none', filter: 'none', 'min-width': 'auto', 'max-width': 'none' };
+      'grid-template-columns': 'none', 'grid-template-rows': 'none', 'grid-column-start': 'auto', 'grid-column-end': 'auto', 'grid-row-start': 'auto', 'grid-row-end': 'auto', 'box-shadow': 'none', filter: 'none', 'min-width': 'auto', 'max-width': 'none',
+      'align-items': 'normal', 'align-self': 'auto', 'align-content': 'normal', 'justify-content': 'normal', 'justify-items': 'normal', 'justify-self': 'auto', 'flex-direction': 'row', 'flex-wrap': 'nowrap',
+      'grid-auto-flow': 'row', 'grid-auto-columns': 'auto', 'grid-auto-rows': 'auto', 'object-position': '50% 50%', 'text-decoration-thickness': 'auto', 'text-underline-offset': 'auto', 'font-variant-numeric': 'normal' };
+    /* 위 SKIP 값은 그리는 쪽(오프스크린)이 복제본 모든 상자에 깔아 두는 바탕 규칙과 같다 — 건너뛰어도 그 값으로 그려진다 */
     const elOf = n => n && n.nodeType === 1 ? n : (n && n.parentElement);
+    const bgOn = c => { const m = /rgba?\(([^)]+)\)/.exec(c || ''); if (!m) return false; const v = m[1].split(/[\s,\/]+/).filter(Boolean); return v.length < 4 || parseFloat(v[3]) > 0.02; };
     function clipTo(p, root) {
       const r = document.createRange(); r.selectNodeContents(root);
       try {
@@ -443,6 +465,9 @@
       for (const p of PROPS) {
         let v = s.getPropertyValue(p);
         if (!v || SKIP[p] === v) continue;
+        /* 테두리는 변마다 셋이 한 몸 — 사이트 바탕 규칙(모든 상자 solid · 두께 0)에서 모양만 옮기면 기본 두께로 회색 칸이 그려진다 */
+        const bs = /^border-(top|right|bottom|left)-/.exec(p);
+        if (bs && (s.getPropertyValue('border-' + bs[1] + '-style') === 'none' || !(parseFloat(s.getPropertyValue('border-' + bs[1] + '-width')) > 0))) continue;
         if (p === 'width' && !blockish && o.tagName !== 'IMG') continue;
         if (p === 'background-image' && /url\(/i.test(v)) continue;   /* 바깥 사진은 못 싣는다 */
         if (p === '-webkit-text-fill-color' && v === s.color) continue;
@@ -452,6 +477,7 @@
       const ff = s.fontFamily || '';
       css += 'font-family:' + (/mono|courier|consolas|menlo/i.test(ff) ? ff : '"MM Pretendard",' + ff) + ';';
       if (s.position === 'relative' || s.position === 'sticky' || s.position === 'absolute') css += 'position:relative;';
+      if (!o.firstChild && !/^(IMG|BR|HR|WBR)$/.test(o.tagName) && (bgOn(s.backgroundColor) || ['top', 'right', 'bottom', 'left'].some(k => parseFloat(s.getPropertyValue('border-' + k + '-width')) > 0 && s.getPropertyValue('border-' + k + '-style') !== 'none'))) css += 'height:' + s.height + ';' + (blockish ? '' : 'width:' + s.width + ';');
       if (o.tagName === 'IMG') {
         const q = o.getBoundingClientRect();
         if (q.width < 16 || q.height < 16) { c.setAttribute('data-mm-drop', ''); return; }
@@ -592,6 +618,7 @@
         (r.dirPerm ? '<br><small class="warn">고른 폴더(' + esc(r.dirPerm) + ')에 쓸 권한이 끊겨 다운로드 폴더에 저장했습니다</small>' : '') + '</span>';
       res.appendChild(A.btn('✕', () => { res.remove(); res = null; }, 'tk x'));
       R().appendChild(res);
+      placeAt(res);
       const q = res.getBoundingClientRect(); A.lookApply(q.left + q.width / 2, q.top + q.height / 2);
       setTimeout(() => { if (res) { res.remove(); res = null; } }, lost || r.dirPerm ? 14000 : 8000);
     }

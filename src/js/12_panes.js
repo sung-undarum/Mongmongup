@@ -238,17 +238,61 @@ function setGloss(key,o){
     if(!Object.keys(x).length) delete d.bov[key];
   },{panes:['content']});
 }
+/* 번역 줄의 꼴 — 감싼 괄호 · 따옴표 「(…)」, 줄머리 기호 「ㄴ · - · → · ↳ …」, 그 밖은 그냥 줄 */
+function glossSig(t){
+  t=String(t||'').trim();
+  if(GLOSS_WRAP.test(t)) return 'w'+t[0]+t[t.length-1];
+  const p=/^(ㄴ|[^\p{L}\p{N}\s"“'‘(（\[『「*]{1,3})\s*/u.exec(t); if(p) return 'p'+p[1];
+  return 'plain';
+}
+function glossSigName(s){ return s==='plain'?'꾸밈 없는 줄':s[0]==='w'?s.charAt(1)+' … '+s.charAt(2)+' 로 감싼 줄':'「'+s.slice(1)+'」로 시작하는 줄'; }
+/* 손으로 이은 것과 같은 꼴의 짝들 — 번역이 아직 없는 외국어 대사 바로 아래, 같은 꼴의 한국어 줄 */
+function glossLike(d,P,byKey,like){
+  const used=glossLinked(d,byKey), out=[], bov=d.bov||{};
+  P.blocks.forEach(function(b,i){
+    if(!(b.type==='p'||b.type==='chat')||used[b.key]||!isForeignLine(b.text)) return;
+    if(glossInfo(d,b,byKey).g||(bov[b.key]||{}).noGloss) return;
+    if(like.kind&&b.kind!==like.kind) return;
+    const nx=P.blocks[i+1];
+    if(!nx||!(nx.type==='p'||nx.type==='chat')||isForeignLine(nx.text)||used[nx.key]||!glossTextOf(nx)) return;
+    if(glossSig(nx.text)!==like.sig) return;
+    /* 꾸밈 없는 줄은 길이도 비슷해야 (긴 지문을 번역으로 잡지 않게) */
+    if(like.sig==='plain'&&glossTextOf(nx).length>Math.max(40,glossTextOf(b).length*3)) return;
+    out.push([b.key,nx.key]);
+  });
+  return out;
+}
 function transPick(onlyKey){
   const P=parseFor(S.doc), byKey={}; P.blocks.forEach(b=>{ byKey[b.key]=b; });
+  let like=null, only=onlyKey||null;   /* 방금 손으로 이은 꼴 — 같은 꼴이 더 있으면 한 번에. 한 대사만 열었어도 모두 이은 뒤엔 전체 목록으로 */
   const body=el('div','pp trn');
   body.appendChild(el('div','hint bulk-sub','자동으로 번역이 붙지 않은 외국어 대사에 번역을 잇습니다. <b>아래 문단을 번역으로</b> 쓰면 그 문단은 그림에서 빠지고 대사 밑 작은 줄로 들어가요. 원본 글은 그대로라 언제든 떼면 돌아옵니다.'));
   const list=el('div','trn-list'); body.appendChild(list);
   const cut=(t,n)=>{ t=String(t||'').replace(/\s+/g,' ').trim(); return t.length>n?t.slice(0,n)+'…':t; };
   const SRC={auto:'자동',link:'아래 문단',own:'직접 씀'};
+  const bulk=el('div','trn-bulk'); bulk.hidden=true; body.insertBefore(bulk,list);
+  const paintBulk=function(){
+    bulk.innerHTML=''; bulk.hidden=true;
+    if(!like) return;
+    const pairs=glossLike(S.doc,P,byKey,like);
+    if(!pairs.length) return;
+    bulk.hidden=false;
+    bulk.appendChild(el('div','t','같은 꼴('+esc(glossSigName(like.sig))+')로 쓴 번역이 <b>'+pairs.length+'곳</b> 더 있어요'));
+    bulk.appendChild(el('div','ex',pairs.slice(0,3).map(p=>esc(cut(byKey[p[0]].text,26))+' <span>↳ '+esc(cut(glossTextOf(byKey[p[1]]),26))+'</span>').join('<br>')+(pairs.length>3?'<br>…':'')));
+    const a=el('div','acts');
+    a.appendChild(UI.btn('모두 연결 · '+pairs.length+'곳',function(){
+      change(function(d){ d.bov=d.bov||{}; pairs.forEach(function(p){ const x=d.bov[p[0]]=d.bov[p[0]]||{}; delete x.gloss; delete x.noGloss; x.glossFrom=p[1]; }); },{panes:['content']});
+      toast(pairs.length+'곳에 번역을 이었습니다 — 하나씩 떼려면 아래 목록에서');
+      like=null; only=null; paint();
+    },'primary sm'));
+    a.appendChild(UI.btn('괜찮아요',function(){ like=null; paintBulk(); },'ghost sm'));
+    bulk.appendChild(a);
+  };
   const paint=function(){
     list.innerHTML='';
+    paintBulk();
     const d=S.doc, used=glossLinked(d,byKey);
-    const items=P.blocks.filter(b=>onlyKey?b.key===onlyKey:((b.type==='p'||b.type==='chat')&&!used[b.key]&&isForeignLine(b.text)));
+    const items=P.blocks.filter(b=>only?b.key===only:((b.type==='p'||b.type==='chat')&&!used[b.key]&&isForeignLine(b.text)));
     if(!items.length){ list.appendChild(el('div','hint','한국어가 아닌 대사가 없습니다.')); return; }
     items.forEach(function(b){
       const gi=glossInfo(d,b,byKey), o=(d.bov||{})[b.key]||{};
@@ -258,7 +302,7 @@ function transPick(onlyKey){
       const acts=el('div','acts');
       const i=P.blocks.indexOf(b), nx=P.blocks[i+1];
       if(gi.src!=='auto'&&nx&&(nx.type==='p'||nx.type==='chat')&&!isForeignLine(nx.text)&&!(used[nx.key]&&used[nx.key]!==b.key)&&!(gi.src==='link'&&gi.from===nx.key)&&glossTextOf(nx)){
-        const lk=UI.btn('아래 문단을 번역으로 · '+cut(glossTextOf(nx),22),()=>{ setGloss(b.key,{glossFrom:nx.key}); paint(); },(gi.g?'ghost':'primary')+' sm');
+        const lk=UI.btn('아래 문단을 번역으로 · '+cut(glossTextOf(nx),22),()=>{ setGloss(b.key,{glossFrom:nx.key}); like={sig:glossSig(nx.text),kind:b.kind}; paint(); },(gi.g?'ghost':'primary')+' sm');
         lk.title=glossTextOf(nx); acts.appendChild(lk);
       }
       acts.appendChild(UI.btn(gi.src==='own'?'고치기':'직접 쓰기',function(){
