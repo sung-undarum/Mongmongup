@@ -241,7 +241,7 @@ function extPane(){
   }
   g.body.appendChild(UI.fld('확장앱 켜기',UI.toggle(X.enabled,v=>{ X.enabled=v; Set_.save(); extNotify(); })));
   g.body.appendChild(UI.fld('바로 내보내기 테마',UI.select([{v:'',l:'기본 테마 따라가기'}].concat(Themes.all().map(t=>({v:t.id,l:t.name}))),X.quickTheme,v=>{ X.quickTheme=v; Set_.save(); })));
-  g.body.appendChild(UI.fld('내보낼 때 ★ 테마 중에 고르기',UI.toggle(X.quickPick!==false,v=>{ X.quickPick=v; Set_.save(); paneSettings(); }),{hint:'긁고 ‘바로 내보내기’를 누르면 별표 해 둔 테마가 줄지어 뜨고, 누른 테마로 저장합니다. 우클릭 메뉴에도 같은 목록이 붙습니다.'}));
+  g.body.appendChild(UI.fld('내보낼 때 ★ 테마 중에 고르기',UI.toggle(X.quickPick!==false,v=>{ X.quickPick=v; Set_.save(); paneSettings(); }),{hint:'긁으면 라벨의 테마 줄에 별표 해 둔 테마가 뜨고, 고른 테마로 바로 내보내기 · 편집 · 사이트로 보냅니다. 우클릭 메뉴에도 같은 목록이 붙습니다.'}));
   if(X.quickPick!==false){
     /* 고를 테마: 별표 (위 테마 줄 · 테마 탭의 별표와 같은 것) */
     const fw=el('div','fav-pick');

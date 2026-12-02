@@ -11,7 +11,16 @@
     if (e.source !== window || !e.data || e.data.mmFrom !== 'page') return;
     const d = e.data;
     try {
-      if (d.type === 'hello') reply(d, { ok: true, v: chrome.runtime.getManifest().version });
+      if (d.type === 'hello') reply(d, { ok: true, v: chrome.runtime.getManifest().version, ext: true, caps: { download: true } });
+      else if (d.type === 'download') {   /* 사이트에서 만든 그림 · 글을 다운로드 안의 먼백업_이미지 / 먼백업_텍스트 폴더로 */
+        const files = [];
+        for (const f of (d.files || [])) {
+          const url = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(f.blob); });
+          files.push({ name: f.name, url });
+        }
+        const r = await chrome.runtime.sendMessage({ type: 'save-files', kind: d.kind, files });
+        reply(d, r && r.error ? { error: r.error } : { ok: true });
+      }
       else if (d.type === 'pull') {
         const all = await chrome.storage.local.get(null), items = {};
         Object.keys(all).forEach(k => { if (!skip(k)) items[k] = all[k]; });
