@@ -586,6 +586,14 @@ html.dark .toast{background:rgba(240,240,245,.95);color:#1b1b1d}
 .sheet-grip{display:none}
 /* 즐겨찾기 아래 색 칩 */
 .bgbar{display:flex;align-items:center;gap:6px;padding:10px 14px 2px;flex-wrap:wrap;flex:0 0 auto}
+.bg-pair{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto}
+/* 좁은 폰: 두 줄을 넘으면 간격 · 글씨를 줄이고(tight), 그래도 넘치면 사진 변경은 아이콘만(tighter) */
+.bgbar.tight,.bgbar.tight .bg-pair{gap:4px}
+.bgbar.tight .bgdot{font-size:11px;padding-right:8px}
+.bgbar.tight .bgdot.txt{padding:0 9px}
+.bgbar.tight .bgdot.ico{padding:0 4px}
+.bgbar.tighter .bgdot.photo{padding:0 4px}
+.bgbar.tighter .bgdot.photo span{display:none}
 .bgdot{display:inline-flex;align-items:center;gap:6px;height:27px;padding:0 11px 0 4px;border-radius:99px;background:var(--panel-solid);box-shadow:var(--shadow-1);font-size:11.5px;font-weight:550;color:var(--ink-2)}
 .bgdot i{width:19px;height:19px;border-radius:99px;display:block;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.22);
   background-image:repeating-conic-gradient(#d8d8dc 0 25%,#fff 0 50%);background-size:8px 8px}

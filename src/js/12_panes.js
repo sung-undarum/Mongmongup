@@ -264,12 +264,22 @@ const BG_PRESETS=[['#ffffff','백색'],['#f8f4ea','미색'],['#2b2c30','어두�
 const OVL_PRESETS=[['#ffffff','흰색'],['#111111','검정'],['#8a8a8e','회색'],['#f8f4ea','미색']];
 const OVL_GRAYS=[['#ffffff','흰색'],['#d6d6d6','밝은 회색'],['#8a8a8a','회색'],['#3a3a3a','어두운 회색'],['#111111','검정']];
 function bgKind(th){ return th.layout==='chat'?'chat':th.layout==='memo'?'memo':th.bg.type==='photo'?'ovl':'bg'; }
+/* 위 줄이 두 줄을 넘으면: 먼저 간격 · 글씨를 줄이고, 그래도 넘치면 ‘사진 변경’ 을 아이콘만 (좁은 폰) */
+function bgRows(b){ const ys=new Set(); Array.from(b.children).forEach(n=>{ if(n.offsetParent) ys.add(n.offsetTop); }); return ys.size; }
+function bgFit(b){
+  if(!b||b.hidden) return;
+  b.classList.remove('tight','tighter');
+  if(bgRows(b)<=2) return;
+  b.classList.add('tight'); if(bgRows(b)<=2) return;
+  b.classList.add('tighter');
+}
+on(window,'resize',debounce(()=>bgFit($('#bgBar')),150));
 function bgBar(){
   const b=$('#bgBar'); if(!b) return;
   b.innerHTML='';
   if(!S.doc||!S.doc.raw.trim()){ b.hidden=true; return; }
   b.hidden=false;
-  setTimeout(()=>{ if(typeof dockPlace==='function') dockPlace(); },0);
+  setTimeout(()=>{ if(typeof dockPlace==='function') dockPlace(); bgFit(b); },0);
   const th=TH(), kind=bgKind(th);
   const gray=kind==='ovl'&&(th.box.auto==='region'||/thresh|mono/.test(th.bg.photo.filter));
   const dot=el('button','bgdot'+(S.ui.bgOpen&&S.ui.bgOpen!=='box'?' on':''));
@@ -306,19 +316,21 @@ function bgBar(){
   on(rp,'click',()=>{ if(S.ui.pageEdit){ S.ui.pageEdit=false; Preview.overlays(); Preview.under(); bgBar(); } else openPageEdit(); });
   b.appendChild(rp);
   /* 사진이 들어가는 테마: 사진 변경 (기본 사진이 있는 테마는 되돌리기도) */
-  const slots=Themes.slots(th);
+  const slots=Themes.slots(th); let resetPh=null;
   if(slots.length){
-    const pb=el('button','bgdot pic','<i>'+ico('img')+'</i><span>사진 변경</span>');
+    const pb=el('button','bgdot pic photo','<i>'+ico('img')+'</i><span>사진 변경</span>'); pb.title='사진 변경'; pb.setAttribute('aria-label','사진 변경');
     on(pb,'click',()=>changePhoto());
     b.appendChild(pb);
-    if(themePhoto(S.doc,th.id)&&th.sampleImg){ const rb=el('button','bgdot txt','기본 사진'); rb.title='이 테마의 기본 사진으로 되돌리기'; on(rb,'click',()=>resetPhoto()); b.appendChild(rb); }
+    if(themePhoto(S.doc,th.id)&&th.sampleImg){ const rb=el('button','bgdot txt','기본 사진'); rb.title='이 테마의 기본 사진으로 되돌리기'; on(rb,'click',()=>resetPhoto()); resetPh=rb; }   /* 자리는 ‘기본 설정’ 옆 (아래에서 붙임) */
   }
   /* 사진 창(테마 것 · 더한 것)이 있으면: 그라데이션 얹기 켜고 끄기 */
   const pans=(th.panels||[]).map(p=>({fade:docPhoto(S.doc,S.doc.theme,p.slot).fade||p.fade})).concat((S.doc.panels||[]).map(p=>({fade:p.fade})));
   if(pans.length){
     /* 글자 대신 아이콘 켜고 끄기 — 막대가 두 줄을 넘지 않게 */
     const onF=pans.every(p=>p.fade&&p.fade!=='none');
-    b.appendChild(tgi('grad','그라데이션',onF,()=>{
+    /* 두 아이콘은 한 묶음 — 줄이 넘어갈 때 갈라지지 않게 */
+    const pair=el('span','bg-pair'); b.appendChild(pair);
+    pair.appendChild(tgi('grad','그라데이션',onF,()=>{
       const v=onF?'none':'end';
       change(d=>{ d.photoAdj=d.photoAdj||{}; (th.panels||[]).forEach(p=>{ const k=photoAdjKey(d.theme,p.slot); d.photoAdj[k]=Object.assign({},d.photoAdj[k]||{},{fade:v}); }); (d.panels||[]).forEach(p=>{ p.fade=v; if(v!=='none'&&!p.fadeSize) p.fadeSize=45; }); });
       bgBar();
@@ -326,7 +338,7 @@ function bgBar(){
     /* 흑백: 테마의 사진 효과(반쪽 사진은 흑백)를 끄고 켠다 */
     const effs=(th.panels||[]).map(p=>docPhoto(S.doc,S.doc.theme,p.slot).filter||p.filter||'none').concat((S.doc.panels||[]).map(p=>p.filter||'none'));
     const onM=effs.every(f=>f&&f!=='none');
-    b.appendChild(tgi('mono','흑백',onM,()=>{
+    pair.appendChild(tgi('mono','흑백',onM,()=>{
       change(d=>{
         d.photoAdj=d.photoAdj||{};
         (th.panels||[]).forEach(p=>{
@@ -342,6 +354,8 @@ function bgBar(){
   const T=th.term||{};
   if(T.on||T.frame||T.win) b.appendChild(tgl('테두리',!!T.win,()=>{ setOv('term.win',!T.win); bgBar(); },'옛 창틀 켜고 끄기'));
   else if(S.doc.theme==='frame'||th.frame.on) b.appendChild(tgl('테두리',!!th.frame.on,()=>{ setOv('frame.on',!th.frame.on); bgBar(); },'테두리 선 켜고 끄기'));
+  /* 되돌리기 둘은 끝에 나란히: 기본 사진 · 기본 설정 */
+  if(resetPh) b.appendChild(resetPh);
   /* 이 테마에서 바꾼 게 있으면: 기본 설정 (사진은 그대로) */
   if(themeTouched(S.doc,S.doc.theme)){
     const rs=el('button','bgdot pic reset','<i>'+ico('reset')+'</i><span>기본 설정</span>');
