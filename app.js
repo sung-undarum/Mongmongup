@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.8.5-05a1030b (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.8.6-0b6b3cd1 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.8.5-05a1030b';
+const VERSION='1.8.6-0b6b3cd1';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -10975,7 +10975,7 @@ const XHist={
     try{ await Store.set(XHist.KEY,L); }catch(e2){}
     XHist.ghAuto();
   },
-  ghAuto:debounce(function(){ if(Backup.ready()) Backup.pushX(); },15000),
+  ghAuto:debounce(function(){ if(Backup.ready()) Backup.pushX(); },45000),
   /* 합친 목록 (이 기기 + 깃헙) — 깃헙은 열 때마다 새로 읽되, 읽는 동안에는 이 기기 것부터 */
   merged:function(){
     const map={};
@@ -11004,27 +11004,42 @@ const XHist={
     const list=el('div','xh-list'); pop.appendChild(list);
     const foot=el('div','xh-foot'); pop.appendChild(foot);
     anchor.parentNode.insertBefore(pop,anchor.nextSibling);
-    const self=this;
-    const paint=function(){
-      list.innerHTML='';
-      const L=self.merged();
-      if(!L.length){ list.appendChild(el('div','hint xh-empty','아직 모아 둔 발췌가 없습니다 — 글을 넣으면 최근 '+self.MAX+'개가 이 기기에'+(Backup.ready()?', 모두 깃헙에':'')+' 남습니다')); }
-      L.forEach(function(it){
-        const cur=S.doc&&it.id===S.doc.id;
-        const b=el('button','xh-it'+(cur?' on':''));
-        b.appendChild(el('span','xh-p',esc(it.prev||it.title||'(빈 글)')));
-        const meta=(it.title&&it.title!==it.prev?it.title.slice(0,14)+' · ':'')+self.ago(it.t)+(it.src==='gh'?' · ☁':'');
-        b.appendChild(el('span','xh-m',esc(cur?'지금 글':meta)));
-        b.title=(it.title?it.title+'\n':'')+(it.prev||'');
-        if(!cur) on(b,'click',()=>{ pop.remove(); self.open(it); });
-        list.appendChild(b);
-      });
+    const self=this, STEP=40;
+    /* 줄은 40개씩만 그리고, 아래로 내리면 더 — 깃헙에 발췌가 수백 개여도 열 때 버벅이지 않게 */
+    let L=[], shown=0, sig='';
+    const row=function(it){
+      const cur=S.doc&&it.id===S.doc.id;
+      const b=el('button','xh-it'+(cur?' on':''));
+      b.appendChild(el('span','xh-p',esc(it.prev||it.title||'(빈 글)')));
+      const meta=(it.title&&it.title!==it.prev?it.title.slice(0,14)+' · ':'')+self.ago(it.t)+(it.src==='gh'?' · ☁':'');
+      b.appendChild(el('span','xh-m',esc(cur?'지금 글':meta)));
+      b.title=(it.title?it.title+'\n':'')+(it.prev||'');
+      if(!cur) on(b,'click',()=>{ pop.remove(); self.open(it); });
+      return b;
     };
-    foot.textContent=Backup.ready()?'이 기기 최근 '+this.MAX+'개 + 깃헙':'이 기기에 최근 '+this.MAX+'개 · 깃헙 백업을 연결하면 모두 깃헙에도 남습니다';
+    const more=function(){
+      if(shown>=L.length) return;
+      const f=document.createDocumentFragment();
+      L.slice(shown,shown+STEP).forEach(it=>f.appendChild(row(it)));
+      shown=Math.min(L.length,shown+STEP); list.appendChild(f);
+    };
+    const paint=function(){
+      const next=self.merged(), ns=next.map(x=>x.id+':'+x.t+':'+x.src).join('|')+'#'+(S.doc&&S.doc.id);
+      if(ns===sig) return;   /* 그대로면 다시 그리지 않는다 (스크롤 자리도 그대로) */
+      sig=ns; L=next; const keep=list.scrollTop, want=Math.max(STEP,shown);
+      list.innerHTML=''; shown=0;
+      if(!L.length){ list.appendChild(el('div','hint xh-empty','아직 모아 둔 발췌가 없습니다 — 글을 넣으면 최근 '+self.MAX+'개가 이 기기에'+(Backup.ready()?', 모두 깃헙에':'')+' 남습니다')); return; }
+      while(shown<Math.min(want,L.length)) more();
+      list.scrollTop=keep;
+    };
+    on(list,'scroll',()=>{ if(list.scrollTop+list.clientHeight>list.scrollHeight-80) more(); },{passive:true});
+    const footTxt=()=>Backup.ready()?'이 기기 최근 '+self.MAX+'개 + 깃헙 '+((self.gh||[]).length)+'개':'이 기기에 최근 '+self.MAX+'개 · 깃헙 백업을 연결하면 모두 깃헙에도 남습니다';
+    foot.textContent=footTxt();
     await this.load(); paint();
-    if(Backup.ready()){
+    /* 깃헙 목록: 1분 안에 읽었으면 그것을 쓰고, 아니면 뒤에서 새로 읽는다 (그동안 목록은 그대로 쓸 수 있다) */
+    if(Backup.ready()&&!(this.gh&&Date.now()-this.ghAt<60000)){
       foot.textContent='깃헙 목록을 읽는 중…';
-      try{ this.gh=await Backup.listX(); this.ghAt=Date.now(); if(pop.isConnected){ paint(); foot.textContent='이 기기 최근 '+this.MAX+'개 + 깃헙 '+this.gh.length+'개'; } }
+      try{ this.gh=await Backup.listX(); this.ghAt=Date.now(); if(pop.isConnected){ paint(); foot.textContent=footTxt(); } }
       catch(e){ if(pop.isConnected) foot.textContent='깃헙 목록을 읽지 못했습니다 — '+e.message; }
     }
     /* 다른 곳을 누르면 닫기 */
@@ -11075,10 +11090,16 @@ Object.assign(Backup,{
         catch(e){ if(i===2) throw e; await sleep(700*(i+1)); }
       }
       dirty.forEach(e=>{ c.xsent[e.id]=e.t; }); this.saveCfg();
-      XHist.gh=idx;
+      XHist.gh=idx; XHist.ghAt=Date.now();
     }catch(e){ console.warn('발췌 올리기',e); }
     finally{ this.busy=false; }
   }
+});
+
+/* 페이지를 떠나거나 앱으로 돌아갈 때: 마지막 판을 남기고, 깃헙 연결돼 있으면 바로 올린다 (45초를 기다리지 않고) */
+if(typeof document!=='undefined'&&!ENV.offscreen) document.addEventListener('visibilitychange',function(){
+  if(document.visibilityState!=='hidden') return;
+  XHist.touchNow().then(()=>{ if(Backup.ready()){ XHist.ghAuto.cancel(); Backup.pushX(); } }).catch(()=>{});
 });
 
 /* ============================================================
