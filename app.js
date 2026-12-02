@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.11.6-2e186ca8 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.11.8-078e51de (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.11.6-2e186ca8';
+const VERSION='1.11.8-078e51de';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -4484,7 +4484,7 @@ const SETTINGS0={
   hlColors:['#FFE25A','#A8F0C6','#FFC2D6','#BFE0FF','#E2CCFF'],
   askPhoto:true,
   skins:{chat:[],memo:[],print:[]},      /* 내가 저장한 색 조합(채팅 · 메모 · 판화) */
-  ext:{enabled:true,quickTheme:'',quickPick:true,favList:[],quickScale:2,labelLook:'dark',txQuick:null,sites:DEFAULT_SITES.slice(),siteUrl:'https://sung-undarum.github.io/Mongmongup/',labels:{quick:true,text:true,edit:true,site:true,range:true}}
+  ext:{enabled:true,quickTheme:'',quickPick:true,favList:[],quickScale:2,labelLook:'auto',lookV:1,txQuick:null,sites:DEFAULT_SITES.slice(),siteUrl:'https://sung-undarum.github.io/Mongmongup/',labels:{quick:true,text:true,edit:true,site:true,range:true}}
 };
 let Settings=clone(SETTINGS0);
 const Set_={
@@ -4557,11 +4557,16 @@ const Skins={
 
 /* 한 번만: 기본 테마를 ‘기본(붙여넣은 그대로)’으로, 즐겨찾기 맨 앞에도 */
 function settingsMigrate(){
-  if(Settings.defV===2) return false;
-  Settings.defV=2;
-  if(!Settings.defaultTheme||Settings.defaultTheme==='novel') Settings.defaultTheme='plain';
-  if(Settings.favs.indexOf('plain')<0) Settings.favs.unshift('plain');
-  return true;
+  let ch=false;
+  if(Settings.defV!==2){
+    Settings.defV=2;
+    if(!Settings.defaultTheme||Settings.defaultTheme==='novel') Settings.defaultTheme='plain';
+    if(Settings.favs.indexOf('plain')<0) Settings.favs.unshift('plain');
+    ch=true;
+  }
+  /* 확장앱 라벨 색: 예전 기본 ‘어둡게’ → ‘자동’(페이지 배경이 밝으면 흰 라벨, 어두우면 어두운 라벨). 흰색을 골라 둔 것은 그대로 */
+  if(Settings.ext&&Settings.ext.lookV!==1){ Settings.ext.lookV=1; if(Settings.ext.labelLook!=='light') Settings.ext.labelLook='auto'; ch=true; }
+  return ch;
 }
 /* 문서에는 읽는 방법 옵션만 — 배운 규칙(rules)은 설정 하나에서 읽는다 */
 function docParse(){ const p=clone(Settings.parse); delete p.rules; return p; }
@@ -5362,7 +5367,7 @@ const Preview={
       if(st.pinch){ const p=Array.from(pts.values()); if(p.length<2) return; P.set({zoom:clamp(round(st.z*Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1])/st.pinch,2),.2,5)},true); return; }
       if(!slopOk(st.g,e)) return;
       /* 손가락을 따라 그대로: 먼저 잘려 있던 부분이 들어오고, 사진 끝을 넘으면 틀 밖으로도 (빈 곳은 바탕이 보인다).
-         1.11.6 — 끌기가 시작되는 순간 손가락까지 튀지 않게 문턱만큼 뺀다(slopDX · slopDY) */
+         1.11.8 — 끌기가 시작되는 순간 손가락까지 튀지 않게 문턱만큼 뺀다(slopDX · slopDY) */
       const G=st.G, X=split(G.Lx+slopDX(st.g,e,st.x)/s,G.Ax,G.ox,G.bw), Y=split(G.Ly+slopDY(st.g,e,st.y)/s,G.Ay,G.oy,G.bh);
       P.set({ox:round(X.o*100,2),oy:round(Y.o*100,2),dx:round(X.d,2),dy:round(Y.d,2)},true);
     });
@@ -8565,7 +8570,9 @@ function extPane(){
     g.body.appendChild(fw);
   }
   g.body.appendChild(UI.fld('바로 내보내기 배율',UI.seg([[1,'1×'],[2,'2×'],[3,'3×']],X.quickScale,v=>{ X.quickScale=+v; Set_.save(); })));
-  g.body.appendChild(UI.fld('라벨 색',UI.seg([['dark','어둡게'],['light','흰색']],X.labelLook==='light'?'light':'dark',v=>{ X.labelLook=v; Set_.save(); })));
+  const lk=X.labelLook==='light'||X.labelLook==='dark'?X.labelLook:'auto';
+  g.body.appendChild(UI.fld('라벨 색',UI.seg([['auto','자동'],['dark','어둡게'],['light','흰색']],lk,v=>{ X.labelLook=v; X.lookV=1; Set_.save(); })));
+  g.body.appendChild(el('div','hint','자동: 라벨이 뜨는 자리의 페이지 배경이 밝으면 흰 라벨, 어두우면 어두운 라벨'));
   g.body.appendChild(el('div','cp-lbl','긁었을 때 뜨는 단추'));
   [['quick','바로 내보내기'],['text','텍스트 발췌'],['edit','발췌 이미지 편집'],['site','발췌짤 사이트로'],['range','범위 (응답 단위 · 직접 설정)']].forEach(function(b){
     g.body.appendChild(UI.fld(b[1],UI.toggle(X.labels[b[0]]!==false,v=>{ X.labels[b[0]]=v; Set_.save(); })));
@@ -12289,7 +12296,7 @@ function sameClip(doc,c){ return !!(doc&&doc.raw&&c&&String(c.text||'').trim()&&
 /* 넘겨받은 새 글도 직전 글의 사진 꾸밈을 그대로 — 테마 사진 · 사진 손질(위치 · 배율 · 효과) · 가장자리 사진 창은
    글(문서)마다 저장돼, 앱 · 확장이 새 발췌를 넘기면(편집기로 · 바로 내보내기) 사진이 비고 무늬로 돌아갔다 */
 const LOOK_KEYS=['mainPhoto','photoT','photoAdj','panels'];   /* 판화 글 자리(rgnT)는 글 길이에 따라 달라 새 글로 넘기지 않는다 */
-/* 1.11.6 — 앱이 넣은 방 배경 사진(로판 뷰어앱 「배경 에셋 함께 내보내기」: id rfbg… · 예전 pcv… , 앱이 들인 사진 cv…)은 그 방 그 발췌의 것이라
+/* 1.11.8 — 앱이 넣은 방 배경 사진(로판 뷰어앱 「배경 에셋 함께 내보내기」: id rfbg… · 예전 pcv… , 앱이 들인 사진 cv…)은 그 방 그 발췌의 것이라
    다음 글로 넘기지 않는다(배경을 끄고 다른 방 글을 넘겨도 앞 방 배경이 남던 것). 사람이 넣은 사진 창은 그대로 넘긴다 */
 const appBgPart=x=>!!(x&&typeof x.id==='string'&&/^(rfbg|pcv)/.test(x.id)&&String(x.asset||'').indexOf('cv')===0);
 function carryLook(d,prev){
@@ -12619,7 +12626,7 @@ window.MM={
     const doc=docFromClip(clip,await lastDoc()), id=clip.theme||Settings.ext.quickTheme||Settings.defaultTheme;
     doc.theme=Themes.exists(id)?id:'novel';
     if(o.doc){ const x=Object.assign({},o.doc);
-      /* 1.11.6 — 앱이 이번에 넣는 사진 창(배경)은 넘겨받은 사진 창에 더한다(통째로 바꾸면 직전 글의 사진 창이 빠졌다) */
+      /* 1.11.8 — 앱이 이번에 넣는 사진 창(배경)은 넘겨받은 사진 창에 더한다(통째로 바꾸면 직전 글의 사진 창이 빠졌다) */
       if(Array.isArray(x.panels)) x.panels=(doc.panels||[]).filter(q=>!appBgPart(q)).concat(x.panels);
       Object.assign(doc,x); }
     let th=Themes.eff(doc.theme);

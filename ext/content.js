@@ -36,7 +36,32 @@
 
   const loadCfg = () => chrome.runtime.sendMessage({ type: 'labels' }).then(r => { if (r) cfg = Object.assign(cfg, r, { labels: Object.assign({}, cfg.labels, r.labels || {}) }); lookApply(); }).catch(() => {});
   /* 라벨 색: 어둡게(기본) · 흰색 */
-  function lookApply() { if (host) host.classList.toggle('light', cfg.look === 'light'); }
+  /* 라벨 색: 흰색 · 어둡게 · 자동(라벨이 뜨는 자리의 페이지 배경 — 밝으면 흰 라벨, 어두우면 어두운 라벨) */
+  let lookXY = null;
+  function lookApply(x, y) {
+    if (!host) return;
+    if (x != null) lookXY = [x, y];
+    let light = cfg.look === 'light';
+    if (cfg.look !== 'light' && cfg.look !== 'dark') { const p = lookXY || [innerWidth / 2, innerHeight / 2]; light = pageLum(p[0], p[1]) > 0.55; }
+    host.classList.toggle('light', light);
+  }
+  /* 그 자리 페이지의 밝기(0~1): 라벨 밑에 깔린 것부터 거슬러 올라가며 처음 만나는 (거의) 불투명한 배경색. 없으면 문서의 색 구성표 */
+  function pageLum(x, y) {
+    let e = null;
+    try { e = document.elementsFromPoint(clamp(x, 0, innerWidth - 1), clamp(y, 0, innerHeight - 1)).find(n => n !== host && !(host && host.contains(n))); } catch (er) { e = null; }
+    const lumOf = n => {
+      let c = ''; try { c = getComputedStyle(n).backgroundColor; } catch (er) { c = ''; }
+      const m = String(c).match(/rgba?\(([^)]+)\)/); if (!m) return null;
+      const v = m[1].split(/[\s,/]+/).filter(Boolean).map(parseFloat), a = v.length > 3 ? v[3] : 1;
+      return a > 0.5 ? (0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]) / 255 : null;
+    };
+    for (let n = e || document.body; n && n.nodeType === 1; n = n.parentElement) { const l = lumOf(n); if (l != null) return l; }
+    /* 문서 바탕: html 이 투명하면 body 배경이 화면 전체에 깔린다 */
+    if (document.body) { const l = lumOf(document.body); if (l != null) return l; }
+    let cs = ''; try { cs = getComputedStyle(document.documentElement).colorScheme || ''; } catch (er) { cs = ''; }
+    const dark = /dark/.test(cs) && (!/light/.test(cs) || matchMedia('(prefers-color-scheme: dark)').matches);
+    return dark ? 0.1 : 1;
+  }
   loadCfg();
   chrome.storage.onChanged.addListener((ch, area) => { if (area !== 'local') return; if (ch.settings || ch['local:update']) loadCfg(); if (ch.siterules || ch['local:ruleskip']) loadRule(); });
 
@@ -160,8 +185,16 @@
     if (n && n.nodeType !== 1) n = n.parentElement;
     let L = rect.left, R = rect.right;
     const m = n && msgOf(n);
-    const e = m || (n && n.closest && n.closest('p,li,blockquote,pre,article,section,div'));
-    if (e && e !== document.body && e !== document.documentElement) { const r = textRect(e); if (r && r.width && r.width < innerWidth) { L = Math.min(L, r.left); R = Math.max(R, r.right); } }
+    let e = m || (n && n.closest && n.closest('p,li,blockquote,pre,article,section,div'));
+    if (e && e !== document.body && e !== document.documentElement) {
+      let r = m ? textRect(e) : null;
+      /* 응답 상자를 모르는 사이트: 문단에서 거슬러 올라가 화면 폭의 80%보다 좁은 가장 바깥 상자(말풍선 · 글 기둥) — 라벨이 말풍선을 덮지 않게 */
+      if (!m) {
+        for (let x = e.parentElement; x && x !== document.body && x !== document.documentElement; x = x.parentElement) { const q = x.getBoundingClientRect(); if (!q.width || q.width >= innerWidth * 0.8) break; e = x; }
+        r = e.getBoundingClientRect();
+      }
+      if (r && r.width && r.width < innerWidth) { L = Math.min(L, r.left); R = Math.max(R, r.right); }
+    }
     return { L, R };
   }
   function place(rect) {
@@ -182,6 +215,7 @@
       if (y + bh > vh - 8) { y = rect.top - bh - gap; if (y < 8) y = Math.max(8, vh - bh - 8); }
     }
     box.style.left = Math.round(x) + 'px'; box.style.top = Math.round(y) + 'px';
+    lookApply(x + bw / 2, y + bh / 2);
   }
   function btn(label, fn, cls) {
     const b = document.createElement('button'); if (cls) b.className = cls; b.textContent = label;
@@ -277,6 +311,7 @@
     const r1 = row(); r1.appendChild(el2('span', 'lab', '방제')); r1.appendChild(mk('title', '방 제목'));
     const r2 = row(); r2.appendChild(el2('span', 'lab', '유저')); r2.appendChild(mk('user', '이 방의 내 이름 (유저)'));
     const rg = row('guess'); rg.hidden = true; rg.appendChild(el2('span', 'dim2 warn', '다른 방에서 쓴 이름이에요 — 이 방 이름이 다르면 고쳐 주세요 (고친 이름은 이 방에 기억)'));
+    const rn = row('guess unote'); rn.hidden = true; rn.appendChild(el2('span', 'dim2 warn', ''));
     /* 1:1 대화의 상대 — 이름 없이 들어간 캐릭터 대사가 이 이름으로. 비우면 여러 캐릭터(스토리챗) */
     const r3 = row(); r3.appendChild(el2('span', 'lab', '캐릭터')); r3.appendChild(mk('char', '1:1 상대 (비우면 여러 캐릭터)'));
     const a = row();
@@ -291,17 +326,21 @@
   }
   function fillMeta() {
     if (!box) return;
-    box.querySelectorAll('input.inp').forEach(i => { const k = i.dataset.k; if (!meta.typed[k] && document.activeElement !== host) i.value = meta[k] || ''; });
+    box.querySelectorAll('input.inp').forEach(i => { const k = i.dataset.k; if (!meta.typed[k] && root.activeElement !== i) i.value = meta[k] || ''; });
     /* 다른 방에서 쓴 이름을 빌려 왔으면: 이 방 이름이 맞는지 확인해 달라고 */
     const u = box.querySelector('input.inp[data-k="user"]'), g = box.querySelector('.r.guess');
     const on_ = !!(u && meta.userGuess && !meta.typed.user);
     if (u) u.classList.toggle('guess', on_);
     if (g) g.hidden = !on_;
+    /* 유저 이름을 못 읽은 까닭 */
+    const nt = box.querySelector('.r.unote');
+    if (nt) { const show = !!(meta.userNote && !meta.user && !meta.typed.user); nt.hidden = !show; if (show) nt.firstChild.textContent = meta.userNote; }
   }
   async function loadMeta() {
     const m = await pageMeta().catch(() => ({}));
     if (!meta.typed.title && m.title) meta.title = m.title;
     if (!meta.typed.user) { meta.user = m.user || ''; meta.userGuess = m.userFrom === 'guess'; }
+    meta.userNote = m.userNote || '';
     if (!meta.typed.char && m.char != null) meta.char = m.char;
     fillMeta();
   }
@@ -348,6 +387,7 @@
     if (bs.length > 1) { const rb = document.createElement('div'); rb.className = 'r nb'; bs.forEach(b => rb.appendChild(b)); box.appendChild(rb); }   /* 단추가 여럿이면 한 줄로 */
     else bs.forEach(b => box.appendChild(b));
     box.hidden = false;
+    { const q = box.getBoundingClientRect(); if (q.width) lookApply(q.left + q.width / 2, q.top + q.height / 2); }
     clearTimeout(hideT);
     if (ms) hideT = setTimeout(hide, ms);
   }
@@ -665,8 +705,21 @@
     const p = String(location.pathname || ''); let m;
     if ((m = p.match(/^\/stories\/([^/]+)\/episodes\/([^/?#]+)/))) return { id: m[2], chat: '/v3/chats/' + m[2] };
     if ((m = p.match(/^\/characters\/([^/]+)\/chats\/([^/?#]+)/))) return { id: m[2], chat: '/character-chats/' + m[2] };
+    /* 방 id 없이 캐릭터의 채팅(사이트가 이어지는 방을 연다) — 사이트처럼 캐릭터로 방 정보를 받는다 */
+    if ((m = p.match(/^\/characters\/([^/]+)\/chats\/?$/))) return { id: 'c:' + m[1], chat: '/character-chats/characters/' + m[1] };
     if ((m = p.match(/^\/u\/([^/]+)\/c\/([^/?#]+)/))) return { id: m[2], chat: '/v3/chats/' + m[2] };
     return null;
+  }
+  /* 방 정보에서 이 방의 대화 프로필 이름(유저) — 사이트가 쓰는 chatProfile.name. 감싼 꼴 · 목록이어도 찾는다 */
+  function crackUser(o) {
+    const seen = new Set(), q = [[o, 0]];
+    while (q.length) {
+      const [x, d] = q.shift();
+      if (!x || typeof x !== 'object' || seen.has(x) || d > 4) continue; seen.add(x);
+      for (const k of ['chatProfile', 'userChatProfile', 'persona', 'userPersona']) { const p = x[k], n = p && (p.name || p.nickname); if (typeof n === 'string' && n.trim()) return n.trim(); }
+      (Array.isArray(x) ? x : Object.values(x)).forEach(v => { if (v && typeof v === 'object') q.push([v, d + 1]); });
+    }
+    return '';
   }
   const crackInfo = {};
   async function crackChat(r) {
@@ -674,8 +727,11 @@
     const h = { 'wrtn-locale': 'ko-KR' }, a = cookie('access_token'), rf = cookie('refresh_token');
     if (a) h.Authorization = 'Bearer ' + a; if (rf) h.Refresh = rf;
     const res = await fetch('https://crack-api.wrtn.ai/character-chat' + r.chat, { headers: h, credentials: 'include' });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const b = await res.json(); const o = b && typeof b === 'object' && 'data' in b ? b.data : b;
+    if (!res.ok) { const e = new Error('HTTP ' + res.status); e.status = res.status; throw e; }
+    const b = await res.json(); let o = b && typeof b === 'object' && 'data' in b ? b.data : b;
+    /* 목록으로 오면 첫 방, 방이 한 겹 더 싸여 오면 그 방 */
+    if (Array.isArray(o)) o = o[0] || {};
+    else if (o && typeof o === 'object' && o.chat && typeof o.chat === 'object' && !o.chatProfile) o = Object.assign({}, o, o.chat);
     return (crackInfo[r.id] = o || {});
   }
   function docTitle() {
@@ -692,13 +748,17 @@
         try {
           const o = await crackChat(r);
           const t = String(o.title || (o.story && o.story.name) || (o.character && o.character.name) || o.name || '').trim();
-          const u = String((o.chatProfile && o.chatProfile.name) || (o.userChatProfile && o.userChatProfile.name) || (o.profile && o.profile.name) || '').trim();
+          const u = crackUser(o);
           if (!out.title && t) out.title = t;
           if (u) { out.user = u; out.userFrom = 'page'; }
+          else out.userNote = '이 방에 고른 대화 프로필이 없어 유저 이름을 못 읽었어요 — 적어 주면 이 방에 기억해요';
           /* 1:1 캐릭터 채팅이면 그 캐릭터 (스토리챗은 비움) */
           out.char = /character-chats/.test(r.chat) ? String((o.character && o.character.name) || '').trim() : '';
-        } catch (e) { /* 방 정보를 못 받아도 문서 제목으로 */ }
-      }
+        } catch (e) {
+          /* 방 정보를 못 받아도 문서 제목으로 — 유저 이름은 왜 비었는지 알려 준다 */
+          out.userNote = e && (e.status === 401 || e.status === 403) ? '크랙 로그인이 풀려 유저 이름을 못 읽었어요 — 페이지를 새로 고친 뒤 다시 긁어 주세요' : '크랙 방 정보를 못 받아 유저 이름을 못 읽었어요' + (e && e.status ? ' (HTTP ' + e.status + ')' : '') + ' — 적어 주면 이 방에 기억해요';
+        }
+      } else out.userNote = '이 화면 주소에서는 크랙 방 정보를 못 찾았어요 — 유저 이름을 적어 주면 이 방에 기억해요';
     } else if (isRofan) {
       try {
         const o = await rofanMeta();
@@ -737,7 +797,7 @@
   /* 이 화면의 응답(메시지) 상자들 — 문서 순서 */
   function msgNodes() {
     if (isCrack) return crackNodes();
-    if (isRofan) { const out = []; for (const t of rfTurns()) for (const p of rfParts(t)) out.push(p.el); return out; }   /* 1.11.6 로판: 유저 응답 · 캐릭터 응답(규칙이 들어 있다) */
+    if (isRofan) { const out = []; for (const t of rfTurns()) for (const p of rfParts(t)) out.push(p.el); return out; }   /* 1.11.8 로판: 유저 응답 · 캐릭터 응답(규칙이 들어 있다) */
     if (rule && rule.messages && rule.messages.sel) return ruleMsgs(rule);
     return [];
   }
@@ -913,6 +973,7 @@
     hintEl.appendChild(btn('그만두기', rangeEnd, 'x'));
     hintEl.lastChild.style.width = 'auto'; hintEl.lastChild.style.padding = '0 10px'; hintEl.lastChild.style.opacity = '.8';
     hintEl.hidden = false;
+    { const q = hintEl.getBoundingClientRect(); lookApply(q.left + q.width / 2, q.top + q.height / 2); }
   }
   /* 범위 고르기 — mode 'msg': 응답 옆 알약(여기부터 → 여기까지) + 드래그 / 'free': 드래그(또는 눌러 그 문단)로 위치를 직접 */
   function rangeBegin(mode) {
@@ -1224,6 +1285,7 @@
     (buttons || []).forEach(b => { const x = btn(b[0], b[1], b[2] || 'tb'); hintEl.appendChild(x); });
     hintEl.appendChild(btn('그만두기', teachEnd, 'tb x2'));
     hintEl.hidden = false;
+    { const q = hintEl.getBoundingClientRect(); lookApply(q.left + q.width / 2, q.top + q.height / 2); }
     if (input) setTimeout(() => input.focus(), 30);
   }
   function teachStep(msg) {

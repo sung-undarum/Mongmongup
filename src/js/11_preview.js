@@ -745,7 +745,7 @@ const Preview={
       if(st.pinch){ const p=Array.from(pts.values()); if(p.length<2) return; P.set({zoom:clamp(round(st.z*Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1])/st.pinch,2),.2,5)},true); return; }
       if(!slopOk(st.g,e)) return;
       /* 손가락을 따라 그대로: 먼저 잘려 있던 부분이 들어오고, 사진 끝을 넘으면 틀 밖으로도 (빈 곳은 바탕이 보인다).
-         1.11.6 — 끌기가 시작되는 순간 손가락까지 튀지 않게 문턱만큼 뺀다(slopDX · slopDY) */
+         1.11.8 — 끌기가 시작되는 순간 손가락까지 튀지 않게 문턱만큼 뺀다(slopDX · slopDY) */
       const G=st.G, X=split(G.Lx+slopDX(st.g,e,st.x)/s,G.Ax,G.ox,G.bw), Y=split(G.Ly+slopDY(st.g,e,st.y)/s,G.Ay,G.oy,G.bh);
       P.set({ox:round(X.o*100,2),oy:round(Y.o*100,2),dx:round(X.d,2),dy:round(Y.d,2)},true);
     });
