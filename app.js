@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261201.1856 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 20261202.0332 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='20261201.1856';
+const VERSION='20261202.0332';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -704,6 +704,10 @@ const NOT_A_NAME=/[.,!?…"'“”‘’()[\]{}<>/\\~]|\d{1,2}\s*$|^(주의|참�
 /* 이름 + 구분 기호 + 대사:  하킴 | "…"  /  이름: 대사  /  @이름 » 대사  /  **이름** ｜ 대사 */
 const SEP_CH='|｜:：/／>›»▶▷►→~∥·•⋮–—Ιǀ│┃∣¦ㅣ\\-';
 const SEP_RE=new RegExp('^\\s*@?\\**\\s*([^\\s"“”\'‘’「」『』(\\[<#*'+SEP_CH+'][^"“”\'‘’「『\\n*'+SEP_CH+']{0,15}?)\\s*\\**\\s*(\\|\\||>>|->|-{1,2}|[|｜:：/／>›»▶▷►→~∥·•⋮–—Ιǀ│┃∣¦ㅣ])\\s*\\**\\s*(\\S[\\s\\S]*)$');
+/* 이름 + (위 목록에 없는) 특수 기호 하나 + 따옴표 대사:  레비 ⸾ "…"  /  레비 ♡ "…"  /  레비 ★ 「…」
+   기호는 글자 · 숫자 · 따옴표 · 괄호 · 흔한 문장부호가 아닌 것이면 무엇이든(이모지 포함). 지문과 헷갈리지 않게
+   기호 바로 뒤에 따옴표가 와야 하고, 이름이 ‘~다’로 끝나면(문장) 이름으로 보지 않는다 */
+const SYM_SEP_RE=/^\s*([가-힣A-Za-z][^\s"“”'‘’「」『』()\[\]<>#*]{0,13}?(?:\s[가-힣A-Za-z][^\s"“”'‘’「」『』()\[\]<>#*]{0,9}?)?)\s*([^\p{L}\p{N}\s"“”'‘’「」『』«»()\[\]{}<>（）【】*#@_.,，。、!?！？…~\-–—])\uFE0F?\s*([“"「『‘'«][\s\S]*)$/u;
 /* 막대 모양 글자는 모두 | 로 본다 (그리스 Ι · 세로줄 · 한글 ㅣ 등) */
 const BAR_LIKE=/^[|｜Ιǀ│┃∣¦ㅣ]$/;
 function okName(nm){
@@ -745,6 +749,9 @@ function speakerOf0(line,known,seps){
   /* 이름 I "대사" — 알파벳 I · l 을 막대 삼아 쓴 경우 (이름이 한글이고 바로 따옴표가 올 때만) */
   m=/^\s*([가-힣][^\s"“”'‘’「」『』]{0,13}(?:\s[가-힣][^\s"“”'‘’「」『』]{0,9})?)\s+[Il]\s+([“"「『][\s\S]*)$/.exec(line);
   if(m&&okName(m[1])) return {who:m[1].trim(),rest:m[2]};
+  /* 이름 ⸾ "대사" — 이름과 대사 사이의 특수 기호 */
+  m=SYM_SEP_RE.exec(line);
+  if(m&&okName(m[1])&&!/[다요]$/.test(m[1].trim())) return {who:m[1].trim(),rest:m[3]};
   /* [이름] 대사 */
   m=/^\s*[\[【]\s*([^\]】\n]{1,14}?)\s*[\]】]\s*(\S[\s\S]*)$/.exec(line);
   if(m&&!NOT_A_NAME.test(m[1])&&!/ooc/i.test(m[1])) return {who:m[1].trim(),rest:m[2]};
@@ -771,6 +778,8 @@ function glossOf(prevText,line){
   if(m) return inner;
   const plen=String(prevText||'').replace(/<[^>]+>/g,'').length;
   if(/다[.。…]*["”]?\s*$/.test(inner)) return null;
+  /* 지문 문장(‘~다.’)이 들어 있거나 따옴표 대사를 품은 줄은 뜻풀이가 아니다 */
+  if(/다[.。!?…]/.test(inner)||/["“「『][^"”」』]+["”」』]/.test(inner)) return null;
   if(inner.length>Math.max(60,plen*1.8)) return null;
   return inner;
 }
@@ -1218,11 +1227,16 @@ function parseTextDoc(src,opt,known){
       const g=glossOf(pb.text,L);
       if(g){ pb.gloss=g; gap=false; continue; }
     }
+    /* 외국어 대사 바로 뒤 같은 줄 괄호 속 한국어 뜻풀이:  "English…" (한국어…) → 대사 + 뜻풀이(다음 줄 뜻풀이와 같게) */
+    let gl0=null;
+    { const gm=/^(\s*[“"「『‘'«][\s\S]*[”"」』’'»])\s*[(（]([^()（）]+)[)）]\s*$/.exec(text);
+      if(gm&&scriptMix(gm[1]).foreign&&scriptMix(gm[2]).korean){ text=gm[1].trim(); gl0=gm[2].trim(); } }
     let segs=segment(text,mode,opt);
     /* '이름: 대사' 처럼 화자가 분명한데 따옴표가 없으면 그 줄은 대사다 */
     if(explicit&&mode!=='none'&&!segs.some(g=>g.k==='d'||g.k==='t')&&!/^\s*\*[^*]/.test(text)) segs=segs.map(g=>({k:'d',s:g.s}));
     const kind=lineKind(segs,explicit&&!/^\s*\*[^*]/.test(text));
     const nb={type:'p',kind:kind,who:who,text:text,segs:segs,gap:gap,explicit:explicit,lead:lead};
+    if(gl0) nb.gloss=gl0;
     blocks.push(nb);
     if(byRule){ rLast=nb; rLastRule=byRule; } else rLast=null;
     gap=false;
