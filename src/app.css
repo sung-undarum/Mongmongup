@@ -637,6 +637,8 @@ a.btn.primary{color:#fff}
 .help-ext h4{margin:0 0 4px!important}.help-ext h4 small{font-size:11px;font-weight:500;color:var(--label);margin-left:4px}
 .help-ext p{margin:0 0 8px;font-size:12.5px;line-height:1.6;word-break:keep-all}
 .help-ext .row{margin:0 0 8px}
+.help-tabs{margin:10px 0 4px}.help-tabs .seg{width:100%;display:flex}.help-tabs .seg button{flex:1 1 auto;padding:0 6px;font-size:12px;white-space:nowrap}
+.help-pane{min-height:340px}.help-pane h4:first-child{margin-top:8px}.help-pane>ul:first-child{margin-top:8px}
 .help-ext ol{margin:0;padding-left:18px}.help-ext li{margin:2px 0;line-height:1.6;font-size:12px;word-break:keep-all;color:var(--ink-2)}
 .help-b ul{margin:0;padding-left:18px}
 .help-b li{margin:3px 0;line-height:1.65;font-size:12.5px;word-break:keep-all}
