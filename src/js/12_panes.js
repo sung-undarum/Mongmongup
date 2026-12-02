@@ -604,10 +604,10 @@ function bgBar(){
   }
   b.appendChild(pill);
 }
-/* ── 내가 저장한 색 조합: 채팅 · 메모 · 판화 — 설정(skins)에 남아 기기끼리 같이 간다. 지금 색을 이름 붙여 저장하고,
+/* ── 내가 저장한 색 조합: 채팅 · 메모 · 판화 — 하나씩 따로(Skins, skin:id) 남아 기기끼리 · 깃헙 백업으로 같이 간다. 지금 색을 이름 붙여 저장하고,
    누르면 입히고, 꾹(또는 오른쪽 단추) 누르거나 꾸미기의 ✕ 로 지운다 ── */
 const SKIN_KEYS={chat:['bg','barBg','barC','meBg','meC','youBg','youC','nameC','name2','timeC','dateBg','dateC','inputBg'],memo:['bg','barBg','title','body','sub','acc','tagBg','tagC']};
-function mySkins(kind){ const L=Settings.skins&&Settings.skins[kind]; return Array.isArray(L)?L.filter(s=>s&&s.id):[]; }
+function mySkins(kind){ return Skins.list(kind); }
 function skinNow(kind){
   const th=TH();
   if(kind==='print') return {a:th.bg.photo.duoA,b:th.bg.photo.duoB};
@@ -620,12 +620,12 @@ function skinSame(kind,s){ const n=skinNow(kind), lc=x=>String(x||'').toLowerCas
 function skinsChanged(){ bgBar(); if(S.ui.tab==='style') paneStyle(); }
 async function saveSkin(kind){
   const n=await Modal.prompt('색 조합 이름','내 색 '+(mySkins(kind).length+1)); if(n==null) return;
-  Set_.set('skins.'+kind,mySkins(kind).concat([Object.assign({id:'k'+uid(6),n:n||'내 색'},skinNow(kind))]));
+  Skins.add(kind,Object.assign({n:n||'내 색'},skinNow(kind)));
   toast('지금 색 조합을 ‘'+(n||'내 색')+'’ 로 저장했습니다'); skinsChanged();
 }
 async function delSkin(kind,s){
   if(!(await Modal.confirm('이 색 조합을 지울까요?',s.n,'지우기'))) return;
-  Set_.set('skins.'+kind,mySkins(kind).filter(x=>x.id!==s.id)); skinsChanged();
+  Skins.remove(s.id); skinsChanged();
 }
 function applyMySkin(kind,s){
   if(kind==='print'){ applyPrint(s.a,s.b); return; }

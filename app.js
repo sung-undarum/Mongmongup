@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.11.4-c538b870 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.11.5-9463de84 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.11.4-c538b870';
+const VERSION='1.11.5-9463de84';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -4336,15 +4336,27 @@ const Crop={
 };
 
 /* ---------- 사진 · 스티커 고르기 (목록에 추가 / 이번만) ---------- */
+/* 올려 둔 사진 · 스티커 목록 — 하나씩 따로(lp:종류:id) 남겨, 기기끼리 · 깃헙 백업을 불러올 때 하나하나 합쳐진다.
+   예전에는 목록 한 덩어리(lib:종류)라 다른 기기 목록이 더 새것이면 통째로 밀려 이 기기에서 올린 사진이 목록에서 빠졌다
+   — 그 목록은 읽을 때마다 아직 없는 것만 옮겨 오고(지운 것은 지운 표시가 남아 되살아나지 않음), 예전 판이 읽게 계속 같이 적는다 */
 const Lib={
-  photos:[], stickers:[], t:{},
+  photos:[], stickers:[], m:{photos:{},stickers:{}},
   load:function(items){
-    if(items['lib:photos']) this.photos=(items['lib:photos'].ids||[]).slice();
-    if(items['lib:stickers']) this.stickers=(items['lib:stickers'].ids||[]).slice();
+    const self=this;
+    Object.keys(items).forEach(function(k){ const mm=k.match(/^lp:(photos|stickers):(.+)$/); if(mm&&items[k]) self.m[mm[1]][mm[2]]=items[k]; });
+    ['photos','stickers'].forEach(function(kind){
+      const L=items['lib:'+kind];
+      if(L&&Array.isArray(L.ids)){
+        const base=+L.t||Date.now();
+        L.ids.forEach(function(id,i){ if(!id||self.m[kind][id]) return; const v={ct:base-i,t:Date.now()}; self.m[kind][id]=v; Store.set('lp:'+kind+':'+id,v); });
+      }
+      self.list(kind);
+    });
   },
+  list:function(kind){ const M=this.m[kind]; this[kind]=Object.keys(M).filter(id=>M[id]&&!M[id].del).sort((a,b)=>(M[b].ct||0)-(M[a].ct||0)); return this[kind]; },
   save:function(kind){ Store.set('lib:'+kind,{ids:this[kind],t:Date.now()}); },
-  add:function(kind,id){ if(this[kind].indexOf(id)<0){ this[kind].unshift(id); this.save(kind); } },
-  remove:function(kind,id){ this[kind]=this[kind].filter(x=>x!==id); this.save(kind); }
+  add:function(kind,id){ const M=this.m[kind]; if(M[id]&&!M[id].del) return; const v={ct:Date.now(),t:Date.now()}; M[id]=v; Store.set('lp:'+kind+':'+id,v); this.list(kind); this.save(kind); },
+  remove:function(kind,id){ const v={del:true,t:Date.now()}; this.m[kind][id]=v; Store.set('lp:'+kind+':'+id,v); this.list(kind); this.save(kind); }
 };
 const PhotoPick={
   builtins:null,
@@ -4492,6 +4504,31 @@ const Chars={
   save:function(c){ c.t=Date.now(); this.map[c.id]=c; PCache.k=''; return Store.set('char:'+c.id,c); },
   add:function(o){ const c=Object.assign({id:'c'+uid(6),name:'',aliases:[],avatar:'',color:'',role:'char',ct:Date.now()},o||{}); this.save(c); return c; },
   remove:function(id){ delete this.map[id]; PCache.k=''; return Store.set('char:'+id,{del:true,t:Date.now()}); }
+};
+
+/* 내가 저장한 색 조합(채팅 · 메모 · 판화) — 하나씩 따로(skin:id) 남겨, 기기끼리 · 깃헙 백업을 불러올 때 하나하나 합쳐진다.
+   예전에는 설정 한 덩어리(Settings.skins)에 있어서, 다른 기기 설정이 더 새것이면 통째로 밀려 저장한 색이 사라졌다
+   — 그 목록은 읽을 때마다 아직 없는 것만 옮겨 온다(지운 것은 지운 표시가 남아 되살아나지 않음) */
+const Skins={
+  map:{},
+  load:function(items){
+    const self=this;
+    Object.keys(items).forEach(function(k){ if(k.indexOf('skin:')!==0) return; const v=items[k]; if(v) self.map[k.slice(5)]=v; });
+    this.migrate();
+  },
+  migrate:function(){
+    const old=(typeof Settings!=='undefined'&&Settings.skins)||{}, self=this, now=Date.now(); let i=0;
+    ['chat','memo','print'].forEach(function(kind){
+      (Array.isArray(old[kind])?old[kind]:[]).forEach(function(s){
+        if(!s||!s.id||self.map[s.id]) return;
+        const v=Object.assign({},s,{kind:kind,ct:now-100000+(i++),t:now});
+        self.map[s.id]=v; Store.set('skin:'+s.id,v);
+      });
+    });
+  },
+  list:function(kind){ const M=this.map; return Object.keys(M).map(k=>M[k]).filter(s=>s&&!s.del&&s.kind===kind).sort((a,b)=>(a.ct||0)-(b.ct||0)); },
+  add:function(kind,o){ const v=Object.assign({id:'k'+uid(6),kind:kind,ct:Date.now()},o||{},{t:Date.now()}); this.map[v.id]=v; Store.set('skin:'+v.id,v); return v; },
+  remove:function(id){ const v={del:true,t:Date.now()}; this.map[id]=v; Store.set('skin:'+id,v); }
 };
 
 /* 한 번만: 기본 테마를 ‘기본(붙여넣은 그대로)’으로, 즐겨찾기 맨 앞에도 */
@@ -6937,10 +6974,10 @@ function bgBar(){
   }
   b.appendChild(pill);
 }
-/* ── 내가 저장한 색 조합: 채팅 · 메모 · 판화 — 설정(skins)에 남아 기기끼리 같이 간다. 지금 색을 이름 붙여 저장하고,
+/* ── 내가 저장한 색 조합: 채팅 · 메모 · 판화 — 하나씩 따로(Skins, skin:id) 남아 기기끼리 · 깃헙 백업으로 같이 간다. 지금 색을 이름 붙여 저장하고,
    누르면 입히고, 꾹(또는 오른쪽 단추) 누르거나 꾸미기의 ✕ 로 지운다 ── */
 const SKIN_KEYS={chat:['bg','barBg','barC','meBg','meC','youBg','youC','nameC','name2','timeC','dateBg','dateC','inputBg'],memo:['bg','barBg','title','body','sub','acc','tagBg','tagC']};
-function mySkins(kind){ const L=Settings.skins&&Settings.skins[kind]; return Array.isArray(L)?L.filter(s=>s&&s.id):[]; }
+function mySkins(kind){ return Skins.list(kind); }
 function skinNow(kind){
   const th=TH();
   if(kind==='print') return {a:th.bg.photo.duoA,b:th.bg.photo.duoB};
@@ -6953,12 +6990,12 @@ function skinSame(kind,s){ const n=skinNow(kind), lc=x=>String(x||'').toLowerCas
 function skinsChanged(){ bgBar(); if(S.ui.tab==='style') paneStyle(); }
 async function saveSkin(kind){
   const n=await Modal.prompt('색 조합 이름','내 색 '+(mySkins(kind).length+1)); if(n==null) return;
-  Set_.set('skins.'+kind,mySkins(kind).concat([Object.assign({id:'k'+uid(6),n:n||'내 색'},skinNow(kind))]));
+  Skins.add(kind,Object.assign({n:n||'내 색'},skinNow(kind)));
   toast('지금 색 조합을 ‘'+(n||'내 색')+'’ 로 저장했습니다'); skinsChanged();
 }
 async function delSkin(kind,s){
   if(!(await Modal.confirm('이 색 조합을 지울까요?',s.n,'지우기'))) return;
-  Set_.set('skins.'+kind,mySkins(kind).filter(x=>x.id!==s.id)); skinsChanged();
+  Skins.remove(s.id); skinsChanged();
 }
 function applyMySkin(kind,s){
   if(kind==='print'){ applyPrint(s.a,s.b); return; }
@@ -8299,7 +8336,7 @@ const Backup={
   }
 };
 function reloadLibrary(items){
-  Set_.load(items); Themes.load(items); Chars.load(items); Assets.load(items); Fonts.loadUser(items); Lib.load(items); SiteRules.load(items);
+  Set_.load(items); Themes.load(items); Chars.load(items); Assets.load(items); Fonts.loadUser(items); Lib.load(items); SiteRules.load(items); Skins.load(items);
   if(S.doc&&!Themes.exists(S.doc.theme)) S.doc.theme=Settings.defaultTheme;
   refreshAll();
 }
@@ -12103,7 +12140,7 @@ async function lastDoc(){
 }
 async function loadLibrary(){
   const items=await Store.all()||{};
-  Set_.load(items); Themes.load(items); Chars.load(items); Assets.load(items); Fonts.loadUser(items); Lib.load(items); SiteRules.load(items);
+  Set_.load(items); Themes.load(items); Chars.load(items); Assets.load(items); Fonts.loadUser(items); Lib.load(items); SiteRules.load(items); Skins.load(items);
   return items;
 }
 function injectRenderCss(){
