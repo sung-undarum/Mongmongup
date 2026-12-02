@@ -507,6 +507,11 @@ window.MM={
     dp.querySelectorAll('*').forEach(function(n){ Array.from(n.attributes).forEach(function(a){ const k=a.name.toLowerCase(); if(/^on/.test(k)||((k==='src'||k==='href'||k==='xlink:href')&&!/^data:image\//i.test(a.value))) n.removeAttribute(a.name); }); });
     const pad=Math.max(0,Math.min(150,+o.vpad||0));
     const box=document.createElement('div'); box.style.cssText='display:inline-block;padding:'+pad+'px 0;margin:0;background:transparent;line-height:normal';
+    /* 바탕 규칙: 복제본은 사이트 CSS 없이 그려진다 — 브라우저 기본값(p 여백 1em · 표시 글 노란 바탕 …) 대신, 확장이 건너뛴 값(여백 0 · 테두리 없음 …)으로 */
+    box.setAttribute('data-mmshot','');
+    const rs=document.createElement('style');
+    rs.textContent='[data-mmshot] *{margin:0;padding:0;border:0 none;border-radius:0;background:none;opacity:1;letter-spacing:normal;word-spacing:0;text-indent:0;text-transform:none;text-decoration:none;text-shadow:none;vertical-align:baseline;box-shadow:none;filter:none;min-width:auto;max-width:none;outline:0}';
+    box.appendChild(rs);
     Array.from(dp.body.childNodes).forEach(n=>box.appendChild(document.importNode(n,true)));
     const host=exportHost(); host.appendChild(box);
     await raf(); await raf();

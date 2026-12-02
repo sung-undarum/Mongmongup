@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.5-64982225 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.6-db2f5c5c (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.5-64982225';
+const VERSION='1.13.6-db2f5c5c';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -6962,17 +6962,61 @@ function setGloss(key,o){
     if(!Object.keys(x).length) delete d.bov[key];
   },{panes:['content']});
 }
+/* 번역 줄의 꼴 — 감싼 괄호 · 따옴표 「(…)」, 줄머리 기호 「ㄴ · - · → · ↳ …」, 그 밖은 그냥 줄 */
+function glossSig(t){
+  t=String(t||'').trim();
+  if(GLOSS_WRAP.test(t)) return 'w'+t[0]+t[t.length-1];
+  const p=/^(ㄴ|[^\p{L}\p{N}\s"“'‘(（\[『「*]{1,3})\s*/u.exec(t); if(p) return 'p'+p[1];
+  return 'plain';
+}
+function glossSigName(s){ return s==='plain'?'꾸밈 없는 줄':s[0]==='w'?s.charAt(1)+' … '+s.charAt(2)+' 로 감싼 줄':'「'+s.slice(1)+'」로 시작하는 줄'; }
+/* 손으로 이은 것과 같은 꼴의 짝들 — 번역이 아직 없는 외국어 대사 바로 아래, 같은 꼴의 한국어 줄 */
+function glossLike(d,P,byKey,like){
+  const used=glossLinked(d,byKey), out=[], bov=d.bov||{};
+  P.blocks.forEach(function(b,i){
+    if(!(b.type==='p'||b.type==='chat')||used[b.key]||!isForeignLine(b.text)) return;
+    if(glossInfo(d,b,byKey).g||(bov[b.key]||{}).noGloss) return;
+    if(like.kind&&b.kind!==like.kind) return;
+    const nx=P.blocks[i+1];
+    if(!nx||!(nx.type==='p'||nx.type==='chat')||isForeignLine(nx.text)||used[nx.key]||!glossTextOf(nx)) return;
+    if(glossSig(nx.text)!==like.sig) return;
+    /* 꾸밈 없는 줄은 길이도 비슷해야 (긴 지문을 번역으로 잡지 않게) */
+    if(like.sig==='plain'&&glossTextOf(nx).length>Math.max(40,glossTextOf(b).length*3)) return;
+    out.push([b.key,nx.key]);
+  });
+  return out;
+}
 function transPick(onlyKey){
   const P=parseFor(S.doc), byKey={}; P.blocks.forEach(b=>{ byKey[b.key]=b; });
+  let like=null, only=onlyKey||null;   /* 방금 손으로 이은 꼴 — 같은 꼴이 더 있으면 한 번에. 한 대사만 열었어도 모두 이은 뒤엔 전체 목록으로 */
   const body=el('div','pp trn');
   body.appendChild(el('div','hint bulk-sub','자동으로 번역이 붙지 않은 외국어 대사에 번역을 잇습니다. <b>아래 문단을 번역으로</b> 쓰면 그 문단은 그림에서 빠지고 대사 밑 작은 줄로 들어가요. 원본 글은 그대로라 언제든 떼면 돌아옵니다.'));
   const list=el('div','trn-list'); body.appendChild(list);
   const cut=(t,n)=>{ t=String(t||'').replace(/\s+/g,' ').trim(); return t.length>n?t.slice(0,n)+'…':t; };
   const SRC={auto:'자동',link:'아래 문단',own:'직접 씀'};
+  const bulk=el('div','trn-bulk'); bulk.hidden=true; body.insertBefore(bulk,list);
+  const paintBulk=function(){
+    bulk.innerHTML=''; bulk.hidden=true;
+    if(!like) return;
+    const pairs=glossLike(S.doc,P,byKey,like);
+    if(!pairs.length) return;
+    bulk.hidden=false;
+    bulk.appendChild(el('div','t','같은 꼴('+esc(glossSigName(like.sig))+')로 쓴 번역이 <b>'+pairs.length+'곳</b> 더 있어요'));
+    bulk.appendChild(el('div','ex',pairs.slice(0,3).map(p=>esc(cut(byKey[p[0]].text,26))+' <span>↳ '+esc(cut(glossTextOf(byKey[p[1]]),26))+'</span>').join('<br>')+(pairs.length>3?'<br>…':'')));
+    const a=el('div','acts');
+    a.appendChild(UI.btn('모두 연결 · '+pairs.length+'곳',function(){
+      change(function(d){ d.bov=d.bov||{}; pairs.forEach(function(p){ const x=d.bov[p[0]]=d.bov[p[0]]||{}; delete x.gloss; delete x.noGloss; x.glossFrom=p[1]; }); },{panes:['content']});
+      toast(pairs.length+'곳에 번역을 이었습니다 — 하나씩 떼려면 아래 목록에서');
+      like=null; only=null; paint();
+    },'primary sm'));
+    a.appendChild(UI.btn('괜찮아요',function(){ like=null; paintBulk(); },'ghost sm'));
+    bulk.appendChild(a);
+  };
   const paint=function(){
     list.innerHTML='';
+    paintBulk();
     const d=S.doc, used=glossLinked(d,byKey);
-    const items=P.blocks.filter(b=>onlyKey?b.key===onlyKey:((b.type==='p'||b.type==='chat')&&!used[b.key]&&isForeignLine(b.text)));
+    const items=P.blocks.filter(b=>only?b.key===only:((b.type==='p'||b.type==='chat')&&!used[b.key]&&isForeignLine(b.text)));
     if(!items.length){ list.appendChild(el('div','hint','한국어가 아닌 대사가 없습니다.')); return; }
     items.forEach(function(b){
       const gi=glossInfo(d,b,byKey), o=(d.bov||{})[b.key]||{};
@@ -6982,7 +7026,7 @@ function transPick(onlyKey){
       const acts=el('div','acts');
       const i=P.blocks.indexOf(b), nx=P.blocks[i+1];
       if(gi.src!=='auto'&&nx&&(nx.type==='p'||nx.type==='chat')&&!isForeignLine(nx.text)&&!(used[nx.key]&&used[nx.key]!==b.key)&&!(gi.src==='link'&&gi.from===nx.key)&&glossTextOf(nx)){
-        const lk=UI.btn('아래 문단을 번역으로 · '+cut(glossTextOf(nx),22),()=>{ setGloss(b.key,{glossFrom:nx.key}); paint(); },(gi.g?'ghost':'primary')+' sm');
+        const lk=UI.btn('아래 문단을 번역으로 · '+cut(glossTextOf(nx),22),()=>{ setGloss(b.key,{glossFrom:nx.key}); like={sig:glossSig(nx.text),kind:b.kind}; paint(); },(gi.g?'ghost':'primary')+' sm');
         lk.title=glossTextOf(nx); acts.appendChild(lk);
       }
       acts.appendChild(UI.btn(gi.src==='own'?'고치기':'직접 쓰기',function(){
@@ -13186,6 +13230,11 @@ window.MM={
     dp.querySelectorAll('*').forEach(function(n){ Array.from(n.attributes).forEach(function(a){ const k=a.name.toLowerCase(); if(/^on/.test(k)||((k==='src'||k==='href'||k==='xlink:href')&&!/^data:image\//i.test(a.value))) n.removeAttribute(a.name); }); });
     const pad=Math.max(0,Math.min(150,+o.vpad||0));
     const box=document.createElement('div'); box.style.cssText='display:inline-block;padding:'+pad+'px 0;margin:0;background:transparent;line-height:normal';
+    /* 바탕 규칙: 복제본은 사이트 CSS 없이 그려진다 — 브라우저 기본값(p 여백 1em · 표시 글 노란 바탕 …) 대신, 확장이 건너뛴 값(여백 0 · 테두리 없음 …)으로 */
+    box.setAttribute('data-mmshot','');
+    const rs=document.createElement('style');
+    rs.textContent='[data-mmshot] *{margin:0;padding:0;border:0 none;border-radius:0;background:none;opacity:1;letter-spacing:normal;word-spacing:0;text-indent:0;text-transform:none;text-decoration:none;text-shadow:none;vertical-align:baseline;box-shadow:none;filter:none;min-width:auto;max-width:none;outline:0}';
+    box.appendChild(rs);
     Array.from(dp.body.childNodes).forEach(n=>box.appendChild(document.importNode(n,true)));
     const host=exportHost(); host.appendChild(box);
     await raf(); await raf();
