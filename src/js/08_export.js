@@ -19,6 +19,12 @@ async function prepareAssets(doc,th){
   (th.panels||[]).forEach(p=>{ const ph=docPhoto(doc,th.id,p.slot), f=Object.assign({},T0.bg.photo,{filter:ph.filter||p.filter||'none'});
     if(ph&&ph.asset){ if(!Photo.plain(f)) jobs.push(Photo.make(ph.asset,f)); } else if(th.sampleImg) jobs.push(Photo.sampleUrlReady(th.sampleImg,f)); });
   (doc.panels||[]).forEach(p=>{ const f=Object.assign({},T0.bg.photo,{filter:p.filter||'none'}); if(p.asset&&!Photo.plain(f)) jobs.push(Photo.make(p.asset,f)); });
+  /* 나눈 장마다 따로 넣은 사진 */
+  Object.keys(doc.pagePh||{}).forEach(pi=>{
+    if(th.bg.type==='photo'){ const ph=docPhoto(doc,th.id,'bg',pi); if(ph.own&&ph.asset){ const f=Object.assign({},th.bg.photo,ph.filter?{filter:ph.filter}:{}); if(!Photo.plain(f)) jobs.push(Photo.make(ph.asset,f)); } }
+    (th.panels||[]).forEach(p=>{ const ph=docPhoto(doc,th.id,p.slot,pi); if(ph.own&&ph.asset){ const f=Object.assign({},T0.bg.photo,{filter:ph.filter||p.filter||'none'}); if(!Photo.plain(f)) jobs.push(Photo.make(ph.asset,f)); } });
+    (doc.panels||[]).forEach(p=>{ const o=pagePhoto(doc,pi,p.id); if(o&&o.asset){ const f=Object.assign({},T0.bg.photo,{filter:o.filter||p.filter||'none'}); if(!Photo.plain(f)) jobs.push(Photo.make(o.asset,f)); } });
+  });
   (doc.stickers||[]).forEach(s=>jobs.push(Stk.ready(s)));
   await Promise.all(jobs.map(j=>Promise.resolve(j).catch(()=>null)));
   if(th.bg.type==='photo'&&th.box.auto!=='region'&&th.ovl.on&&th.ovl.color==='auto'){

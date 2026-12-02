@@ -1,4 +1,4 @@
-/* 먼백업 — 빌드 1.11.1-c870f725 */
+/* 먼백업 — 빌드 1.11.2-4a258e48 */
 /* ══════════════════════════════════════════════════════════
    먼백업 — 앱 화면: 연회색 바탕 · 반투명 레일 · 12px 라운드.
    용지(발췌 이미지)는 render.css 가 따로 그린다.
@@ -360,6 +360,9 @@ body.touch .edge-add{opacity:.8}
 /* 고치기 막대 손잡이: 끌어서 옮기기 · 눌러서 접기 */
 .pnl-bar .bar-grip{flex:0 0 auto;display:grid;place-items:center;width:20px;align-self:stretch;min-height:26px;margin-right:1px;border-radius:7px;color:var(--label);cursor:grab;touch-action:none}
 .pnl-bar .bar-grip svg{fill:currentColor;stroke:none}
+.pnl-bar .pnl-side button{font-size:11.5px;padding:0 8px}
+.pnl-bar .inl-move{display:inline-flex;gap:4px;flex:0 0 auto}
+.pnl-bar .pg-tag{align-self:center;font-size:11.5px;font-weight:600;color:var(--label);padding:0 4px 0 6px;white-space:nowrap}
 .pnl-bar .bar-grip:hover{background:var(--fill)}
 .pnl-bar.dragging{cursor:grabbing;opacity:.92;box-shadow:var(--shadow-2),0 0 0 2px var(--accent)}
 .pnl-bar.dragging .bar-grip{cursor:grabbing}

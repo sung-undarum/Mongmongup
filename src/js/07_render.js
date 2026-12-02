@@ -173,9 +173,15 @@ function themePhoto(doc,themeId){
   const T=doc.photoT||{};
   return Object.prototype.hasOwnProperty.call(T,themeId)?(T[themeId]||''):(doc.mainPhoto||'');
 }
-function docPhoto(doc,themeId,slot){
+/* 나눈 장마다 따로 넣은 사진 — doc.pagePh[장 번호][열쇠] = {asset, ox, oy, zoom, dx, dy, filter, fade}.
+   열쇠: 테마 사진 칸은 '테마/칸'(photoAdj 와 같은 꼴), 가장자리 사진 창은 그 창 id. 없는 장은 모든 장이 같이 쓰는 사진 */
+const PAGE_PH_KEYS=['asset','ox','oy','zoom','dx','dy','filter','fade'];
+function pagePhoto(doc,pi,key){ if(pi==null) return null; const P=(doc.pagePh||{})[pi]; return P&&P[key]?P[key]:null; }
+function docPhoto(doc,themeId,slot,pi){
   const adj=((doc.photoAdj||{})[photoAdjKey(themeId,slot)])||{};
-  return Object.assign({},adj,{asset:themePhoto(doc,themeId)});
+  const r=Object.assign({},adj,{asset:themePhoto(doc,themeId)});
+  const ov=pagePhoto(doc,pi,photoAdjKey(themeId,slot));
+  return ov?Object.assign(r,ov,{own:true}):r;
 }
 /* 판화 글 자리도 테마마다 */
 function rgnOf(doc,themeId){ return ((doc.rgnT||{})[themeId])||{}; }
@@ -200,8 +206,8 @@ function themeTouched(doc,themeId){
   if(Object.keys(A).some(k=>k.indexOf(themeId+'/')===0&&Object.keys(A[k]).some(x=>A[k][x]!==''&&A[k][x]!=null))) return true;
   return Object.keys(rgnOf(doc,themeId)).length>0;
 }
-function bgSource(doc,th){
-  const ph=docPhoto(doc,th.id,'bg');
+function bgSource(doc,th,pi){
+  const ph=docPhoto(doc,th.id,'bg',pi);
   const f=Object.assign({},th.bg.photo,ph.filter?{filter:ph.filter}:{});
   const src=ph.asset?Photo.get(ph.asset,f):((th.sampleImg&&Photo.sampleUrl(th.sampleImg,f))||Photo.sampleF(th.sample.a,th.sample.b,f));
   return {ph:ph,f:f,src:src,o:{ox:ph.ox==null?th.bg.photo.ox:ph.ox,oy:ph.oy==null?th.bg.photo.oy:ph.oy,zoom:ph.zoom||th.bg.photo.zoom,dx:+ph.dx||0,dy:+ph.dy||0}};
@@ -675,8 +681,8 @@ function buildPage(blocks,ctx,pi,total){
   page.style.width=P.w+'px';
   if(P.h>0) page.style.height=P.h+'px';
   /* 사진 창: 테마 것 + 이 문서에서 모서리로 더한 것 — 더한 순서대로 바깥부터 깎는다 */
-  const panels=(th.panels||[]).map(function(p,i){ const ph=docPhoto(doc,th.id,p.slot); return Object.assign({},p,ph,{id:'t'+i,theme:true,slot:p.slot,filter:ph.filter||p.filter,fade:ph.fade||p.fade}); })
-    .concat((doc.panels||[]).map(p=>Object.assign({},p)));
+  const panels=(th.panels||[]).map(function(p,i){ const ph=docPhoto(doc,th.id,p.slot,pi); return Object.assign({},p,ph,{id:'t'+i,theme:true,slot:p.slot,filter:ph.filter||p.filter,fade:ph.fade||p.fade}); })
+    .concat((doc.panels||[]).map(p=>Object.assign({},p,pagePhoto(doc,pi,p.id)||{})));   /* 이 장에만 넣은 사진이 있으면 그것 */
   const cnt={top:0,bottom:0,left:0,right:0};
   panels.forEach(p=>{ cnt[p.side]=(cnt[p.side]||0)+1; });
   const nC=cnt.left+cnt.right+1, nR=cnt.top+cnt.bottom+1;
@@ -697,7 +703,7 @@ function buildPage(blocks,ctx,pi,total){
   page.appendChild(bgLayer(th));
   let region=null, regionInk='', regionHalo='';
   if(th.bg.type==='photo'){
-    const B=bgSource(doc,th);
+    const B=bgSource(doc,th,pi);
     const L=el('div','mm-ly'); L.style.zIndex=0; L.setAttribute('data-slot','bg'); if(!B.ph.asset&&!th.sampleImg) L.setAttribute('data-empty','1');
     const im=photoImg(B.src,B.o);
     im.className='mm-bgimg'; L.appendChild(im); page.appendChild(L);
