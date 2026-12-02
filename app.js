@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.10.5-6847775c (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.11.0-10998ca0 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.10.5-6847775c';
+const VERSION='1.11.0-10998ca0';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -8109,7 +8109,7 @@ function extPane(){
   g.body.appendChild(UI.fld('바로 내보내기 배율',UI.seg([[1,'1×'],[2,'2×'],[3,'3×']],X.quickScale,v=>{ X.quickScale=+v; Set_.save(); })));
   g.body.appendChild(UI.fld('라벨 색',UI.seg([['dark','어둡게'],['light','흰색']],X.labelLook==='light'?'light':'dark',v=>{ X.labelLook=v; Set_.save(); })));
   g.body.appendChild(el('div','cp-lbl','긁었을 때 뜨는 단추'));
-  [['quick','바로 내보내기'],['text','텍스트 발췌'],['edit','발췌 이미지 편집'],['site','발췌짤 사이트로'],['range','범위 지정']].forEach(function(b){
+  [['quick','바로 내보내기'],['text','텍스트 발췌'],['edit','발췌 이미지 편집'],['site','발췌짤 사이트로'],['range','범위 (응답 단위 · 직접 설정)']].forEach(function(b){
     g.body.appendChild(UI.fld(b[1],UI.toggle(X.labels[b[0]]!==false,v=>{ X.labels[b[0]]=v; Set_.save(); })));
   });
   g.body.appendChild(UI.fld('사이트 주소',UI.text(X.siteUrl,v=>{ X.siteUrl=v.trim(); Set_.save(); extNotify(); },{ph:'https://…'}),{stack:true,hint:'‘발췌짤 사이트로’가 여는 주소입니다. 비우면 확장앱 안의 편집기를 엽니다.'}));
@@ -11668,13 +11668,13 @@ const SiteRules={
 function rulesPane(){
   const g=UI.grp('사이트 규칙',{fold:true,key:'rules',open:ENV.manage&&/rules/.test(location.hash)});
   g.id='rulesGrp';
-  g.body.appendChild(el('p','grp-d','확장앱 라벨이 처음 온 채팅 사이트에서 <b>알려 주기</b>로 배운 규칙입니다 — 내 메시지 · 캐릭터 메시지 · 캐릭터 이름 · 방 제목 · 내 이름 자리를 한 번씩 누르면, 다음부터 묻지 않고 그대로 방제 · 이름을 채우고 메시지마다 나눠 담습니다. 깃헙 백업이 켜져 있으면 <code>site-rules.json</code> 으로도 올라갑니다.'));
+  g.body.appendChild(el('p','grp-d','확장앱 라벨이 처음 온 채팅 사이트에서 <b>알려 주기</b>로 배운 규칙입니다 — 내 메시지 · 캐릭터 메시지를 한 번씩 누르고 찾은 응답이 맞는지 확인한 뒤, 캐릭터 이름 · 방 제목 · 내 이름 자리를 누르면, 다음부터 묻지 않고 그대로 방제 · 이름을 채우고 메시지마다 나눠 담습니다. 범위의 <b>응답 단위</b>(응답 옆 여기부터 · 여기까지)도 이 응답 나뉨을 씁니다. 깃헙 백업이 켜져 있으면 <code>site-rules.json</code> 으로도 올라갑니다.'));
   const L=SiteRules.list();
   if(!L.length) g.body.appendChild(el('div','hint','아직 배운 사이트가 없습니다.'));
   L.forEach(function(x){
     const r=x.rule||{}, sn=r.seen||{};
     const c=el('div','rule-card');
-    const h=el('div','rule-h','<b>'+esc(x.host)+'</b><small>'+(r.made?esc(new Date(r.made).toLocaleDateString('ko-KR')):'')+'</small>');
+    const h=el('div','rule-h','<b>'+esc(x.host)+'</b><small>'+(r.partial?'응답 나뉨만 · ':'')+(r.made?esc(new Date(r.made).toLocaleDateString('ko-KR')):'')+'</small>');   /* 응답 단위로 고르려고 응답 나뉨만 알려 준 규칙 (이름 자리는 라벨에서 물음) */
     c.appendChild(h);
     const line=(k,v,ex)=>c.appendChild(el('div','rule-l','<span>'+k+'</span><span>'+esc(v)+(ex?' <i>예: '+esc(ex)+'</i>':'')+'</span>'));
     line('메시지',r.messages&&r.messages.sel?SiteRules.who(r.messages.user):'—');
@@ -11828,9 +11828,9 @@ function showHelp(){
 /* ---------- 부팅 ---------- */
 /* 받은 글이 지금 글과 같은가 (앱이 같은 발췌로 페이지를 다시 띄운 경우) */
 function sameClip(doc,c){ return !!(doc&&doc.raw&&c&&String(c.text||'').trim()&&String(doc.raw).trim()===String(c.text).trim()); }
-/* 넘겨받은 새 글도 직전 글의 사진 꾸밈을 그대로 — 테마 사진 · 사진 손질(위치 · 배율 · 효과) · 판화 글 자리 · 가장자리 사진 창은
+/* 넘겨받은 새 글도 직전 글의 사진 꾸밈을 그대로 — 테마 사진 · 사진 손질(위치 · 배율 · 효과) · 가장자리 사진 창은
    글(문서)마다 저장돼, 앱 · 확장이 새 발췌를 넘기면(편집기로 · 바로 내보내기) 사진이 비고 무늬로 돌아갔다 */
-const LOOK_KEYS=['mainPhoto','photoT','photoAdj','rgnT','panels'];
+const LOOK_KEYS=['mainPhoto','photoT','photoAdj','panels'];   /* 판화 글 자리(rgnT)는 글 길이에 따라 달라 새 글로 넘기지 않는다 */
 function carryLook(d,prev){
   if(!prev||typeof prev!=='object') return d;
   let p=null;

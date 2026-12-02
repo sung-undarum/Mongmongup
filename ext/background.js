@@ -40,6 +40,22 @@ async function registerScripts() {
   }
 }
 
+/* 이미 열려 있던 탭에도 — 확장앱을 새로 깔거나 다시 읽으면 열린 탭에는 스크립트가 없어(또는 연결이 끊겨) 새로 고치기 전까지
+   글을 긁어도 라벨이 뜨지 않았다. 등록한 사이트의 열린 탭에 바로 건다 (같은 판이 이미 살아 있으면 스크립트가 알아서 물러남) */
+async function injectOpenTabs() {
+  const X = await extSettings();
+  if (!X.enabled) return;
+  const pats = [];
+  for (const m of X.sites) { try { if (await chrome.permissions.contains({ origins: [m] })) pats.push(m); } catch (e) { /* bad pattern */ } }
+  if (!pats.length) return;
+  let tabs = [];
+  try { tabs = await chrome.tabs.query({ url: pats }); } catch (e) { return; }
+  for (const t of tabs) {
+    if (!t.id || t.discarded) continue;
+    try { await chrome.scripting.executeScript({ target: { tabId: t.id }, files: ['ext/content.js'] }); } catch (e) { /* 막힌 탭 */ }
+  }
+}
+
 /* ---------- 오프스크린 ---------- */
 let offReady = null;
 async function ensureOffscreen() {
@@ -296,7 +312,7 @@ async function buildMenus(force) {
 }
 chrome.runtime.onInstalled.addListener(function () {
   buildMenus(true);
-  registerScripts();
+  registerScripts().then(injectOpenTabs).catch(() => {});
   checkUpdate(true).catch(() => {});
 });
 chrome.runtime.onStartup.addListener(registerScripts);
