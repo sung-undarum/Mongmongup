@@ -9,7 +9,7 @@ const SETTINGS0={
   hlColors:['#FFE25A','#A8F0C6','#FFC2D6','#BFE0FF','#E2CCFF'],
   askPhoto:true,
   skins:{chat:[],memo:[],print:[]},      /* 내가 저장한 색 조합(채팅 · 메모 · 판화) */
-  ext:{enabled:true,quickTheme:'',quickPick:true,favList:[],quickScale:2,labelLook:'dark',txQuick:null,sites:DEFAULT_SITES.slice(),siteUrl:'https://sung-undarum.github.io/Mongmongup/',labels:{quick:true,text:true,edit:true,site:true,range:true}}
+  ext:{enabled:true,quickTheme:'',quickPick:true,favList:[],quickScale:2,labelLook:'auto',lookV:1,txQuick:null,sites:DEFAULT_SITES.slice(),siteUrl:'https://sung-undarum.github.io/Mongmongup/',labels:{quick:true,text:true,edit:true,site:true,range:true}}
 };
 let Settings=clone(SETTINGS0);
 const Set_={
@@ -82,11 +82,16 @@ const Skins={
 
 /* 한 번만: 기본 테마를 ‘기본(붙여넣은 그대로)’으로, 즐겨찾기 맨 앞에도 */
 function settingsMigrate(){
-  if(Settings.defV===2) return false;
-  Settings.defV=2;
-  if(!Settings.defaultTheme||Settings.defaultTheme==='novel') Settings.defaultTheme='plain';
-  if(Settings.favs.indexOf('plain')<0) Settings.favs.unshift('plain');
-  return true;
+  let ch=false;
+  if(Settings.defV!==2){
+    Settings.defV=2;
+    if(!Settings.defaultTheme||Settings.defaultTheme==='novel') Settings.defaultTheme='plain';
+    if(Settings.favs.indexOf('plain')<0) Settings.favs.unshift('plain');
+    ch=true;
+  }
+  /* 확장앱 라벨 색: 예전 기본 ‘어둡게’ → ‘자동’(페이지 배경이 밝으면 흰 라벨, 어두우면 어두운 라벨). 흰색을 골라 둔 것은 그대로 */
+  if(Settings.ext&&Settings.ext.lookV!==1){ Settings.ext.lookV=1; if(Settings.ext.labelLook!=='light') Settings.ext.labelLook='auto'; ch=true; }
+  return ch;
 }
 /* 문서에는 읽는 방법 옵션만 — 배운 규칙(rules)은 설정 하나에서 읽는다 */
 function docParse(){ const p=clone(Settings.parse); delete p.rules; return p; }
