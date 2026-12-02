@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.13-bf35c899 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.14-8f566f17 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.13-bf35c899';
+const VERSION='1.13.14-8f566f17';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -866,8 +866,9 @@ function statusLine(t){
 function speakerOf0(line,known,seps){
   let m;
   /* **이름 |** 대사   /  **이름:** 대사 */
-  m=/^\s*\*\*\s*([^*|:：\n]{1,20}?)\s*[|｜:：]?\s*\*\*\s*(?:[|｜:：]|[^\p{L}\p{N}\s"“”'‘’「」『』«»()\[\]{}<>（）【】*#@_.,，。、!?！？…~\-–—]\uFE0F?(?=\s))?\s*(\S[\s\S]*)$/u.exec(line);   /* **이름** ♡ 대사 — 굵은 이름 뒤 기호 하나도 구분 */
-  if(m&&!NOT_A_NAME.test(m[1].trim())) return {who:m[1].trim(),rest:m[2]};
+  m=/^\s*\*\*\s*([^*|:：\n]{1,20}?)\s*([|｜:：])?\s*\*\*\s*([|｜:：]|[^\p{L}\p{N}\s"“”'‘’「」『』«»()\[\]{}<>（）【】*#@_.,，。、!?！？…~\-–—]\uFE0F?(?=\s))?\s*(\S[\s\S]*)$/u.exec(line);   /* **이름** ♡ 대사 — 굵은 이름 뒤 기호 하나도 구분 */
+  /* 1.13.14 — 구분 기호도 따옴표도 없이 굵은 글로 시작하는 줄(**갑자기** 바람이 불었다)은 화자가 아니다 (등록된 프로필 이름이면 예외) */
+  if(m&&!NOT_A_NAME.test(m[1].trim())&&(m[2]||m[3]||/^[“"「『‘'«]/.test(m[4])||(known&&known.length&&matchName(m[1].trim(),known,true)))) return {who:m[1].trim(),rest:m[4]};
   m=SEP_RE.exec(line);
   const sp=seps||learnSeps([]);
   if(m&&okName(m[1])&&sp.has(m[2])){
