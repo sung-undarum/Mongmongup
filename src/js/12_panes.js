@@ -398,6 +398,14 @@ function bgFit(b){
 on(window,'resize',debounce(()=>bgFit($('#bgBar')),150));
 function bgBar(){
   const b=$('#bgBar'); if(!b) return;
+  /* 막대 안의 슬라이더(판화 계조 · 진하기 …)를 끄는 중이면 손을 뗀 뒤에 다시 만든다 — 끄는 사이 바뀐 값이 미리보기에 들어가며
+     막대를 새로 만들면 손잡이가 손에서 빠진다 */
+  if($('.sld.drag',b)){
+    if(!bgBar._later){ bgBar._later=true; const go=()=>{ off(); setTimeout(()=>{ if(bgBar._later) bgBar(); },0); }, off=()=>{ document.removeEventListener('pointerup',go,true); document.removeEventListener('pointercancel',go,true); };
+      document.addEventListener('pointerup',go,true); document.addEventListener('pointercancel',go,true); }
+    return;
+  }
+  bgBar._later=false;
   b.innerHTML='';
   if(!S.doc||!S.doc.raw.trim()){ b.hidden=true; return; }
   b.hidden=false;
@@ -498,13 +506,26 @@ function bgBar(){
       on(c,'click',()=>applyPrint(q[0],q[1])); pill.appendChild(c);
     });
     mySkinDots('print',function(bg,title,fn,onx,cls){ const c=el('button','bgc'+(onx?' on':'')+(cls?' '+cls:'')); c.title=title; c.setAttribute('aria-label',title); if(bg) c.style.background=bg; on(c,'click',fn); pill.appendChild(c); return c; });
-    const row=el('div','bg-row');
+    const row=el('div','bg-row print-row');
+    row.style.setProperty('--cutA',A); row.style.setProperty('--cutB',B);
     const pick=function(label,cur,fn){
       const w=el('button','pchip','<i></i><span>'+label+'</span>'); $('i',w).style.background=cur;
       on(w,'click',()=>Picker.open({value:cur,anchor:w,onInput:v=>{ $('i',w).style.background=v; fn(v); }}));
       row.appendChild(w);
     };
-    pick('어두운 색',A,v=>applyPrint(v,null,true)); pick('밝은 색',B,v=>applyPrint(null,v,true));
+    pick('어두운 색',A,v=>{ row.style.setProperty('--cutA',v); applyPrint(v,null,true); });
+    pick('밝은 색',B,v=>{ row.style.setProperty('--cutB',v); applyPrint(null,v,true); });
+    /* 계조: 사진의 어느 밝기에서 두 색으로 나눌지. 막대가 곧 그 결과 — 손잡이 왼쪽(더 어두운 곳)은 어두운 색, 오른쪽은 밝은 색.
+       오른쪽으로 끌수록 어두운 면이 넓어진다. (사진 효과를 ‘두 색 끊기’로 둔 판화에서만) */
+    const eff=docPhoto(S.doc,th.id,'bg').filter||th.bg.photo.filter;
+    if(eff==='thresh'){
+      const cut=el('span','pcut'); cut.appendChild(el('span','lbl','계조'));
+      const cv=th.bg.photo.th==null?50:+th.bg.photo.th;
+      const sl=UI.slider({min:5,max:95,step:1,value:cv,noSteps:true,onInput:v=>applyPrint(null,null,true,v),onChange:v=>applyPrint(null,null,false,v)});
+      sl.title='이 밝기보다 어두운 곳은 어두운 색, 밝은 곳은 밝은 색 — 오른쪽으로 끌수록 어두운 면이 넓어져요';
+      $('.num',sl).setAttribute('aria-label','계조 — 두 색으로 나누는 밝기');
+      cut.appendChild(sl); row.appendChild(cut);
+    }
     pill.appendChild(row);
     b.appendChild(pill); return;
   }
@@ -637,17 +658,17 @@ function mySkinChips(kind,row){
 }
 const PRINT_PRESETS=[['#2a2a2a','#b8b8b8','먹 · 회색'],['#111111','#f2f2f2','검정 · 흰색'],['#1c2340','#efe6d2','남색 · 크림'],['#3a2a1e','#e8d9bf','세피아'],
   ['#1f3329','#d9e6d3','숲'],['#3b1722','#f2d5dc','와인 · 분홍'],['#14315c','#cfe2f7','파랑 · 하늘']];
-/* 판화 두 색 바꾸기 — 끄는 중(live)이면 저장만 미룬다 */
-function applyPrint(a,b,live){
-  /* 색을 끄는 동안은 사진을 매번 다시 깎지 않게 잠깐 모았다가 */
-  if(live){
-    const q=applyPrint._p=applyPrint._p||{}; if(a) q.a=a; if(b) q.b=b;
-    clearTimeout(applyPrint._t); applyPrint._t=setTimeout(()=>{ const p=applyPrint._p; applyPrint._p=null; applyPrint(p.a,p.b,false); },220);
-    return;
-  }
+/* 판화 두 색 · 계조(나누는 밝기) 바꾸기 — 끄는 중(live)이면 저장만 미룬다 */
+function applyPrint(a,b,live,cut){
+  /* 색 · 계조를 끄는 동안은 사진을 매번 다시 깎지 않게 잠깐 모았다가 */
+  const q=applyPrint._p=applyPrint._p||{}; if(a) q.a=a; if(b) q.b=b; if(cut!=null) q.cut=cut;
+  clearTimeout(applyPrint._t);
+  if(live){ applyPrint._t=setTimeout(()=>applyPrint(null,null,false),220); return; }
+  applyPrint._p=null;
   const id=S.doc.theme;
-  if(a) Themes.setOv(id,'bg.photo.duoA',a);
-  if(b) Themes.setOv(id,'bg.photo.duoB',b);
+  if(q.a) Themes.setOv(id,'bg.photo.duoA',q.a);
+  if(q.b) Themes.setOv(id,'bg.photo.duoB',q.b);
+  if(q.cut!=null) Themes.setOv(id,'bg.photo.th',q.cut);
   themeCommit();
 }
 function themeCommit(){ Hist.commit(); scheduleRender(); favBar(); refreshOvNote(); if(S.ui.tab==='style') paneStyle(); if(S.ui.editTheme) refreshInspector(); }

@@ -103,6 +103,15 @@ const PhotoDisk=(function(){
 function hexRgb(h){ const c=parseColor(h); return [c.r,c.g,c.b]; }
 const Photo={
   cache:{}, jobs:{},
+  /* 같은 사진 · 같은 효과의 바로 전 처리본 — 새 처리본을 만드는 동안 원본(색 사진)이나 빈 자리 대신 잠깐 보인다
+     (판화 색 · 계조를 바꿀 때 번쩍이지 않게). 효과 종류가 다르면 쓰지 않는다 */
+  last:{}, grp:{},
+  keep:function(g,k,v){
+    this.cache[k]=v; this.last[g]=v;
+    /* 같은 사진 · 같은 효과로 만든 처리본은 메모리에 몇 개만 (계조를 이리저리 끌면 쌓이므로) — 디스크 캐시에는 남는다 */
+    const a=this.grp[g]=(this.grp[g]||[]).filter(x=>x!==k); a.push(k);
+    while(a.length>6) delete this.cache[a.shift()];
+  },
   key:function(id,f){ return id+'|'+[f.filter,f.duoA,f.duoB,f.th,f.blur,f.bright,f.contrast,f.sat].join(','); },
   plain:function(f){ return (!f.filter||f.filter==='none')&&!+f.blur&&(+f.bright||100)===100&&(+f.contrast||100)===100&&(+f.sat||100)===100; },
   /* 동기: 준비된 처리본, 아직이면 원본을 주고 뒤에서 만든다 */
@@ -112,20 +121,21 @@ const Photo={
     const k=this.key(id,f);
     if(this.cache[k]) return this.cache[k];
     this.make(id,f).then(()=>{ if(typeof scheduleRender==='function') scheduleRender(); });
-    return raw;
+    return this.last[id+'|'+f.filter]||raw;
   },
   make:function(id,f){
     const k=this.key(id,f);
     if(this.cache[k]) return Promise.resolve(this.cache[k]);
     if(this.jobs[k]) return this.jobs[k];
     const self=this;
+    const g=id+'|'+f.filter;
     this.jobs[k]=PhotoDisk.get('m|'+k).then(function(hit){
-      if(hit){ self.cache[k]=hit; delete self.jobs[k]; return hit; }
+      if(hit){ self.keep(g,k,hit); delete self.jobs[k]; return hit; }
       return loadImage(Assets.url(id)).then(function(im){
         const c=toCanvas(im,2400);
         self.apply(c,f);
         const out=canvasOut(c,false,.93);
-        self.cache[k]=out; delete self.jobs[k];
+        self.keep(g,k,out); delete self.jobs[k];
         PhotoDisk.put('m|'+k,out);
         return out;
       });
@@ -175,19 +185,19 @@ const Photo={
     const k='U|'+url+'|'+this.key('',f||{});
     if(this.cache[k]) return this.cache[k];
     this.sampleUrlReady(url,f).then(()=>{ if(typeof scheduleRender==='function'&&!ENV.offscreen) scheduleRender(); });
-    return '';
+    return this.last['U|'+url+'|'+(f&&f.filter)]||'';
   },
   sampleUrlReady:function(url,f){
     const k='U|'+url+'|'+this.key('',f||{}), self=this;
     if(this.cache[k]) return Promise.resolve(this.cache[k]);
     if(this.urlJobs[k]) return this.urlJobs[k];
-    const dk='u|'+VERSION+'|'+k;   /* 사이트가 바뀌면 견본 사진도 바뀔 수 있다 */
+    const dk='u|'+VERSION+'|'+k, g='U|'+url+'|'+(f&&f.filter);   /* 사이트가 바뀌면 견본 사진도 바뀔 수 있다 */
     this.urlJobs[k]=PhotoDisk.get(dk).then(function(hit){
-      if(hit){ self.cache[k]=hit; delete self.urlJobs[k]; return hit; }
+      if(hit){ self.keep(g,k,hit); delete self.urlJobs[k]; return hit; }
       return loadImage(BASE+url).then(function(im){
         const c=toCanvas(im,1600);
         if(f&&!self.plain(f)) self.apply(c,f);
-        self.cache[k]=c.toDataURL('image/jpeg',.9); delete self.urlJobs[k];
+        self.keep(g,k,c.toDataURL('image/jpeg',.9)); delete self.urlJobs[k];
         if(f&&!self.plain(f)) PhotoDisk.put(dk,self.cache[k]);
         return self.cache[k];
       });
