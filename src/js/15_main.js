@@ -209,6 +209,7 @@ async function boot(){
   if(ENV.manage){
     if(/save/.test(location.hash)){ const g=$$('.sv-row')[0]; if(g) g.scrollIntoView({block:'center'}); }
     else if(/rules/.test(location.hash)){ const g=$('#rulesGrp'); if(g){ g.classList.add('open'); g.scrollIntoView(); } }
+    else if(/update/.test(location.hash)){ const g=$$('.grp.fold').find(x=>/확장앱/.test(x.textContent)); if(g){ g.classList.add('open'); setTimeout(()=>{ const v=$('#extVer'); (v||g).scrollIntoView({block:'center'}); },400); } }
     else{ const g=$$('.grp.fold').find(x=>/확장앱/.test(x.textContent)); if(g){ g.classList.add('open'); g.scrollIntoView(); } }
   }
 }
