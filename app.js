@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.15-8f566f17 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.16-3fa980ea (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.15-8f566f17';
+const VERSION='1.13.16-3fa980ea';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -13085,6 +13085,15 @@ function showHelp(){
   '<li><b>꾸미기</b>에서 바꾼 값은 그 테마 안에서만, 테마마다 기억됩니다.</li>'+
   '<li><b>테마 편집</b>을 켜면 글상자 위치 · 여백 · 배경 · 오버레이 · 정렬(가로/세로/정가운데) · 가이드가 열립니다.</li></ul>'+
   '<h4>강조 기호</h4><ul><li><code>**굵게**</code> <code>*기울임*</code> <code>~~취소선~~</code> <code>__밑줄__</code> <code>~~~물결~~~</code> <code>==형광==</code> <code># 제목</code> — 꾸미기에서 모양 입히기 · 기호만 지우기 · 그대로 중 고릅니다.</li></ul>';
+  /* 맨 위: 크롬 확장앱 받기 (설정 → 확장앱과 같은 zip) */
+  const ex=el('div','help-ext');
+  ex.appendChild(el('h4',null,'크롬 확장앱 <small>v'+esc(String(VERSION).split('-')[0])+'</small>'));
+  ex.appendChild(el('p',null,'AI 채팅 사이트에서 글을 끌어 고르면 라벨이 떠서 <b>바로 내보내기 · 편집 · 텍스트 발췌 · 스크린샷</b>을 그 자리에서 합니다.'));
+  const dl=el('a','btn primary sm',ico('save')+'확장앱 받기 (zip)');
+  dl.href=(/github\.io|localhost|127\.0\.0\.1/.test(location.host)?BASE:SITE_URL)+EXT_ZIP; dl.setAttribute('download','mongmongup-extension.zip');
+  const r=el('div','row wrap'); r.appendChild(dl); ex.appendChild(r);
+  ex.appendChild(el('ol',null,'<li>받은 zip 을 풉니다 (폴더는 지우지 말고 두세요).</li><li>크롬 주소창에 <code>chrome://extensions</code> → 오른쪽 위 <b>개발자 모드</b> 켜기.</li><li><b>압축해제된 확장 프로그램을 로드합니다</b> → 푼 <b>mongmongup-extension</b> 폴더를 고릅니다.</li><li>새 버전은 같은 폴더에 덮어 풀고 확장 관리 화면에서 <b>↻ 새로고침</b> — 설정 · 테마 · 사이트 규칙이 그대로 남아요.</li>'));
+  b.insertBefore(ex,b.firstChild);
   Modal.open({title:'먼백업 사용법',body:b,buttons:[{t:'글꼴 저작권',fn:()=>{ showLicenses(); return false; }},{t:'닫기',pri:true}]});
 }
 
