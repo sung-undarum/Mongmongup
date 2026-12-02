@@ -30,17 +30,24 @@ function paneContent(){
   const ti=UI.text(doc.title||'',v=>{ change(d=>{ d.title=v; }); const t=$('#docTitle'); if(t) t.value=v; },{ph:'제목 (파일 이름)'});
   on(ti,'input',debounce(()=>{ change(d=>{ d.title=ti.value; }); const t=$('#docTitle'); if(t) t.value=ti.value; },300));
   tg.body.appendChild(ti); p.appendChild(tg);
-  const g=UI.grp('붙여넣은 글'+'<span class="sp"></span><small>'+(doc.raw?FMT_LABEL[P.fmt]+' · '+P.blocks.length+'문단':'')+'</small>');
+  const g=UI.grp('붙여넣은 글'+'<span class="sp"></span><small class="src-meta">'+(doc.raw?FMT_LABEL[P.fmt]+' · '+P.blocks.length+'문단':'')+'</small>');
+  /* 글 지우기 · 되돌리기 (지우기 · 붙여넣기 · 파일 열기 · 예시 · 새로 시작 전 글로) */
+  { const gt=$('.grp-t',g);
+    const del=el('button','src-ic',ico('trash')); del.id='srcDel'; del.title='글 지우기 — 되돌리기(↶)로 살립니다'; del.setAttribute('aria-label','글 지우기'); del.disabled=!doc.raw.trim();
+    on(del,'click',()=>{ if(!S.doc.raw.trim()) return; srcSnap(); change(d=>{ d.raw=''; d.marks=[]; d.breaks=[]; d.bov={}; d.boxBreaks=[]; }); S.page=0; refreshPanes(['content']); toast('글을 지웠습니다 — ↶ 로 되돌립니다'); });
+    const und=el('button','src-ic',ico('reset')); und.id='srcUndo'; und.title='지우기 · 붙여넣기 전 글로 되돌리기'; und.setAttribute('aria-label','글 되돌리기'); und.disabled=!SrcUndo.length;
+    on(und,'click',()=>srcRestore());
+    gt.appendChild(del); gt.appendChild(und); }
   const box=el('div','src-box');
   const ta=el('textarea','tx'); ta.id='srcText'; ta.value=doc.raw; ta.placeholder='AI 채팅에서 긁어 온 글을 붙여넣으세요.\n\n· 이름: 대사  /  "대사" 와 지문  /  *지문* 모두 읽습니다\n· HTML 은 그대로 그립니다\n· < 보낸사람 / 시간 / 받는사람 > [ 문자 ] 는 채팅으로\n· < 12/04 23:58 / 제목 > 은 메모로';
   ta.spellcheck=false;
-  const upd=debounce(function(){ srcTyping=false; const v=ta.value; const was=!S.doc.raw.trim(); change(d=>{ d.raw=v; }); if(was&&v.trim()) onFreshText(); paneContentList(); },260);
+  const upd=debounce(function(){ srcTyping=false; const v=ta.value; const was=!S.doc.raw.trim(); change(d=>{ d.raw=v; }); if(was&&v.trim()) onFreshText(); paneContentList(); srcHead(); },260);
   on(ta,'input',()=>{ srcTyping=true; upd(); });
   box.appendChild(ta);
   const acts=el('div','src-acts');
   acts.appendChild(UI.btn(ico('paste')+'붙여넣기',()=>pasteFromClipboard(),'ghost sm'));
   acts.appendChild(UI.btn(ico('file')+'파일 열기',async()=>{ const f=await pickFile('.txt,.html,.htm,.md,text/*'); if(!f) return; const t=await readFile(f,'text'); loadText(t,f.name.replace(/\.[^.]+$/,'')); },'ghost sm'));
-  acts.appendChild(UI.btn('새로 시작',async()=>{ if(S.doc.raw&&!(await Modal.confirm('새로 시작할까요?','지금 글과 표시 · 스티커 · 나누기를 비웁니다. (되돌리기로 살릴 수 있습니다)','비우기'))) return; const t=S.doc.theme, ts=S.doc.themeSet; S.doc=newDoc(''); S.doc.theme=t; S.doc.themeSet=ts; S.page=0; saveDoc(); Hist.commit(); refreshAll(); },'ghost sm'));
+  acts.appendChild(UI.btn('새로 시작',async()=>{ if(S.doc.raw&&!(await Modal.confirm('새로 시작할까요?','지금 글과 표시 · 스티커 · 나누기를 비웁니다. (되돌리기로 살릴 수 있습니다)','비우기'))) return; srcSnap(); const t=S.doc.theme, ts=S.doc.themeSet; S.doc=newDoc(''); S.doc.theme=t; S.doc.themeSet=ts; S.page=0; saveDoc(); Hist.commit(); refreshAll(); },'ghost sm'));
   acts.appendChild(UI.btn('예시',()=>loadSample(),'ghost sm'));
   box.appendChild(acts);
   g.body.appendChild(box);
@@ -105,6 +112,26 @@ function learnBox(){
   }
   paintRules();
   return w;
+}
+/* 붙여넣은 글 되돌리기: 글을 통째로 바꾸기 전(지우기 · 붙여넣기 · 파일 열기 · 예시 · 새로 시작)의 글과 그 글에 딸린 표시를 쌓아 둔다 */
+const SrcUndo=[];
+function srcSnap(){
+  const d=S.doc; if(!d||!String(d.raw||'').trim()) return;
+  const top=SrcUndo[SrcUndo.length-1]; if(top&&top.raw===d.raw) return;
+  SrcUndo.push(clone({raw:d.raw,title:d.title,marks:d.marks||[],breaks:d.breaks||[],bov:d.bov||{},boxBreaks:d.boxBreaks||[]}));
+  if(SrcUndo.length>15) SrcUndo.shift();
+}
+/* 붙여넣은 글 머리: 형식 · 문단 수, 지우기 · 되돌리기 단추 — 글을 쓰는 동안에도 (칸을 다시 그리지 않고) 맞춘다 */
+function srcHead(){
+  const m=$('#paneContent .src-meta'); if(m){ const P=parseFor(S.doc); m.textContent=S.doc.raw?FMT_LABEL[P.fmt]+' · '+P.blocks.length+'문단':''; }
+  const d=$('#srcDel'); if(d) d.disabled=!String(S.doc.raw||'').trim();
+  const u=$('#srcUndo'); if(u) u.disabled=!SrcUndo.length;
+}
+function srcRestore(){
+  const s=SrcUndo.pop(); if(!s) return;
+  change(d=>{ Object.assign(d,clone(s)); });
+  S.page=0; refreshPanes(['content']); const ti=$('#docTitle'); if(ti) ti.value=S.doc.title||'';
+  toast('글을 되돌렸습니다');
 }
 function paneContentList(){
   const g=$('#blockList'); if(!g) return;

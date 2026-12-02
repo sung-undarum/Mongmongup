@@ -18,6 +18,7 @@ function sampleDoc(short){
 function loadSample(){ loadText(SAMPLE,'첫눈'); }
 function loadText(t,title){
   const fresh=!S.doc.raw.trim();
+  if(!fresh&&typeof srcSnap==='function') srcSnap();   /* 붙여넣은 글의 ↶ 되돌리기로 살릴 수 있게 */
   change(d=>{ d.raw=t; if(title&&!d.title) d.title=title; d.marks=[]; d.breaks=[]; d.bov={}; d.boxBreaks=[]; });
   S.page=0;
   if(fresh) onFreshText();

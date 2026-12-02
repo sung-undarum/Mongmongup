@@ -1,4 +1,4 @@
-/* 먼백업 — 빌드 1.8.2-c2f68593 */
+/* 먼백업 — 빌드 1.8.3-efad1e69 */
 /* ══════════════════════════════════════════════════════════
    먼백업 — 앱 화면: 연회색 바탕 · 반투명 레일 · 12px 라운드.
    용지(발췌 이미지)는 render.css 가 따로 그린다.
@@ -114,6 +114,11 @@ html.dark .tabsw button.on{background:rgba(255,255,255,.16);box-shadow:none}
 .grp-t{font-size:12px;font-weight:700;margin:0 0 9px;display:flex;align-items:center;gap:6px}
 .grp-t .sp{flex:1}
 .grp-t small{font-weight:500;color:var(--label);font-size:11px}
+.grp-t .src-meta{margin-right:6px}
+.grp-t .src-ic{width:26px;height:24px;border-radius:7px;display:grid;place-items:center;color:var(--ink-2);flex:0 0 auto}
+.grp-t .src-ic svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.grp-t .src-ic:hover:not(:disabled){background:var(--fill)}
+.grp-t .src-ic:disabled{opacity:.3;cursor:default}
 /* 꾸미기: 주제별 칸 */
 .sty-head{padding:12px 14px 6px}
 .sty-t{font-size:12px;color:var(--ink-2);display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
@@ -802,6 +807,9 @@ textarea.art-in{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace
   .num{height:32px}
   input.tx,select.tx{height:34px;font-size:16px}
   textarea.tx{font-size:16px}
+  /* 붙여넣은 글: 붙여넣기 · 파일 열기 단추 글씨와 어울리게 작게 (아이폰은 확대 막으려 16px 그대로) */
+  #srcText{font-size:13px;line-height:1.6}
+  @supports (-webkit-touch-callout:none){ #srcText{font-size:16px} }
   .colf .hex{height:32px;font-size:16px;width:96px}
   .cp-hex{font-size:16px}
   .sld-track{max-width:none}
