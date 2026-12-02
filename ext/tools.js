@@ -650,7 +650,22 @@
         if (d && d.data) im.setAttribute('src', d.data); else im.remove();
       }
     }
-    async function cloneOne(root, piece, marks) {
+    /* 고른 곳 밖 장식은 빼기: 첫 글 위 · 마지막 글 아래로 걸친 가로줄(위 · 아래 테두리)과 바깥 여백 — 응답 사이 줄은 그대로.
+       상자(옆 테두리 · 바탕 · 그림자가 있는 말풍선 등)의 제 테두리 · 안 여백은 둔다 */
+    function trimEdge(clone, top) {
+      const side = top ? 'top' : 'bottom', hit = n => n.nodeType === 3 ? !!n.nodeValue.trim() : n.tagName === 'IMG';
+      const tw = document.createTreeWalker(clone, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+      let target = null;
+      for (let n = tw.nextNode(); n; n = tw.nextNode()) if (hit(n)) { target = n; if (top) break; }
+      if (!target) return;
+      for (let e = target.nodeType === 1 ? target : target.parentElement; e; e = e === clone ? null : e.parentElement) {
+        const st = e.style;
+        const box = (parseFloat(st.getPropertyValue('border-left-width')) || 0) + (parseFloat(st.getPropertyValue('border-right-width')) || 0) > 0 || !!st.getPropertyValue('background-color') || !!st.getPropertyValue('box-shadow') || !!st.getPropertyValue('background-image');
+        if (!box) { st.setProperty('border-' + side + '-width', '0px'); st.setProperty('padding-' + side, '0px'); }
+        st.setProperty('margin-' + side, '0px');
+      }
+    }
+    async function cloneOne(root, piece, marks, edge) {
       const pc = clipTo(piece, root); if (!pc) return null;
       const rr = root.getBoundingClientRect();
       const clone = root.cloneNode(true);
@@ -667,6 +682,8 @@
       mk.filter(x => x.kind === 'hl').reverse().forEach(x => wrapRange(x.r, 'background-color:' + rgba(S.cfg.hl[x.c], S.cfg.hlOp) + ';border-radius:3px;-webkit-box-decoration-break:clone;box-decoration-break:clone'));
       mk.filter(x => x.kind === 'mask').reverse().forEach(x => wrapRange(x.r, 'color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important;background-color:rgba(128,128,128,.22);border-radius:3px;-webkit-box-decoration-break:clone;box-decoration-break:clone'));
       tidy(clone);
+      if (edge && edge.first) trimEdge(clone, true);
+      if (edge && edge.last) trimEdge(clone, false);
       if (!(clone.textContent || '').trim() && !clone.querySelector('img')) return null;
       await images(clone);
       /* 뿌리: 화면에서 쓰던 폭 그대로, 바깥 좌우 여백은 뺀다 */
@@ -689,7 +706,7 @@
         groups.push({ root, piece: ps[0] });
       }
       const outs = [];
-      for (const g of groups) { if (!g.root) continue; const o = await cloneOne(g.root, g.piece, marks); if (o) outs.push(o); }
+      for (let gi = 0; gi < groups.length; gi++) { const g = groups[gi]; if (!g.root) continue; const o = await cloneOne(g.root, g.piece, marks, { first: gi === 0, last: gi === groups.length - 1 }); if (o) outs.push(o); }
       if (!outs.length) return { empty: true, lost };
       const W = clamp(Math.round(Math.max.apply(null, outs.map(o => o.w))), 240, 1100);
       const gap = groups.length > 1 ? listGap(groups[0].root) : 0;

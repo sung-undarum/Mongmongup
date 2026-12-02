@@ -84,6 +84,8 @@ function busy(onoff,msg){
 
 /* ---------- icons (24 grid, stroke) ---------- */
 const ICONS={
+  bubble:'<path d="M4.5 5.5h15v10.5H10l-5.5 4z"/><path d="M8.5 10.5h7"/>',
+  para:'<path d="M5 6.5h14M5 10.5h14M5 14.5h14M5 18.5h8"/>',
   del:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
   mask:'<rect x="3" y="8" width="18" height="8" rx="2"/><path d="M7 12h10" stroke-dasharray="2 2"/>',
   hl:'<path d="M14 4l6 6-9 9H5v-6z"/><path d="M4 21h8"/>',
