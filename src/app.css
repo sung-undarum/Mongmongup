@@ -457,6 +457,16 @@ body.marking .pagehost .mm-hl,body.marking .pagehost .mm-mask,body.marking .page
 .blist-sub .jrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .blist-sub .jrow .lb{flex:1 1 100%;font-size:12px;font-weight:600;color:var(--ink)}
 .blist-sub .hint{font-size:11.5px;margin:0}
+.blist-sub.acc{gap:0;padding:4px}
+.blist-sub .acc-h{display:flex;align-items:center;gap:8px;width:100%;padding:8px 8px;border-radius:9px;text-align:left;color:var(--ink)}
+.blist-sub .acc-h:hover{background:var(--fill-2)}
+.blist-sub .acc-h b{font-size:12.5px;font-weight:650;white-space:nowrap}
+.blist-sub .acc-h small{flex:1 1 auto;min-width:0;font-size:11.5px;color:var(--label);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.blist-sub .acc-h::after{content:"";width:6px;height:6px;border-right:1.5px solid var(--label);border-bottom:1.5px solid var(--label);transform:rotate(-45deg);flex:0 0 auto;margin-right:3px;transition:transform .15s}
+.blist-sub .acc-h.on::after{transform:rotate(45deg)}
+.blist-sub .acc-h+.acc-h,.blist-sub .acc-b+.acc-h{border-top:.5px solid var(--sep-soft);border-top-left-radius:0;border-top-right-radius:0}
+.blist-sub .acc-b{display:flex;flex-direction:column;gap:7px;padding:2px 8px 10px}
+.pp-it.kd{cursor:default}.pp-it.kd:hover{background:var(--panel-solid)}.pp-it.kd .acts{margin-left:auto;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}
 .bitem.jh,.bitem.jm{box-shadow:inset 3px 0 0 var(--accent)}
 .bitem.jm{margin-top:-4px;border-top-left-radius:0;border-top-right-radius:0;padding-left:14px}
 .bitem.jh:has(+.bitem.jm),.bitem.jm:has(+.bitem.jm){border-bottom-left-radius:0;border-bottom-right-radius:0}
