@@ -2,7 +2,9 @@
    STATE — 설정 · 캐릭터 · 지금 문서 · 되돌리기 · 자동 저장
    ============================================================ */
 const DEFAULT_SITES=['https://crack.wrtn.ai/*','https://rofan.ai/*','https://*.rofan.ai/*','https://zeta-ai.io/*','https://babechat.ai/*',
-  'https://character.ai/*','https://chatgpt.com/*','https://claude.ai/*','https://gemini.google.com/*','https://janitorai.com/*'];
+  'https://character.ai/*','https://janitorai.com/*'];
+/* 예전 기본 사이트에 있던 범용 AI — 확장앱이 켜지지 않게 저장된 목록에서도 한 번 뺀다 */
+const DROP_SITES=/^https:\/\/(chatgpt\.com|claude\.ai|gemini\.google\.com)\//;
 const SETTINGS0={
   defaultTheme:'plain', favs:['plain','novel','kakao','photo','log'], scale:2, fmt:'auto', author:'',
   parse:{fmt:'auto',mode:'auto',lines:'line',thought:true,details:'keep',ooc:true,rules:[]},
@@ -83,6 +85,7 @@ const Skins={
 /* 한 번만: 기본 테마를 ‘기본(붙여넣은 그대로)’으로, 즐겨찾기 맨 앞에도 */
 function settingsMigrate(){
   let ch=false;
+  if(Settings.ext&&Settings.ext.sitesV!==1){ Settings.ext.sitesV=1; if(Array.isArray(Settings.ext.sites)) Settings.ext.sites=Settings.ext.sites.filter(s=>!DROP_SITES.test(String(s))); ch=true; }
   if(Settings.defV!==2){
     Settings.defV=2;
     if(!Settings.defaultTheme||Settings.defaultTheme==='novel') Settings.defaultTheme='plain';

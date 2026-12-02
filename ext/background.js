@@ -6,7 +6,7 @@
 const DEFAULT_EXT = {
   enabled: true, quickTheme: '', quickPick: true, favList: [], quickScale: 2,
   sites: ['https://crack.wrtn.ai/*', 'https://rofan.ai/*', 'https://*.rofan.ai/*', 'https://zeta-ai.io/*', 'https://babechat.ai/*',
-    'https://character.ai/*', 'https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*', 'https://janitorai.com/*'],
+    'https://character.ai/*', 'https://janitorai.com/*'],
   siteUrl: 'https://sung-undarum.github.io/Mongmongup/',
   labels: { quick: true, text: true, edit: true, site: true, range: true }
 };
@@ -99,13 +99,22 @@ async function openText(clip) {
   const X = await extSettings();
   const id = await saveClip(Object.assign({}, clip, { mode: 'text' }));
   const url = X.siteUrl ? X.siteUrl.replace(/#.*$/, '') + '#clip=' + id + '&tx' : chrome.runtime.getURL('index.html?tx=1&clip=' + id);
-  await chrome.tabs.create({ url });
+  await openTab(url);
+}
+/* 새 탭은 보통 창에 (편집 창 같은 팝업 창에서 불러도) — 그 창을 앞으로 */
+async function openTab(url) {
+  let wid;
+  try { const w = await chrome.windows.getLastFocused({ windowTypes: ['normal'] }); if (w && w.id != null) wid = w.id; } catch (e) { wid = undefined; }
+  let t;
+  try { t = await chrome.tabs.create(wid != null ? { url, windowId: wid } : { url }); } catch (e) { t = await chrome.windows.create({ url, type: 'normal' }).then(w => w.tabs && w.tabs[0]); }
+  try { if (t && t.windowId != null) await chrome.windows.update(t.windowId, { focused: true }); } catch (e) { }
+  return t;
 }
 async function openSite(clip) {
   const X = await extSettings();
   const id = await saveClip(clip);
   const url = X.siteUrl ? X.siteUrl.replace(/#.*$/, '') + '#clip=' + id : chrome.runtime.getURL('index.html?clip=' + id);
-  await chrome.tabs.create({ url });
+  await openTab(url);
 }
 
 /* 다운로드 안의 먼백업_이미지 / 먼백업_텍스트 폴더로. 한글 파일 이름을 거절하는 환경이 있다 — 그러면 영문 이름으로 */
@@ -258,6 +267,22 @@ async function handle(msg, sender) {
       v.t = Date.now();
       await chrome.storage.local.set({ siterules: v }); return true;
     }
+    /* 본문 사진: 페이지가 못 받은 사진(사진 서버가 다른 곳) — 긴 변 1600 까지 줄여 data: 로 */
+    case 'img-fetch': {
+      const u = String(msg.url || '');
+      if (!/^https?:\/\//.test(u)) return { error: 'url' };
+      const r = await fetch(u, { credentials: 'omit' });
+      if (!r.ok) return { error: 'HTTP ' + r.status };
+      const b = await r.blob();
+      if (!/^image\//.test(b.type)) return { error: 'not image' };
+      const bm = await createImageBitmap(b), s = Math.min(1, 1600 / Math.max(bm.width, bm.height));
+      const c = new OffscreenCanvas(Math.max(1, Math.round(bm.width * s)), Math.max(1, Math.round(bm.height * s)));
+      c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height);
+      const out = await c.convertToBlob(/png|webp|gif/.test(b.type) ? { type: 'image/png' } : { type: 'image/jpeg', quality: 0.9 });
+      const by = new Uint8Array(await out.arrayBuffer()); let bin = '';
+      for (let i = 0; i < by.length; i += 0x8000) bin += String.fromCharCode.apply(null, by.subarray(i, i + 0x8000));
+      return { data: 'data:' + out.type + ';base64,' + btoa(bin), w: c.width, h: c.height };
+    }
     case 'rule-skip': { const o = await chrome.storage.local.get('local:ruleskip'); const sk = o['local:ruleskip'] || {}; sk[msg.host] = true; await chrome.storage.local.set({ 'local:ruleskip': sk }); return true; }
     default: return undefined;
   }
@@ -326,9 +351,18 @@ async function buildMenus(force) {
   }
   chrome.contextMenus.create({ id: 'mm-site', title: '먼백업: 발췌짤 사이트로', contexts: ['selection'] });
 }
+/* 예전 기본 사이트에 있던 범용 AI(ChatGPT · Claude · Gemini)는 저장된 목록에서도 한 번 뺀다 (사이트 · 편집기의 settingsMigrate 와 같은 표시 sitesV) */
+async function dropSites() {
+  const o = await chrome.storage.local.get('settings'); const S = o.settings;
+  if (!S || !S.ext || S.ext.sitesV === 1) return;
+  S.ext.sitesV = 1;
+  if (Array.isArray(S.ext.sites)) S.ext.sites = S.ext.sites.filter(s => !/^https:\/\/(chatgpt\.com|claude\.ai|gemini\.google\.com)\//.test(String(s)));
+  S.t = Date.now();
+  await chrome.storage.local.set({ settings: S });
+}
 chrome.runtime.onInstalled.addListener(function () {
   buildMenus(true);
-  registerScripts().then(injectOpenTabs).catch(() => {});
+  dropSites().catch(() => {}).then(registerScripts).then(injectOpenTabs).catch(() => {});
   checkUpdate(true).catch(() => {});
 });
 chrome.runtime.onStartup.addListener(registerScripts);

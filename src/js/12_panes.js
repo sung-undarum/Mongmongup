@@ -606,7 +606,7 @@ function bgBar(){
 }
 /* ── 내가 저장한 색 조합: 채팅 · 메모 · 판화 — 하나씩 따로(Skins, skin:id) 남아 기기끼리 · 깃헙 백업으로 같이 간다. 지금 색을 이름 붙여 저장하고,
    누르면 입히고, 꾹(또는 오른쪽 단추) 누르거나 꾸미기의 ✕ 로 지운다 ── */
-const SKIN_KEYS={chat:['bg','barBg','barC','meBg','meC','youBg','youC','nameC','name2','timeC','dateBg','dateC','inputBg'],memo:['bg','barBg','title','body','sub','acc','tagBg','tagC']};
+const SKIN_KEYS={chat:['bg','barBg','barC','meBg','meC','youBg','youC','nameC','name2','timeC','dateBg','dateC','inputBg','sysC'],memo:['bg','barBg','title','body','sub','acc','tagBg','tagC']};
 function mySkins(kind){ return Skins.list(kind); }
 function skinNow(kind){
   const th=TH();
@@ -684,10 +684,10 @@ function applyBg(c){
   if(th.frame.on) set('frame.color',dark?mix(c,'#ffffff',.3):mix(c,'#000000',.25));
   themeCommit();
 }
-function applyChatSkin(k){ const s=CHAT_SKINS[k], id=S.doc.theme; Object.keys(s).forEach(kk=>{ if(kk!=='n') Themes.setOv(id,'chat.'+kk,s[kk]); }); Themes.setOv(id,'chat.name2',undefined); Themes.setOv(id,'bg.type','solid'); Themes.setOv(id,'bg.color',s.bg); themeCommit(); }
+function applyChatSkin(k){ const s=CHAT_SKINS[k], id=S.doc.theme; Object.keys(s).forEach(kk=>{ if(kk!=='n') Themes.setOv(id,'chat.'+kk,s[kk]); }); Themes.setOv(id,'chat.name2',undefined); Themes.setOv(id,'chat.sysC',undefined); Themes.setOv(id,'bg.type','solid'); Themes.setOv(id,'bg.color',s.bg); themeCommit(); }
 function applyChatColor(v){
   const id=S.doc.theme, set=(p,x)=>Themes.setOv(id,'chat.'+p,x);
-  set('name2',undefined); set('meBg',v); set('meC',inkOn(v)); set('bg',mix(v,'#ffffff',.8)); set('barBg',mix(v,'#ffffff',.88)); set('barC',mix(v,'#000000',.7));
+  set('name2',undefined); set('sysC',undefined); set('meBg',v); set('meC',inkOn(v)); set('bg',mix(v,'#ffffff',.8)); set('barBg',mix(v,'#ffffff',.88)); set('barC',mix(v,'#000000',.7));
   set('youBg','#ffffff'); set('youC','#1b1b1f'); set('nameC',mix(v,'#000000',.6)); set('timeC',mix(v,'#000000',.35)); set('dateBg',mix(v,'#ffffff',.45)); set('dateC','#ffffff');
   Themes.setOv(id,'bg.type','solid'); Themes.setOv(id,'bg.color',mix(v,'#ffffff',.8));
   themeCommit();
@@ -756,6 +756,10 @@ function ovSet(p,v,live){
     if(v==='add'){ Themes.setOv(id,'dlg.quote',/^(curly|straight|corner|dcorner)$/.test(q)?q:'curly'); Themes.setOv(id,'dlg.addq',true); }
     else Themes.setOv(id,'dlg.quote',v);
     Hist.commit(); scheduleRender(); refreshOvNote(); stySums(); return;
+  }
+  if((p==='chat.meBg'||p==='chat.youBg')&&v){
+    const k=p==='chat.meBg'?'chat.meC':'chat.youC';
+    try{ if(contrast(getPath(TH(),k),v)<2) Themes.setOv(S.doc.theme,k,inkOn(v)); }catch(e){}
   }
   setOv(p,v,live); if(!live){ favBar(); stySums(); }
 }
@@ -850,7 +854,10 @@ function paneStyle(){
       {p:'text.align',l:'정렬',t:'seg',opts:[['left','왼쪽'],['center','가운데'],['right','오른쪽'],['justify','양쪽']]},
       {p:'@imode',l:'들여쓰기',t:'seg',opts:[['auto','자동'],['on','넣기'],['off','빼기']],if:()=>L==='prose',hint:'자동: 이름 · 프사가 안 보이는(따옴표가 붙는) 테마는 넣습니다'},
       {p:'text.indent',l:'들여쓰기 폭',t:'slider',min:.25,max:4,step:.25,u:'em',if:g=>L==='prose'&&g('@imode')==='on'},
-      {p:'text.color',l:'글자 색',t:'color',extra:extra}
+      {p:'text.color',l:'글자 색',t:'color',extra:extra,if:()=>L!=='chat'},
+      {p:'chat.youC',l:'상대 글자',t:'color',extra:extra,if:()=>L==='chat'},
+      {p:'chat.meC',l:'내 글자',t:'color',extra:extra,if:()=>L==='chat'},
+      {p:'chat.sysC',l:'가운데 글',t:'color',empty:true,emptyLabel:'자동',extra:extra,if:()=>L==='chat',hint:'지문 · 알림처럼 가운데 띠에 들어가는 글'}
     ],ovGet,ovSet,b);
     more('text',b,[
       {p:'text.ls',l:'자간',t:'slider',min:-.1,max:.3,step:.005,u:'em'},
@@ -947,7 +954,7 @@ function paneStyle(){
     UI.form([{p:'chat.status',l:'상태 표시줄',t:'toggle'},{p:'chat.top',l:'대화방 이름 줄',t:'toggle'},{p:'chat.input',l:'입력 칸',t:'toggle'},{p:'chat.time',l:'보낸 시각',t:'toggle'}],ovGet,ovSet,b);
     more('chat',b,[
       {p:'chat.title',l:'방 이름',t:'text',ph:'비우면 상대 이름 (여럿이면 제목)'},{p:'chat.date',l:'날짜 띠',t:'text',ph:'예: 2026년 12월 1일 화요일'},{p:'chat.clock',l:'시계',t:'text'},
-      {p:'chat.meBg',l:'내 말풍선',t:'color'},{p:'chat.meC',l:'내 글자',t:'color'},{p:'chat.youBg',l:'상대 말풍선',t:'color'},{p:'chat.youC',l:'상대 글자',t:'color'},
+      {p:'chat.meBg',l:'내 말풍선',t:'color'},{p:'chat.youBg',l:'상대 말풍선',t:'color'},
       {p:'bg.color',l:'바탕',t:'color'},{p:'chat.barBg',l:'윗줄 바탕',t:'color'},{p:'chat.r',l:'말풍선 둥글기',t:'slider',min:0,max:1.6,step:.05,u:'em'}
     ]);
   });

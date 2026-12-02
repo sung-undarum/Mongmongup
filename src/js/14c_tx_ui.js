@@ -70,9 +70,12 @@ function txUi(){
   const doc=$('#txDoc');
   /* Shift+누르기는 글 고르기를 늘리지 않고 문단 범위로 */
   on(doc,'mousedown',function(e){ if(e.shiftKey&&TX._lastK&&TX.st.sp.on&&e.target.closest('.p[data-k]')) e.preventDefault(); });
+  txHoverWire(doc);
   on(doc,'click',function(e){
     const p=e.target.closest('.p[data-k]');
-    if(!p||!TX.st.sp.on) return;
+    if(!p) return;
+    if(txNoHover()){ TX._hb&&TX._hb.show(p); return; }   /* 손가락: 누르면 화자 · 수정 · 지우기 막대 */
+    if(!TX.st.sp.on||p.classList.contains('ed-del')) return;
     if(!(e.shiftKey&&TX._lastK)&&getSelection&&String(getSelection())) return;   /* 글을 고르는 중이면 */
     /* Shift 를 누른 채 누르면: 앞서 누른 문단부터 여기까지 한꺼번에 */
     const k=p.getAttribute('data-k');
@@ -93,6 +96,7 @@ function txTabs(){
 function txPane(t){ ({in:txPaneIn,clean:txPaneClean,name:txPaneName,review:txPaneReview,epub:txPaneEpub}[t]||txPaneIn)(); }
 function txPaint(){
   txDocPaint(); txStatsPaint();
+  txMarkSrc(); txUndoUi();
   const R=TX.res, n=R?R.dup.length+R.ooc.length+R.kw.length:0, b=$('#txTabs [data-tab="review"]');
   if(b) b.innerHTML='검토'+(n?'<i class="tbadge">'+n+'</i>':'');
   if(TX.tab==='review') txPaneReview();
@@ -113,6 +117,7 @@ function txBar(){
   [i,cnt,pv,nx].forEach(n=>f.appendChild(n));
   b.appendChild(f);
   const r=el('div','tx-bar-r');
+  const ub=UI.btn('↶ 되돌리기',txUndo,'ghost sm'); ub.classList.add('tx-undo'); ub.title='결과에서 지우기 · 고치기 · 원본에 반영하기를 하나씩 되돌립니다'; r.appendChild(ub);
   r.appendChild(UI.seg([['read','읽기'],['text','텍스트']],TX.st.view.mode,v=>{ TX.st.view.mode=v; TX.save(); txDocPaint(); }));
   const fs=el('div','tx-fs');
   const dn=el('button','btn ico sm','가−'), up=el('button','btn ico sm','가+'), v=el('span','v',TX.st.view.size+'');
@@ -231,6 +236,177 @@ function txWhoPop(p,keys){
   function close(){ pop.remove(); p.classList.remove('picking'); document.removeEventListener('pointerdown',off,true); }
   setTimeout(()=>document.addEventListener('pointerdown',off,true),0);
 }
+/* ── 결과 문단 막대: 화자 변경 · 수정하기 · 지우기 (마우스를 올리면, 손가락은 누르면) ── */
+function txNoHover(){ try{ return matchMedia('(hover: none)').matches; }catch(e){ return false; } }
+function txItem(key){ const R=TX.res; return R?(R.all||R.items).find(x=>x.key===key):null; }
+function txHoverWire(doc){
+  let bar=null, cur=null, hideT=0;
+  const hide=()=>{ clearTimeout(hideT); if(bar){ bar.remove(); bar=null; } if(cur) cur.classList.remove('hb-on'); cur=null; };
+  const later=()=>{ clearTimeout(hideT); hideT=setTimeout(hide,260); };
+  function show(p){
+    if(!p||!p.isConnected) return;
+    clearTimeout(hideT);
+    if(cur===p&&bar) return;
+    hide(); cur=p; p.classList.add('hb-on');
+    const key=p.getAttribute('data-k'), it=txItem(key); if(!it){ hide(); return; }
+    bar=el('div','tx-hbar'); document.body.appendChild(bar);
+    on(bar,'mouseenter',()=>clearTimeout(hideT)); on(bar,'mouseleave',()=>{ if(!txNoHover()) later(); });
+    const b=(label,fn,cls,title)=>{ const x=el('button',cls||'',label); if(title) x.title=title; on(x,'click',e=>{ e.stopPropagation(); const q=cur; hide(); fn(q); }); bar.appendChild(x); return x; };
+    if(it.edDel){ b('되살리기',q=>txEdSet(key,null),'','지운 문단을 되살립니다'); }
+    else{
+      if(TX.st.sp.on) b('화자 변경',q=>txWhoPop(q),'','이 문단의 화자');
+      b('수정하기',q=>txEditPara(q),'','이 문단 글 고치기 (원본에는 ‘반영하기’ 전까지 파랗게 표시)');
+      if(it.edMod) b('원래대로',q=>txEdSet(key,null),'','고치기 전 글로');
+      b('지우기',q=>txEdSet(key,{op:'del'}),'del','이 문단 지우기 (원본에는 ‘반영하기’ 전까지 회색으로 표시)');
+    }
+    const r=p.getBoundingClientRect(), bw=bar.offsetWidth, bh=bar.offsetHeight;
+    let y=r.top-bh-4; if(y<8) y=Math.min(innerHeight-bh-8,r.bottom+4);
+    bar.style.left=clamp(r.right-bw,8,innerWidth-bw-8)+'px'; bar.style.top=y+'px';
+  }
+  on(doc,'mouseover',e=>{ if(txNoHover()) return; const p=e.target.closest('.p[data-k]'); if(p) show(p); else if(cur) later(); });
+  on(doc,'mouseleave',()=>{ if(cur&&!txNoHover()) later(); });   /* 손가락으로 누를 때 따라오는 가짜 마우스 떠남은 흘린다 */
+  on(document,'pointerdown',e=>{ if(bar&&!bar.contains(e.target)&&!(cur&&cur.contains(e.target))) hide(); },true);
+  document.addEventListener('scroll',()=>{ if(bar) hide(); },{capture:true,passive:true});
+  TX._hb={show:show,hide:hide};
+}
+/* 지우기 · 고치기 정하기 (null = 없애기). 되돌리기를 위해 앞 상태를 쌓아 둔다 */
+function txEdSet(key,v){
+  txEdPush();
+  TX.st.ed=TX.st.ed||{};
+  if(v==null) delete TX.st.ed[key]; else TX.st.ed[key]=v;
+  TX.save(); txRun();
+  if(v&&v.op==='del') toast('지웠습니다 — 원본에는 회색으로 표시돼요 · 마우스를 올려 ‘반영하기’');
+}
+/* 문단 글 고치기: 그 자리에 칸을 펴서 */
+function txEditPara(p){
+  const key=p.getAttribute('data-k'), it=txItem(key); if(!it) return;
+  const orig=it.edOrig!=null?it.edOrig:it.text;
+  const box=el('div','tx-edbox'), ta=el('textarea','tx'); ta.value=it.text; ta.rows=Math.min(12,Math.max(2,Math.ceil(it.text.length/38)+String(it.text).split('\n').length-1));
+  const row=el('div','row');
+  const ok=UI.btn('확인',()=>save(),'primary sm'), no=UI.btn('취소',()=>close(),'ghost sm');
+  row.appendChild(el('span','hint','Ctrl+Enter 확인 · Esc 취소')); row.appendChild(no); row.appendChild(ok);
+  box.appendChild(ta); box.appendChild(row);
+  p.hidden=true; p.parentNode.insertBefore(box,p.nextSibling);
+  ta.focus(); ta.setSelectionRange(ta.value.length,ta.value.length);
+  on(ta,'keydown',e=>{ if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){ e.preventDefault(); save(); } if(e.key==='Escape'){ e.preventDefault(); close(); } });
+  function close(){ box.remove(); p.hidden=false; }
+  function save(){
+    const v=ta.value.replace(/\s+$/,'');
+    close();
+    if(v===it.text) return;
+    if(!v.trim()) txEdSet(key,{op:'del'});
+    else if(v===orig) txEdSet(key,null);
+    else{ txEdSet(key,{op:'mod',text:v}); toast('고쳤습니다 — 원본에는 파랗게 표시돼요 · 마우스를 올려 ‘반영하기’'); }
+  }
+}
+/* 되돌리기: 지우기 · 고치기 · 반영하기 · 비우기를 하나씩 */
+function txEdPush(){ const U=TX.undo||(TX.undo=[]); U.push({html:TX.st.src.html||'',name:TX.st.src.name||'',ed:clone(TX.st.ed||{})}); if(U.length>40) U.shift(); txUndoUi(); }
+function txUndo(){
+  const U=TX.undo||[]; const s=U.pop(); if(!s){ toast('되돌릴 것이 없습니다'); return; }
+  const srcChanged=s.html!==(TX.st.src.html||'');
+  TX.st.src={html:s.html,name:s.name}; TX.st.ed=s.ed||{};
+  TX.save(); if(srcChanged) txSrcPaint(); txRun();
+  toast('되돌렸습니다');
+}
+function txUndoUi(){ const n=(TX.undo||[]).length; $$('.tx-undo').forEach(b=>{ b.disabled=!n; }); }
+
+/* ── 원본 칸 표시: 결과에서 지운 곳은 회색 · 고친 곳은 파란색 (원본 글은 그대로 — 브라우저 강조로만) ── */
+const TX_SKIP=/[\s*_~`]/;
+function txMarkSrc(){
+  TX._mk=[];
+  try{ if(window.CSS&&CSS.highlights){ CSS.highlights.delete('tx-del'); CSS.highlights.delete('tx-mod'); } }catch(e){}
+  const box=$('#txSrc'), ED=TX.st.ed||{}, R=TX.res;
+  const ap=$('.tx-applyall'), keys=Object.keys(ED);
+  if(!box||!R||!keys.length||box.contentEditable!=='true'){ if(ap) ap.hidden=true; if(TX._sb) TX._sb.hide(); return; }
+  const pend=(R.all||R.items).filter(it=>ED[it.key]);
+  if(!pend.length){ if(ap) ap.hidden=true; return; }
+  /* 원본 글자(빈칸 · 꾸밈 기호 빼고)와 그 자리 */
+  const nodes=[], at=[], off=[]; let flat='';
+  const w=document.createTreeWalker(box,NodeFilter.SHOW_TEXT);
+  for(let t=w.nextNode();t;t=w.nextNode()){ const v=t.nodeValue, ni=nodes.push(t)-1; for(let i=0;i<v.length;i++){ if(TX_SKIP.test(v[i])) continue; flat+=v[i]; at.push(ni); off.push(i); } }
+  const chunk=id=>(R.chunks||[]).find(c=>c.id===id);
+  let from=0;
+  pend.forEach(function(it){
+    const c=chunk(it.id), raw=String((c&&c.text)||it.edOrig||it.text||'').replace(/<[^>]+>/g,'');
+    let nd=''; for(const ch of raw) if(!TX_SKIP.test(ch)) nd+=ch;
+    if(!nd) return;
+    let i=flat.indexOf(nd,from); if(i<0) i=flat.indexOf(nd);
+    if(i<0) return;
+    from=i+nd.length;
+    const r=document.createRange(); r.setStart(nodes[at[i]],off[i]); const j=i+nd.length-1; r.setEnd(nodes[at[j]],off[j]+1);
+    const e=ED[it.key]; TX._mk.push({key:it.key,op:e.op,text:e.text,range:r});
+  });
+  try{
+    if(window.CSS&&CSS.highlights&&window.Highlight){
+      const d=TX._mk.filter(m=>m.op==='del').map(m=>m.range), m2=TX._mk.filter(m=>m.op==='mod').map(m=>m.range);
+      if(d.length) CSS.highlights.set('tx-del',new Highlight(...d));
+      if(m2.length) CSS.highlights.set('tx-mod',new Highlight(...m2));
+    }
+  }catch(e){}
+  if(ap){ ap.hidden=!TX._mk.length; ap.textContent='모두 반영 '+TX._mk.length; }
+  txSrcHoverWire(box);
+}
+/* 원본 칸에서 표시 위에 마우스를 올리면(손가락은 누르면) 반영하기 · 되돌리기 */
+function txSrcHoverWire(box){
+  if(box._mkw) return; box._mkw=1;
+  let bar=null, cur=null, hideT=0;
+  const hide=()=>{ clearTimeout(hideT); if(bar){ bar.remove(); bar=null; } cur=null; };
+  const later=()=>{ clearTimeout(hideT); hideT=setTimeout(hide,300); };
+  const hit=(x,y)=>{ let c=null; try{ if(document.caretRangeFromPoint){ const r=document.caretRangeFromPoint(x,y); if(r) c={n:r.startContainer,o:r.startOffset}; } else if(document.caretPositionFromPoint){ const q=document.caretPositionFromPoint(x,y); if(q) c={n:q.offsetNode,o:q.offset}; } }catch(e){} if(!c) return null;
+    return (TX._mk||[]).find(m=>{ try{ if(!m.range.isPointInRange(c.n,c.o)) return false; const rs=m.range.getClientRects(); for(const q of rs){ if(x>=q.left-2&&x<=q.right+2&&y>=q.top-2&&y<=q.bottom+2) return true; } return false; }catch(e){ return false; } })||null; };
+  function show(m,x,y){
+    clearTimeout(hideT);
+    if(cur===m&&bar) return;
+    hide(); cur=m;
+    bar=el('div','tx-hbar src'); document.body.appendChild(bar);
+    on(bar,'mouseenter',()=>clearTimeout(hideT)); on(bar,'mouseleave',()=>{ if(!txNoHover()) later(); });
+    if(m.op==='mod') bar.appendChild(el('span','hb-t','→ '+esc(String(m.text||'').replace(/\s+/g,' ').slice(0,40))+(String(m.text||'').length>40?'…':'')));
+    else bar.appendChild(el('span','hb-t','지운 곳'));
+    const b=(label,fn,cls)=>{ const z=el('button',cls||'',label); on(z,'click',e=>{ e.stopPropagation(); const q=cur; hide(); fn(q); }); bar.appendChild(z); };
+    b('반영하기',q=>txApplyMk([q]),'pri');
+    b('되돌리기',q=>txEdSet(q.key,null));
+    const rs=m.range.getClientRects(), r=rs.length?rs[0]:m.range.getBoundingClientRect(), bw=bar.offsetWidth, bh=bar.offsetHeight;
+    let top=r.top-bh-4; if(top<8) top=r.bottom+4;
+    bar.style.left=clamp((x!=null?x:r.left)-bw/2,8,innerWidth-bw-8)+'px'; bar.style.top=clamp(top,8,innerHeight-bh-8)+'px';
+  }
+  on(box,'mousemove',e=>{ if(txNoHover()||!(TX._mk||[]).length) return; const m=hit(e.clientX,e.clientY); if(m) show(m,e.clientX,e.clientY); else if(cur) later(); });
+  on(box,'mouseleave',()=>{ if(cur&&!txNoHover()) later(); });
+  on(box,'click',e=>{ if(!(TX._mk||[]).length) return; const m=hit(e.clientX,e.clientY); if(m) show(m,e.clientX,e.clientY); });
+  on(document,'pointerdown',e=>{ if(bar&&!bar.contains(e.target)&&!box.contains(e.target)) hide(); },true);
+  document.addEventListener('scroll',()=>{ if(bar) hide(); },{capture:true,passive:true});
+  TX._sb={hide:hide};
+}
+/* 반영하기: 원본 칸의 글을 실제로 바꾼다 (뒤에서부터) */
+function txApplyMk(list){
+  list=(list||[]).filter(m=>m&&m.range); if(!list.length) return;
+  const box=$('#txSrc'); if(!box) return;
+  txEdPush();
+  list.sort((a,b)=>b.range.compareBoundaryPoints(Range.START_TO_START,a.range));
+  const BLK='p,div,li,blockquote,section,article,pre,h1,h2,h3,h4,h5,h6,details,summary';
+  list.forEach(function(m){
+    const r=m.range, start=r.startContainer;
+    r.deleteContents();
+    if(m.op==='mod'){
+      const f=document.createDocumentFragment();
+      String(m.text||'').split('\n').forEach((ln,i)=>{ if(i) f.appendChild(document.createElement('br')); f.appendChild(document.createTextNode(ln)); });
+      r.insertNode(f);
+    }else{
+      /* 비게 된 문단 상자는 걷는다 */
+      let b=(start.nodeType===1?start:start.parentElement); b=b&&b.closest?b.closest(BLK):null;
+      while(b&&b!==box&&box.contains(b)&&!b.textContent.trim()&&!b.querySelector('img,hr,video')){ const up=b.parentElement; b.remove(); b=up&&up!==box?up.closest(BLK):null; }
+    }
+    delete TX.st.ed[m.key];
+  });
+  txSrcCommit();
+  toast(list.length>1?list.length+'곳을 원본에 반영했습니다':'원본에 반영했습니다');
+}
+function txApplyAll(){
+  const n=Object.keys(TX.st.ed||{}).length, m=(TX._mk||[]).length;
+  if(!m){ toast('원본에서 찾은 곳이 없습니다','warn'); return; }
+  txApplyMk((TX._mk||[]).slice());
+  if(n>m) toast('원본에서 찾지 못한 '+(n-m)+'곳은 결과에만 남아요','warn');
+}
+
 function txAddName(v,manual){
   const L=TX.st.sp.names||(TX.st.sp.names=[]);
   const parts=String(v).split(/\s*[,，、]\s*/).map(s=>s.trim()).filter(Boolean); if(!parts.length) return;
@@ -283,7 +459,8 @@ async function txPasteBtn(){
 }
 async function txClear(){
   if(TX.st.src.html&&!(await Modal.confirm('원본을 비울까요?','붙여넣은 글과 검토 선택을 지웁니다.','비우기'))) return;
-  TX.st.src={html:'',name:''}; TX.st.dec={dup:{},ooc:{},kw:{}}; TX.save(); txSrcPaint(); txRun();
+  txEdPush();
+  TX.st.src={html:'',name:''}; TX.st.dec={dup:{},ooc:{},kw:{}}; TX.st.ed={}; TX.save(); txSrcPaint(); txRun();
 }
 /* 가운데 왼쪽 ‘원본’ 칸: 붙여넣기 · 고치기 → 오른쪽 결과가 바로 */
 function txSrcWire(){
@@ -302,6 +479,9 @@ function txSrcWire(){
   bar.appendChild(el('b','tx-pt','원본'));
   bar.appendChild(el('span','tx-srcinfo',''));
   const r=el('div','tx-bar-r');
+  /* 결과에서 지우고 고친 것을 원본에 한꺼번에 · 되돌리기 */
+  const ap=UI.btn('모두 반영',()=>txApplyAll(),'primary sm'); ap.classList.add('tx-applyall'); ap.hidden=true; ap.title='결과에서 지우고 고친 곳(원본에 회색 · 파란색으로 표시)을 원본에 한꺼번에 반영'; r.appendChild(ap);
+  const ub=UI.btn('↶',txUndo,'ghost sm'); ub.classList.add('tx-undo'); ub.title='되돌리기'; r.appendChild(ub);
   /* 원본 | 결과 나누는 방향 */
   const dw=el('span','tx-dir'); dw.title='원본 · 결과를 좌우로 / 위아래로';
   dw.appendChild(UI.seg([['h','좌우'],['v','위아래']],txSplitDir(),v=>{ try{ localStorage.setItem('mm.txSplit',v); }catch(e){} txSplitApply(); }));

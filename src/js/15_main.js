@@ -119,20 +119,52 @@ function sameClip(doc,c){ return !!(doc&&doc.raw&&c&&String(c.text||'').trim()&&
 /* 넘겨받은 새 글도 직전 글의 사진 꾸밈을 그대로 — 테마 사진 · 사진 손질(위치 · 배율 · 효과) · 가장자리 사진 창은
    글(문서)마다 저장돼, 앱 · 확장이 새 발췌를 넘기면(편집기로 · 바로 내보내기) 사진이 비고 무늬로 돌아갔다 */
 const LOOK_KEYS=['mainPhoto','photoT','photoAdj','panels'];   /* 판화 글 자리(rgnT)는 글 길이에 따라 달라 새 글로 넘기지 않는다 */
+/* 1.11.8 — 앱이 넣은 방 배경 사진(로판 뷰어앱 「배경 에셋 함께 내보내기」: id rfbg… · 예전 pcv… , 앱이 들인 사진 cv…)은 그 방 그 발췌의 것이라
+   다음 글로 넘기지 않는다(배경을 끄고 다른 방 글을 넘겨도 앞 방 배경이 남던 것). 사람이 넣은 사진 창은 그대로 넘긴다 */
+const appBgPart=x=>!!(x&&typeof x.id==='string'&&/^(rfbg|pcv)/.test(x.id)&&String(x.asset||'').indexOf('cv')===0);
 function carryLook(d,prev){
   if(!prev||typeof prev!=='object') return d;
   let p=null;
   try{ p=migrateDoc(merge(newDoc(),clone(prev))); }catch(e){ p=null; }
   if(!p) return d;
   LOOK_KEYS.forEach(k=>{ if(p[k]!=null) d[k]=clone(p[k]); });
+  if(Array.isArray(d.panels)) d.panels=d.panels.filter(x=>!appBgPart(x));
   return d;
 }
-function docFromClip(c,prev){
+function docFromClip(c,prev,keep){
   const d=carryLook(newDoc(c.text||''),prev);
   d.title=safeName(c.title||'');
   /* 테마를 정해 보낸 발췌는 그 테마 그대로 — 새 글이라도 기본 테마로 바꾸지 않는다 */
   if(c.theme&&Themes.exists(c.theme)){ d.theme=c.theme; d.themeSet=true; }
+  clipPics(d,c,keep);
   return d;
+}
+/* 확장에서 긁은 글의 본문 사진: 사진 바로 앞 글이 든 문단 뒤에 글 사이 사진으로.
+   keep — 편집할 글이면 사진을 저장소에도 (바로 내보내기 · 미리 재기는 이번 한 번만 쓰고 버린다) */
+function clipPics(d,c,keep){
+  const L=(c&&Array.isArray(c.imgs)?c.imgs:[]).filter(x=>x&&typeof x.data==='string'&&/^data:image\//.test(x.data));
+  if(!L.length) return;
+  let blocks=[]; try{ blocks=parseFor(d).blocks||[]; }catch(e){ blocks=[]; }
+  const norm=s=>String(s||'').replace(/[\s*_~"“”'‘’「」『』]/g,'');
+  let acc=''; const ends=[];
+  blocks.forEach(b=>{ acc+=norm((b.lead||'')+(b.text||b.title||'')); ends.push(acc.length); });
+  d.inl=Array.isArray(d.inl)?d.inl:[];
+  let from=0;
+  L.forEach(function(x){
+    const id='c'+hash(x.data.slice(0,4096)+x.data.length);
+    if(!Assets.map[id]) Assets.map[id]={data:x.data,w:+x.w||0,h:+x.h||0,t:Date.now()};
+    if(keep) Promise.resolve().then(()=>Store.set('asset:'+id,Assets.map[id])).catch(()=>{});
+    let at='@top', pos='before';
+    const p=norm(x.prev).slice(-30);
+    if(p&&blocks.length){
+      let k=acc.indexOf(p,from); if(k<0) k=acc.lastIndexOf(p);
+      let e=k>=0?k+p.length:-1;
+      if(e<0){ const q=p.slice(-10), j=acc.indexOf(q,from); if(j>=0) e=j+q.length; }
+      if(e>=0){ let bi=ends.findIndex(v=>v>=e); if(bi<0) bi=blocks.length-1; at=blocks[bi].key; pos='after'; from=e; }
+      else at='@end';
+    }
+    d.inl.push({id:'i'+uid(5),asset:id,at:at,pos:pos,w:100});
+  });
 }
 /* 바로 내보내기(확장 오프스크린처럼 편집 중인 글이 없을 때도): 저장해 둔 직전 글 */
 async function lastDoc(){
@@ -204,7 +236,7 @@ async function boot(){
   if(ENV.clip){
     const c=ENV.ext?await Store.get('clip:'+ENV.clip):await Bridge.clip(ENV.clip);
     if(c&&(ENV.tx||c.mode==='text')){ ENV.tx=true; TX.pendingClip=c; }   /* 텍스트 발췌로 온 것 */
-    else if(c&&!sameClip(doc,c)){ doc=docFromClip(c,doc); freshClip=true; }
+    else if(c&&!sameClip(doc,c)){ doc=docFromClip(c,doc,true); freshClip=true; }
     /* 주소에서 clip 을 지워, 새로고침해도 같은 글로 다시 덮어쓰지 않게 */
     if(c&&!ENV.ext){ try{ const u=new URL(location.href); u.searchParams.delete('clip'); u.hash=u.hash.replace(/clip=[\w-]+&?/,'').replace(/^#$/,''); history.replaceState(null,'',u.pathname+u.search+u.hash); }catch(e){ history.replaceState(null,'',location.pathname+location.search); } }
   }
@@ -281,7 +313,7 @@ function wire(){
   wireStage(); kbWatch();
   wireGrips();
   if(!ENV.offscreen) Mode.wire();
-  if(ENV.popup) wirePopup();
+  if(ENV.popup||(ENV.ext&&ENV.txq)) wirePopup();
 }
 /* 패널 ↔ 미리보기 손잡이: 넓은 화면은 패널 폭, 폰은 미리보기 높이. 두 번 누르면 처음대로 */
 function wireGrips(){
@@ -329,13 +361,24 @@ function wireGrips(){
     on(n,'dblclick',function(){ root.style.removeProperty(ax==='x'?'--rail':'--stage-h'); try{ localStorage.removeItem(ax==='x'?'mm.railW':'mm.stageH'); }catch(e){} refit(); });
   });
 }
+/* 확장앱의 편집 창(이미지 · 텍스트): ‘사이트에서’ 를 누르면 지금 글을 사이트(큰 화면 편집기)로 넘기고 이 창은 닫는다 */
 function wirePopup(){
-  const tr=$('.tb-right');
-  if(Settings.ext.siteUrl||ENV.ext){
-    const b=el('button','btn ghost','사이트에서'); b.title='큰 화면 편집기로 열기';
-    on(b,'click',()=>{ if(chrome&&chrome.runtime) chrome.runtime.sendMessage({type:'open-site',clip:{text:S.doc.raw,title:S.doc.title,theme:S.doc.theme}}); });
-    tr.insertBefore(b,$('#btnEditTheme'));
-  }
+  const tr=$('.tb-right'); if(!tr) return;
+  if(!(Settings.ext.siteUrl||ENV.ext)) return;
+  const b=el('button','btn ghost','‹ 사이트에서'); b.title='큰 화면 편집기(사이트)로 넘기고 이 창은 닫기';
+  on(b,'click',async()=>{
+    if(!(window.chrome&&chrome.runtime&&chrome.runtime.sendMessage)) return;
+    b.disabled=true;
+    try{
+      if(ENV.txq||isTxMode()){
+        /* 텍스트 발췌: 원본 · 방제 · 이름 · 아직 반영 안 한 지우기 · 고치기까지 */
+        const st=TX.st||{}, sp=st.sp||{};
+        await chrome.runtime.sendMessage({type:'text',clip:{html:(st.src&&st.src.html)||'',text:TXL.htmlToPlainText((st.src&&st.src.html)||''),title:st.file||(st.src&&st.src.name)||'',user:(sp.user&&sp.user.name)||'',char:sp.mode==='one'?((sp.char&&sp.char.name)||''):'',ed:st.ed||{}}});
+      }else await chrome.runtime.sendMessage({type:'open-site',clip:{text:S.doc.raw,title:S.doc.title,theme:S.doc.theme}});
+      setTimeout(()=>{ try{ window.close(); }catch(e){} },150);
+    }catch(e){ b.disabled=false; toast('사이트로 넘기지 못했습니다 — '+e.message,'warn'); }
+  });
+  const ref=$('#btnEditTheme'); if(ref&&ref.parentNode===tr) tr.insertBefore(b,ref); else tr.insertBefore(b,tr.firstChild);
 }
 
 /* 긁은 서식(HTML)에서 응답 경계를 찾아 문단마다 응답 번호를 붙인다 (못 찾으면 null) */
@@ -360,7 +403,7 @@ function clipResponses(clip,paras){
 window.MM={
   ready:null,
   /* 앱 · 확장이 사이트가 할 줄 아는 것을 알 수 있게 — txSpeaker: 텍스트 발췌가 블록의 화자 표식(data-speaker)을 읽는다 */
-  caps:{txSpeaker:true,rules:true,assets:true,openClip:true,flush:true},
+  caps:{txSpeaker:true,rules:true,assets:true,openClip:true,flush:true,panels:true,swapParts:true},
   /* 앱이 먼백업 창을 벗어날 때: 지금 판을 📁 모음에 남기고, 깃헙 연결돼 있으면 바뀐 것을 바로 올린다(떠날 때의 숨김과 같은 일) */
   flush:async function(){ await this.ready; await leaveSync(); return true; },
   /* 이미 떠 있는 페이지에서 새 글을 편집기로 연다 — 앱이 「발췌기로 이동」 마다 페이지를 처음부터 다시 열던 것(시작에 수 초)을 건너뛴다.
@@ -372,7 +415,7 @@ window.MM={
     /* 지금 편집 중인 것과 같은 글이면 그대로 (쓰던 테마 · 표시 · 스티커를 지키고) */
     if(sameClip(S.doc,clip)){ setTab('content'); return true; }
     if(typeof XHist!=='undefined') await XHist.touchNow();   /* 앞 발췌의 마지막 판을 📁 모음에 */
-    let d=docFromClip(clip,S.doc);
+    let d=docFromClip(clip,S.doc,true);
     S.doc=migrateDoc(d&&d.v?merge(newDoc(),d):newDoc());
     if(!Themes.exists(S.doc.theme)) S.doc.theme=Settings.defaultTheme;
     S.page=0; Hist.reset(); setTab('content'); refreshAll(); saveDoc();
@@ -388,6 +431,36 @@ window.MM={
     S.doc.inl=(Array.isArray(S.doc.inl)?S.doc.inl:[]).concat(inl); S.doc.t=Date.now();
     saveDoc(); Hist.commit(); refreshAll();
     return inl.length;
+  },
+  /* 지금 열린 글에 사진 창(가장자리 사진)을 더한다 — 로판 뷰어앱 「배경 에셋 함께 내보내기」 가 그 방 배경 사진을 고른 쪽(위 · 아래 · 왼쪽 · 오른쪽)에.
+     문서 사진 창(doc.panels)과 같은 꼴 {id, side, size, fade, fadeSize, asset, ox, oy, zoom, filter} — ‘사진 추가’ 의 가장자리 ＋ 와 같다 */
+  addPanels:async function(panels){
+    await this.ready;
+    if(!Array.isArray(panels)||!panels.length) return 0;
+    const ok=panels.filter(p=>p&&p.asset&&/^(top|bottom|left|right)$/.test(p.side));
+    if(!ok.length) return 0;
+    S.doc.panels=(Array.isArray(S.doc.panels)?S.doc.panels:[]).concat(ok); S.doc.t=Date.now();
+    saveDoc(); Hist.commit(); refreshAll();
+    return ok.length;
+  },
+  /* 앱이 넣어 둔 사진 창 · 글 사이 사진을 새것으로 바꾼다(한 번에 그리고 되돌리기 한 칸) — 로판 뷰어앱 「배경 에셋 함께 내보내기」 가
+     같은 글을 발췌기로 다시 옮길 때마다 사진이 쌓이던 것(addPanels · addInline 은 더하기만 한다).
+     o.drop: 걷을 id 머리들, o.dropAsset: 그 가운데 사진 칸 id 가 이것으로 시작하는 것만(앱이 들인 사진 — 사람이 넣은 사진은 그대로),
+     o.panels · o.inl: 새로 넣을 것(addPanels · addInline 과 같은 꼴) */
+  swapParts:async function(o){
+    await this.ready;
+    o=o||{};
+    const pre=(Array.isArray(o.drop)?o.drop:[]).filter(s=>typeof s==='string'&&s.length>=3), ap=typeof o.dropAsset==='string'?o.dropAsset:'';
+    const gone=x=>!!(x&&typeof x.id==='string'&&pre.some(p=>x.id.indexOf(p)===0)&&String(x.asset||'').indexOf(ap)===0);
+    const pans=(Array.isArray(o.panels)?o.panels:[]).filter(p=>p&&p.asset&&/^(top|bottom|left|right)$/.test(p.side));
+    const inl=(Array.isArray(o.inl)?o.inl:[]).filter(x=>x&&x.asset);
+    const P0=Array.isArray(S.doc.panels)?S.doc.panels:[], I0=Array.isArray(S.doc.inl)?S.doc.inl:[];
+    const P1=P0.filter(x=>!gone(x)), I1=I0.filter(x=>!gone(x));
+    const dropped=P0.length-P1.length+I0.length-I1.length;
+    if(!dropped&&!pans.length&&!inl.length) return {dropped:0,panels:0,inl:0};
+    S.doc.panels=P1.concat(pans); S.doc.inl=I1.concat(inl); S.doc.t=Date.now();
+    saveDoc(); Hist.commit(); refreshAll();
+    return {dropped:dropped,panels:pans.length,inl:inl.length};
   },
   /* 바로 내보내기 전에: 프로필이 없는 화자가 있는지 */
   analyze:async function(clip,o){
@@ -414,7 +487,10 @@ window.MM={
     o=o||{};
     const doc=docFromClip(clip,await lastDoc()), id=clip.theme||Settings.ext.quickTheme||Settings.defaultTheme;
     doc.theme=Themes.exists(id)?id:'novel';
-    if(o.doc) Object.assign(doc,o.doc);
+    if(o.doc){ const x=Object.assign({},o.doc);
+      /* 1.11.8 — 앱이 이번에 넣는 사진 창(배경)은 넘겨받은 사진 창에 더한다(통째로 바꾸면 직전 글의 사진 창이 빠졌다) */
+      if(Array.isArray(x.panels)) x.panels=(doc.panels||[]).filter(q=>!appBgPart(q)).concat(x.panels);
+      Object.assign(doc,x); }
     let th=Themes.eff(doc.theme);
     if(o.ov) th=merge(JSON.parse(JSON.stringify(th)),o.ov);   /* 이번 한 번만 바꿔 그리기 */
     const files=await exportDoc(doc,th,{scale:o.scale||Settings.ext.quickScale||2,noMissing:!!o.noMissing,name:clip.title||'발췌'});
