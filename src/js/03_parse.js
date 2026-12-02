@@ -206,6 +206,8 @@ const SEP_RE=new RegExp('^\\s*@?\\**\\s*([^\\s"“”\'‘’「」『』(\\[<#*
    기호는 글자 · 숫자 · 따옴표 · 괄호 · 흔한 문장부호가 아닌 것이면 무엇이든(이모지 포함). 지문과 헷갈리지 않게
    기호 바로 뒤에 따옴표가 와야 하고, 이름이 ‘~다’로 끝나면(문장) 이름으로 보지 않는다 */
 const SYM_SEP_RE=/^\s*([가-힣A-Za-z][^\s"“”'‘’「」『』()\[\]<>#*]{0,13}?(?:\s[가-힣A-Za-z][^\s"“”'‘’「」『』()\[\]<>#*]{0,9}?)?)\s*([^\p{L}\p{N}\s"“”'‘’「」『』«»()\[\]{}<>（）【】*#@_.,，。、!?！？…~\-–—])\uFE0F?\s*([“"「『‘'«][\s\S]*)$/u;
+/* [앱 v63 · 사용자: 이름과 대사 사이에 특수문자, 따옴표는 있을 수도 없을 수도] 같은 꼴이되 따옴표가 없어도 — 글에서 그 기호를 거듭 쓰거나 등록된 이름일 때만 인정(learnSeps) */
+const SYM_SEP_NOQ=/^\s*([가-힣A-Za-z][^\s"“”'‘’「」『』()\[\]<>#*]{0,13}?(?:\s[가-힣A-Za-z][^\s"“”'‘’「」『』()\[\]<>#*]{0,9}?)?)\s*([^\p{L}\p{N}\s"“”'‘’「」『』«»()\[\]{}<>（）【】*#@_.,，。、!?！？…~\-–—])\uFE0F?\s*(\S[\s\S]*)$/u;
 /* 막대 모양 글자는 모두 | 로 본다 (그리스 Ι · 세로줄 · 한글 ㅣ 등) */
 const BAR_LIKE=/^[|｜Ιǀ│┃∣¦ㅣ]$/;
 function okName(nm){
@@ -214,20 +216,33 @@ function okName(nm){
 }
 /* 글 전체에서 어떤 기호가 이름과 대사를 가르는지 읽는다:
    기호 바로 뒤에 따옴표가 온 적이 있거나, 같은 이름이 두 번 이상 / 이름 여럿이 그 기호를 쓰면 인정 */
-function learnSeps(lines){
-  const st={};
+function learnSeps(lines,known){
+  const st={}, sym={};
+  known=known||[];
   lines.forEach(function(L){
-    const m=SEP_RE.exec(L); if(!m||!okName(m[1])) return;
-    const nm=m[1].trim(), s=st[m[2]]||(st[m[2]]={n:0,q:0,names:{}});
-    s.n++; if(/^[“"「『‘'«]/.test(m[3])) s.q++; s.names[nm]=(s.names[nm]||0)+1;
+    const m=SEP_RE.exec(L);
+    if(m&&okName(m[1])){
+      const nm=m[1].trim(), s=st[m[2]]||(st[m[2]]={n:0,q:0,names:{},known:0});
+      s.n++; if(/^[“"「『‘'«]/.test(m[3])) s.q++; s.names[nm]=(s.names[nm]||0)+1; if(known.length&&matchName(nm,known,true)) s.known++;
+      return;
+    }
+    /* 이름 ⸾ 대사 — 따옴표 없이 쓴 특수 기호도 센다 */
+    const y=SYM_SEP_NOQ.exec(L);
+    if(y&&okName(y[1])&&!/[다요]$/.test(y[1].trim())){
+      const nm=y[1].trim(), s=sym[y[2]]||(sym[y[2]]={n:0,names:{},known:0});
+      s.n++; s.names[nm]=(s.names[nm]||0)+1; if(known.length&&matchName(nm,known,true)) s.known++;
+    }
   });
-  const ok=new Set([':','：']);
+  /* [앱 v63] 막대 꼴(| ｜ ㅣ …)은 콜론처럼 늘 이름 구분 — 따옴표가 없어도 · 한 번뿐이어도(사용자: 이름과 대사 사이 특수문자, 따옴표는 있을 수도 없을 수도).
+     칸이 여럿인 상태줄은 speakerOf 의 statusLine 이 거른다 */
+  const ok=new Set([':','：','|','｜','Ι','ǀ','│','┃','∣','¦','ㅣ']);
+  Object.keys(sym).forEach(function(k){ const s=sym[k], c=Object.keys(s.names).map(n=>s.names[n]); if(s.known||(s.n>=2&&(c.some(x=>x>=2)||c.length>=2))) ok.add(k); });
   /* 막대 모양끼리는 같은 기호로 센다 */
   const bar=Object.keys(st).filter(k=>BAR_LIKE.test(k));
   if(bar.length>1){ const B={n:0,q:0,names:{}}; bar.forEach(k=>{ const s=st[k]; B.n+=s.n; B.q+=s.q; Object.keys(s.names).forEach(nm=>{ B.names[nm]=(B.names[nm]||0)+s.names[nm]; }); }); bar.forEach(k=>{ st[k]=B; }); }
   Object.keys(st).forEach(function(sep){
     const s=st[sep], c=Object.keys(s.names).map(k=>s.names[k]);
-    if(s.q>=1||(s.n>=2&&(c.some(x=>x>=2)||c.length>=2))) ok.add(sep);
+    if(s.q>=1||s.known||(s.n>=2&&(c.some(x=>x>=2)||c.length>=2))) ok.add(sep);
   });
   return ok;
 }
@@ -258,6 +273,9 @@ function speakerOf0(line,known,seps){
   /* 이름 ⸾ "대사" — 이름과 대사 사이의 특수 기호 */
   m=SYM_SEP_RE.exec(line);
   if(m&&okName(m[1])&&!/[다요]$/.test(m[1].trim())) return {who:m[1].trim(),rest:m[3]};
+  /* 이름 ⸾ 대사(따옴표 없음) — 그 기호를 글에서 거듭 쓰거나 등록된 이름일 때(learnSeps 가 seps 에 넣는다) */
+  m=SYM_SEP_NOQ.exec(line);
+  if(m&&seps&&seps.has(m[2])&&okName(m[1])&&!/[다요]$/.test(m[1].trim())) return {who:m[1].trim(),rest:m[3]};
   /* [이름] 대사 */
   m=/^\s*[\[【]\s*([^\]】\n]{1,14}?)\s*[\]】]\s*(\S[\s\S]*)$/.exec(line);
   if(m&&!NOT_A_NAME.test(m[1])&&!/ooc/i.test(m[1])) return {who:m[1].trim(),rest:m[2]};
@@ -688,7 +706,7 @@ function parseTextDoc(src,opt,known){
   src=balanceStars(src);
   const mode=opt.mode&&opt.mode!=='auto'?opt.mode:detectMode(src);
   const lines=src.split('\n');
-  const seps=learnSeps(lines);
+  const seps=learnSeps(lines,known);
   const blocks=[];
   let gap=false,label='',once='',onceN='',onceL='';
   /* 예시로 배운 읽는 방법: rWho = 이름 줄 다음 대사가 이어지는 동안의 화자, rLast = 그 꼴로 읽은 마지막 대사(뒤 해석 줄을 붙일 자리) */
