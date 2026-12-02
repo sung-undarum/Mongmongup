@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.10.4-4b778ff3 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.10.5-dcc6b964 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.10.4-4b778ff3';
+const VERSION='1.10.5-dcc6b964';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -12025,7 +12025,7 @@ function clipResponses(clip,paras){
 window.MM={
   ready:null,
   /* 앱 · 확장이 사이트가 할 줄 아는 것을 알 수 있게 — txSpeaker: 텍스트 발췌가 블록의 화자 표식(data-speaker)을 읽는다 */
-  caps:{txSpeaker:true,rules:true,assets:true,openClip:true,flush:true,panels:true},
+  caps:{txSpeaker:true,rules:true,assets:true,openClip:true,flush:true,panels:true,swapParts:true},
   /* 앱이 먼백업 창을 벗어날 때: 지금 판을 📁 모음에 남기고, 깃헙 연결돼 있으면 바뀐 것을 바로 올린다(떠날 때의 숨김과 같은 일) */
   flush:async function(){ await this.ready; await leaveSync(); return true; },
   /* 이미 떠 있는 페이지에서 새 글을 편집기로 연다 — 앱이 「발췌기로 이동」 마다 페이지를 처음부터 다시 열던 것(시작에 수 초)을 건너뛴다.
@@ -12064,6 +12064,25 @@ window.MM={
     S.doc.panels=(Array.isArray(S.doc.panels)?S.doc.panels:[]).concat(ok); S.doc.t=Date.now();
     saveDoc(); Hist.commit(); refreshAll();
     return ok.length;
+  },
+  /* 앱이 넣어 둔 사진 창 · 글 사이 사진을 새것으로 바꾼다(한 번에 그리고 되돌리기 한 칸) — 로판 뷰어앱 「배경 에셋 함께 내보내기」 가
+     같은 글을 발췌기로 다시 옮길 때마다 사진이 쌓이던 것(addPanels · addInline 은 더하기만 한다).
+     o.drop: 걷을 id 머리들, o.dropAsset: 그 가운데 사진 칸 id 가 이것으로 시작하는 것만(앱이 들인 사진 — 사람이 넣은 사진은 그대로),
+     o.panels · o.inl: 새로 넣을 것(addPanels · addInline 과 같은 꼴) */
+  swapParts:async function(o){
+    await this.ready;
+    o=o||{};
+    const pre=(Array.isArray(o.drop)?o.drop:[]).filter(s=>typeof s==='string'&&s.length>=3), ap=typeof o.dropAsset==='string'?o.dropAsset:'';
+    const gone=x=>!!(x&&typeof x.id==='string'&&pre.some(p=>x.id.indexOf(p)===0)&&String(x.asset||'').indexOf(ap)===0);
+    const pans=(Array.isArray(o.panels)?o.panels:[]).filter(p=>p&&p.asset&&/^(top|bottom|left|right)$/.test(p.side));
+    const inl=(Array.isArray(o.inl)?o.inl:[]).filter(x=>x&&x.asset);
+    const P0=Array.isArray(S.doc.panels)?S.doc.panels:[], I0=Array.isArray(S.doc.inl)?S.doc.inl:[];
+    const P1=P0.filter(x=>!gone(x)), I1=I0.filter(x=>!gone(x));
+    const dropped=P0.length-P1.length+I0.length-I1.length;
+    if(!dropped&&!pans.length&&!inl.length) return {dropped:0,panels:0,inl:0};
+    S.doc.panels=P1.concat(pans); S.doc.inl=I1.concat(inl); S.doc.t=Date.now();
+    saveDoc(); Hist.commit(); refreshAll();
+    return {dropped:dropped,panels:pans.length,inl:inl.length};
   },
   /* 바로 내보내기 전에: 프로필이 없는 화자가 있는지 */
   analyze:async function(clip,o){

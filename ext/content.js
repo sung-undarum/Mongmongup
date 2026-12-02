@@ -511,10 +511,40 @@
     })(frag);
     return out.replace(/\*\*\s*\*\*/g, '').replace(/(^|[^*])\*\s*\*(?!\*)/g, '$1').replace(/[ \t]+\n/g, '\n').replace(/\n[ \t]+/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   }
-  /** 이미지 탭 글(로판): 턴마다 유저 · 캐릭터 조각으로 잘라 대사 줄에 이름. 이름은 미리 읽어 둔 것(없으면 붙이지 않는다) */
+  /* 1.10.5 — 대사 앞에 학습할 이름이 없는 방이면 캐릭터 응답의 화자 = 방의 캐릭터, 유저 응답 = 방의 유저(로판 뷰어앱 v385 와 같은 규칙).
+     조각마다 맨 앞에 이름표 줄 「■ 이름」 — 사이트 파서가 화자 이름표로 읽고(그림에는 안 나온다) 그 아래 이름 없는 줄(지문처럼 쓴 줄 ·
+     지문 섞인 대사 · 두 줄 대사의 뒷줄)을 모두 그 사람 말로 놓는다. 대사 앞에 적은 이름 · 예시로 배운 꼴이 이긴다.
+     캐릭터 응답에 다른 이름을 단 대사가 있는 방(여러 인물) · 이름을 모르는 방은 예전처럼 따옴표 줄에만 */
+  function rfLeadName(L) {
+    const t = String(L || '').trim().replace(/^\*\*/, '');
+    let m = /^([^\s|*"“「『]{1,20}(?: [^\s|*"“「『]{1,10})?)\s*\|(\*\*)?\s/.exec(t);
+    if (m) return m[1];
+    m = /^([^\s:：|*"“「『\[\]()（）]{1,14}(?: [^\s:：|*"“「『\[\]()（）]{1,8})?)\s*[:：]\s+(\S.*)$/.exec(t);
+    if (m && !/^\d+$/.test(m[1]) && RF_QUOTE.test(m[2])) return m[1];
+    m = /^[\[［【]([^\s\]］】]{1,12})[\]］】]\s*(\S.*)$/.exec(t);
+    if (m && RF_QUOTE.test(m[2])) return m[1];
+    return '';
+  }
+  function rfSpeakerText(parts, o) {
+    const nameOf = w => o ? (w === 'user' ? o.user : o.char) : '';
+    const own = String((o && o.char) || '').trim();
+    const named = parts.some(p => p.owner === 'character' && p.t.split('\n').some(L => { const n = rfLeadName(L).trim(); return !!n && n !== own; }));
+    const label = !!(o && o.user && o.char) && !named;
+    return parts.map(p => { const nm = nameOf(p.owner), t = rfLabel(p.t, nm); return label && nm ? '■ ' + nm + '\n' + t : t; }).join('\n\n').trim();
+  }
+  /** 지금 방 이름을 바로(기다리지 않고): 읽어 둔 것 → 이 방의 페이지 데이터 → 「캐릭터 x 유저」 꼴 방제. 사이트 안에서 방을 옮긴 직후 첫 발췌에 이름이 비던 것 */
+  function rfMetaNow() {
+    const id = rfChatId();
+    if (rfMeta.o && rfMeta.id === id) return rfMeta.o;
+    try { rofanMeta(); } catch (e) { }
+    const p = rfProps(document), inData = String(p.chatId || (p.oriChatData && p.oriChatData.chat_id) || (p.chatData && p.chatData.chat_id) || '');
+    if (id && inData === id) { const o = rfNamesOf(p); if (o.char || o.user) return o; }
+    const parts = String(document.title || '').replace(/ *[|] *로판 *AI *$/i, '').trim().split(/ +x +/i);
+    return parts.length === 2 && parts[0].trim() && parts[1].trim() ? { title: '', char: parts[0].trim(), user: parts[1].trim() } : null;
+  }
+  /** 이미지 탭 글(로판): 턴마다 유저 · 캐릭터 조각으로 잘라 대사 줄에 이름 + 이름 없는 방은 조각마다 이름표 줄. 이름을 모르면 붙이지 않는다 */
   function rofanImgText(range) {
-    const o = rfMeta.id === rfChatId() ? rfMeta.o : null;
-    if (!o) { try { rofanMeta(); } catch (e) { } }
+    const o = rfMetaNow();
     const pieces = [];
     for (const t of rfTurns()) {
       for (const p of rfParts(t)) {
@@ -528,10 +558,10 @@
         const div = document.createElement('div'), mp = nlMap(r);
         div.appendChild(r.cloneContents()); fixNL(div, mp);
         const txt = rfFragText(div);
-        if (txt) pieces.push(rfLabel(txt, o ? (p.owner === 'user' ? o.user : o.char) : ''));
+        if (txt) pieces.push({ owner: p.owner, t: txt });
       }
     }
-    return pieces.join('\n\n').trim();
+    return rfSpeakerText(pieces, o);
   }
   /** 텍스트 탭(로판): 메시지(유저 · 캐릭터 조각)마다 덩어리 */
   function rofanHtml(range, title) {
