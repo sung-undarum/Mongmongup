@@ -83,7 +83,7 @@ function txPlainChunks(){
     if(b.type==='hr'){ push('normal',b.text||'───'); return; }
     if(b.type==='html'){ const t=TXL.htmlToPlainText(b.html||'').trim(); if(t) push('normal',t); return; }
     const t=(b.segs?b.segs.map(g=>g.s).join(''):(b.text||'')).trim(); if(!t) return;
-    push(b.kind==='n'?'scene':'normal',t,b.kind!=='n'&&b.who?b.who:'',b.lead);
+    push(statusLine(t)?'keep':b.kind==='n'?'scene':'normal',t,b.kind!=='n'&&b.who?b.who:'',b.lead);
     if(b.gloss) push('gloss',b.gloss);
   });
   TX._plainK=k; TX._plain=out;
@@ -121,6 +121,7 @@ function txRender(chunks,o){
     if(O.removeDecor&&!prot){ if(TXL.isDecorOnlyParagraph(t,keep)) return; t=TXL.removeDecorLines(t,keep); if(!t) return; }
     let kind=c.kind==='scene'?'scene':c.kind==='gloss'?'gloss':'normal';
     if(kind==='normal'&&TXL.isDecorOnlyParagraph(t,keep)) kind='decor';
+    if(kind==='normal'&&t.split('\n').every(l=>!l.trim()||statusLine(l))) kind='keep';   /* 상태줄(TURN 8 | D 41 | … · 파트너: 하킴 / 유신 …)은 그대로 — 따옴표 · 화자 없이 */
     if(prot&&kind!=='gloss') kind=kind==='scene'?'scene':'keep';
     if(kind==='scene'||kind==='keep') t=TXL.normalizeBlankLinesInsideCell(t);
     out.push({id:c.id,key:txKey(c.text),blockId:c.blockId,owner:c.owner||'',kind:kind,text:t,who:c.who||'',whoSrc:c.who?'prefix':'',pre:c.who&&c.lead||''});
