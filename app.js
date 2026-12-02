@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.9.0-eb6ac3f8 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.10.0-f6f3abc7 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.9.0-eb6ac3f8';
+const VERSION='1.10.0-f6f3abc7';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -54,7 +54,7 @@ const ENV=(function(){
   const ext=typeof chrome!=='undefined'&&chrome.runtime&&chrome.runtime.id&&/^chrome-extension:|^moz-extension:/.test(location.protocol);
   const off=/offscreen\.html$/.test(location.pathname);
   const q=new URLSearchParams(location.search);
-  return { ext:!!ext, offscreen:off, popup:q.get('mode')==='popup', manage:/manage/.test(location.hash)||q.get('mode')==='manage', tx:q.get('tx')==='1'||/[#&]tx\b/.test(location.hash), clip:q.get('clip')||((/clip=([\w-]+)/.exec(location.hash)||[])[1])||'' };
+  return { ext:!!ext, offscreen:off, popup:q.get('mode')==='popup', manage:/manage/.test(location.hash)||q.get('mode')==='manage', tx:q.get('tx')==='1'||/[#&]tx\b/.test(location.hash), txq:q.get('txq')==='1', clip:q.get('clip')||((/clip=([\w-]+)/.exec(location.hash)||[])[1])||'' };
 })();
 /* where app.js sits — fonts/ and icons/ are found relative to it, also from ext/offscreen.html */
 const BASE=(function(){
@@ -4406,7 +4406,7 @@ const SETTINGS0={
   hlColors:['#FFE25A','#A8F0C6','#FFC2D6','#BFE0FF','#E2CCFF'],
   askPhoto:true,
   skins:{chat:[],memo:[],print:[]},      /* 내가 저장한 색 조합(채팅 · 메모 · 판화) */
-  ext:{enabled:true,quickTheme:'',quickPick:true,favList:[],quickScale:2,sites:DEFAULT_SITES.slice(),siteUrl:'https://sung-undarum.github.io/Mongmongup/',labels:{quick:true,text:true,edit:true,site:true,range:true}}
+  ext:{enabled:true,quickTheme:'',quickPick:true,favList:[],quickScale:2,labelLook:'dark',txQuick:null,sites:DEFAULT_SITES.slice(),siteUrl:'https://sung-undarum.github.io/Mongmongup/',labels:{quick:true,text:true,edit:true,site:true,range:true}}
 };
 let Settings=clone(SETTINGS0);
 const Set_={
@@ -6211,18 +6211,112 @@ function srcRestore(){
   S.page=0; refreshPanes(['content']); const ti=$('#docTitle'); if(ti) ti.value=S.doc.title||'';
   toast('글을 되돌렸습니다');
 }
+/* 화자 일괄: 고른 문단들 (골라서 지정 모드) */
+const BSel={on:false,keys:new Set(),last:null};
+function blkWho(doc,blk){ const o=(doc.bov||{})[blk.key]||{}; return o.who!=null?o.who:(blk.who||''); }
+function blkKind(doc,blk){ const o=(doc.bov||{})[blk.key]||{}; return o.kind||blk.kind; }
+function blkPickable(blk){ return blk.type==='p'||blk.type==='chat'; }
+/* 여러 문단의 화자를 한 번에 (자동으로 찾은 화자와 같으면 덧씌움을 지운다) */
+function setWhoMany(keys,v){
+  const by={}; parseFor(S.doc).blocks.forEach(b=>{ by[b.key]=b; });
+  change(function(d){
+    d.bov=d.bov||{};
+    keys.forEach(function(k){
+      const blk=by[k]; if(!blk) return;
+      const o=d.bov[k]=d.bov[k]||{};
+      if(v===(blk.who||'')) delete o.who; else o.who=v;
+      if(!Object.keys(o).length) delete d.bov[k];
+    });
+  });
+  paneContentList(); Preview.under();
+}
+function docUsedNames(doc,P){ return P.names.concat(Object.keys(doc.bov||{}).map(k=>(doc.bov[k]||{}).who).filter(Boolean)); }
+/* 화자 일괄 바꾸기: 이 글의 화자마다 몇 곳인지 → 누르면 그 화자의 문단을 모두 다른 화자로 (이름 없는 대사도 한 묶음) */
+function bulkSpeakers(){
+  const doc=S.doc, P=parseFor(doc), groups=new Map();
+  P.blocks.forEach(function(blk){
+    if(!blkPickable(blk)) return;
+    const w=blkWho(doc,blk), k=blkKind(doc,blk);
+    if(!w&&k!=='d') return;   /* 이름 없는 지문은 빼고, 이름 없는 대사는 한 묶음 */
+    const g=groups.get(w)||{name:w,keys:[],d:0};
+    g.keys.push(blk.key); if(k==='d') g.d++;
+    groups.set(w,g);
+  });
+  const body=el('div','pp bulk');
+  body.appendChild(el('div','hint bulk-sub','바꿀 화자를 누르면 그 화자의 문단을 모두 다른 프로필로 바꿉니다. 이름 없는 대사도 한꺼번에 붙일 수 있어요(1:1 채팅의 캐릭터 등).'));
+  const list=el('div','pp-list');
+  if(!groups.size) list.appendChild(el('div','hint','화자가 붙은 문단이 없습니다.'));
+  let M=null;
+  Array.from(groups.values()).sort((a,b)=>(a.name?0:1)-(b.name?0:1)||b.keys.length-a.keys.length).forEach(function(g){
+    const c=g.name?Chars.find(g.name):null;
+    const bt=el('button','pp-it');
+    const av=el('span','av'); av.style.background=g.name?((c&&c.color)||tintFor(g.name)):'transparent';
+    if(!g.name){ av.textContent='?'; av.classList.add('none'); }
+    else if(c&&c.avatar&&Assets.url(c.avatar)) av.innerHTML='<img alt="" src="'+Assets.url(c.avatar)+'">'; else av.textContent=initials(g.name);
+    bt.appendChild(av);
+    const tx=el('span','tx2'); tx.appendChild(el('b',null,g.name?esc(g.name):'이름 없는 대사'));
+    tx.appendChild(el('small',null,g.keys.length+'곳'+(g.name&&g.d!==g.keys.length?' (대사 '+g.d+')':'')));
+    bt.appendChild(tx);
+    bt.appendChild(el('span','go','바꾸기 ›'));
+    on(bt,'click',async function(){
+      M.close();
+      const v=await pickSpeaker((g.name?'「'+g.name+'」':'이름 없는 대사')+' '+g.keys.length+'곳을 누구로?',g.name,docUsedNames(doc,P));
+      if(v==null||v===g.name) return;
+      setWhoMany(g.keys,v);
+      toast(g.keys.length+'곳의 화자를 '+(v?'「'+v+'」(으)로':'없음으로')+' 바꿨습니다');
+    });
+    list.appendChild(bt);
+  });
+  body.appendChild(list);
+  M=Modal.open({title:'화자 일괄 바꾸기',body:body,cls:'small',buttons:[{t:'닫기'}]});
+}
 function paneContentList(){
   const g=$('#blockList'); if(!g) return;
   const b=$('.grp-b',g); b.innerHTML='';
   const doc=S.doc, P=parseFor(doc);
   if(!P.blocks.length){ b.appendChild(el('div','hint','아직 문단이 없습니다.')); return; }
-  const list=el('div','blist');
+  /* 화자 일괄: 화자별로 한꺼번에 바꾸기 · 문단을 골라서 지정 */
+  const pickKeys=P.blocks.filter(blkPickable).map(x=>x.key);
+  Array.from(BSel.keys).forEach(k=>{ if(pickKeys.indexOf(k)<0) BSel.keys.delete(k); });
+  const bar=el('div','blist-bar');
+  bar.appendChild(UI.btn('화자 일괄 바꾸기',()=>bulkSpeakers(),'ghost sm'));
+  bar.appendChild(UI.btn(BSel.on?'고르기 끝':'골라서 화자 지정',()=>{ BSel.on=!BSel.on; BSel.keys.clear(); BSel.last=null; paneContentList(); },'sm '+(BSel.on?'primary':'ghost')));
+  b.appendChild(bar);
+  let selBar=null;
+  const selPaint=function(){
+    if(!selBar) return;
+    $('.n',selBar).textContent=BSel.keys.size+'개 고름';
+    $('.go',selBar).disabled=!BSel.keys.size;
+    $$('.bitem',b).forEach(n=>n.classList.toggle('sel',BSel.keys.has(n.getAttribute('data-k'))));
+  };
+  if(BSel.on){
+    b.appendChild(el('div','hint blist-tip','문단을 눌러 고르세요 — Shift 를 누른 채 누르면 사이를 한꺼번에.'));
+    selBar=el('div','blist-sel');
+    selBar.appendChild(el('span','n',''));
+    const pickBy=function(fn){ BSel.keys.clear(); P.blocks.forEach(x=>{ if(blkPickable(x)&&fn(x)) BSel.keys.add(x.key); }); selPaint(); };
+    const go=UI.btn('화자 지정',async()=>{
+      const keys=Array.from(BSel.keys); if(!keys.length) return;
+      const v=await pickSpeaker('고른 '+keys.length+'개 문단의 화자',null,docUsedNames(doc,P));
+      if(v==null) return;
+      setWhoMany(keys,v);
+      toast(keys.length+'개 문단을 '+(v?'「'+v+'」(으)로':'화자 없음으로')+' 지정했습니다');
+    },'primary sm');
+    go.classList.add('go'); selBar.appendChild(go);
+    const qr=el('div','q');
+    qr.appendChild(UI.btn('대사 모두',()=>pickBy(x=>blkKind(doc,x)==='d'),'ghost sm'));
+    qr.appendChild(UI.btn('이름 없는 대사',()=>pickBy(x=>blkKind(doc,x)==='d'&&!blkWho(doc,x)),'ghost sm'));
+    qr.appendChild(UI.btn('풀기',()=>{ BSel.keys.clear(); selPaint(); },'ghost sm'));
+    selBar.appendChild(qr);
+  }
+  const list=el('div','blist'+(BSel.on?' picking':''));
+  if(BSel.on) on(list,'mousedown',e=>{ if(e.shiftKey) e.preventDefault(); });   /* Shift+누르기가 글자를 고르지 않게 */
   const br=new Set(doc.breaks||[]);
   const names=P.names.slice(); Chars.list().forEach(c=>{ if(names.indexOf(c.name)<0) names.push(c.name); });
   P.blocks.slice(0,600).forEach(function(blk){
     const o=(doc.bov||{})[blk.key]||{};
     const kind=o.kind||blk.kind, who=o.who!=null?o.who:blk.who;
-    const it=el('div','bitem'+(o.hide?' off':''));
+    const it=el('div','bitem'+(o.hide?' off':'')+(BSel.on&&BSel.keys.has(blk.key)?' sel':'')+(BSel.on&&blkPickable(blk)?' pickable':''));
+    it.setAttribute('data-k',blk.key);
     const kd=el('button','kd '+(blk.type==='html'?'h':kind),blk.type==='html'?'HTML':blk.type==='hr'?'구분':blk.type==='hd'?'제목':KIND_LABEL[kind]||'일반');
     kd.title='눌러서 대사 → 지문 → 속마음';
     if(blk.type==='p'||blk.type==='chat') on(kd,'click',()=>{ const order=['d','n','t']; const nx=order[(order.indexOf(kind)+1)%3]; setBov(blk.key,'kind',nx===blk.kind?undefined:nx); });
@@ -6234,8 +6328,15 @@ function paneContentList(){
       tx.appendChild(w);
     }
     tx.appendChild(document.createTextNode((blk.text||blk.title||(blk.html?blk.html.replace(/<[^>]+>/g,' '):'')).slice(0,140)));
-    on(tx,'click',async function(){
+    on(tx,'click',async function(e){
       if(blk.type!=='p'&&blk.type!=='chat') return;
+      if(BSel.on){   /* 골라서 지정: 누르면 고르기 · Shift 는 사이를 한꺼번에 */
+        if(e&&e.shiftKey&&BSel.last){
+          const a=pickKeys.indexOf(BSel.last), z=pickKeys.indexOf(blk.key);
+          if(a>=0&&z>=0) pickKeys.slice(Math.min(a,z),Math.max(a,z)+1).forEach(k=>BSel.keys.add(k));
+        }else if(BSel.keys.has(blk.key)) BSel.keys.delete(blk.key); else BSel.keys.add(blk.key);
+        BSel.last=blk.key; selPaint(); return;
+      }
       const used=P.names.concat(Object.keys(doc.bov||{}).map(k=>(doc.bov[k]||{}).who).filter(Boolean));   /* 직접 붙인 화자도 */
       const v=await pickSpeaker((blk.text||'').slice(0,80),who,used);
       if(v==null) return;
@@ -6252,6 +6353,7 @@ function paneContentList(){
     list.appendChild(it);
   });
   b.appendChild(list);
+  if(selBar){ b.appendChild(selBar); selPaint(); }
 }
 function setBov(key,k,v){
   change(function(d){
@@ -6353,7 +6455,8 @@ function bgBar(){
   setTimeout(()=>{ if(typeof dockPlace==='function') dockPlace(); bgFit(b); },0);
   const th=TH(), kind=bgKind(th);
   const gray=kind==='ovl'&&(th.box.auto==='region'||/thresh|mono/.test(th.bg.photo.filter));
-  const dot=el('button','bgdot'+(S.ui.bgOpen&&S.ui.bgOpen!=='box'?' on':''));
+  /* 이 칩은 ‘main’ 일 때만 켜짐 — 판화 색 · 글상자 칩을 눌렀을 때 함께 테두리가 생기지 않게 */
+  const dot=el('button','bgdot'+(S.ui.bgOpen==='main'?' on':''));
   let sw;
   if(kind==='chat') sw='linear-gradient(135deg,'+th.chat.bg+' 50%,'+th.chat.meBg+' 50%)';
   else if(kind==='memo') sw='linear-gradient(135deg,'+th.memo.bg+' 50%,'+th.memo.acc+' 50%)';
@@ -6361,7 +6464,7 @@ function bgBar(){
   else sw=th.bg.type==='grad'?gradCss(Object.assign({},th.bg.grad,{kind:'linear',angle:135})):th.bg.type==='pattern'?th.bg.pat.bg:th.bg.color;
   dot.innerHTML='<i></i><span>'+{bg:'배경',chat:'채팅 색',memo:'메모 색',ovl:'오버레이'}[kind]+'</span>';
   $('i',dot).style.background=sw;
-  on(dot,'click',()=>{ S.ui.bgOpen=S.ui.bgOpen&&S.ui.bgOpen!=='box'?false:'main'; bgBar(); });
+  on(dot,'click',()=>{ S.ui.bgOpen=S.ui.bgOpen==='main'?false:'main'; bgBar(); });
   b.appendChild(dot);
   /* 글상자 바탕 (사진 전체 오버레이와 따로) */
   const baseFill=(Themes.base(S.doc.theme).box||{}).fill;
@@ -6435,6 +6538,7 @@ function bgBar(){
   /* 아이콘만 있는 켜고 끄기 (켜지면 파란 바탕) */
   function tgi(icon,label,v,fn,title){ const t=el('button','bgdot ico'+(v?' on':''),'<i>'+ico(icon)+'</i>'); t.title=(title||label)+' — '+(v?'켜짐':'꺼짐'); t.setAttribute('aria-label',label); t.setAttribute('role','switch'); t.setAttribute('aria-checked',!!v); on(t,'click',fn); return t; }
   function tgl(label,v,fn,title){ const t=el('button','bgdot tg'+(v?' on':''),'<span class="sw"></span><span>'+label+'</span>'); t.title=title||label; t.setAttribute('role','switch'); t.setAttribute('aria-checked',!!v); on(t,'click',fn); return t; }
+  if((S.ui.bgOpen==='print'&&!isPrint)||(S.ui.bgOpen==='box'&&!hasFill)) S.ui.bgOpen=false;   /* 테마를 바꿔 그 칩이 없어졌으면 닫는다 */
   if(!S.ui.bgOpen) return;
   const pill=el('div','bgpill');
   if(S.ui.bgOpen==='print'&&isPrint){
@@ -7114,7 +7218,11 @@ function pickSpeaker(sub,cur,docNames){
           row(c.name,c);
           if(al) row(al,c,c.name+' 의 다른 이름');
         });
-        if(!L.length) list.appendChild(el('div','hint','찾는 프로필이 없습니다 — 아래에서 새 프로필로 만들 수 있어요'));
+        /* 프로필은 없지만 이 글에 나온 화자도 */
+        const seen=new Set(L.map(c=>norm(c.name))), D=[];
+        (docNames||[]).forEach(n=>{ if(n&&!Chars.find(n)&&norm(n).indexOf(k)>=0&&!seen.has(norm(n))){ seen.add(norm(n)); D.push(n); } });
+        D.slice(0,12).forEach(n=>row(n,null,'이 글의 화자 (프로필 없음)'));
+        if(!L.length&&!D.length) list.appendChild(el('div','hint','찾는 프로필이 없습니다 — 아래에서 새 프로필로 만들 수 있어요'));
       }
       nb.textContent=q.value.trim()?'＋ 「'+q.value.trim()+'」 새 프로필':'＋ 새 프로필';
     };
@@ -7298,6 +7406,8 @@ function paneSettings(){
   p.appendChild(Backup.pane());
   /* 확장앱 */
   p.appendChild(extPane());
+  /* 확장앱이 배운 사이트 규칙 (확장앱이 있거나 배운 것이 있을 때) */
+  if(ENV.ext||Bridge.on||SiteRules.list().length) p.appendChild(rulesPane());
   /* 화면 */
   const gu=UI.grp('앱 화면',{fold:true,key:'app'});
   gu.body.appendChild(UI.fld('어두운 화면',UI.toggle(document.documentElement.classList.contains('dark'),v=>setDark(v))));
@@ -7720,6 +7830,8 @@ const Backup={
       const libSig=hash(JSON.stringify(data.lib))+'|'+c.owner+'/'+c.repo+'/'+c.branch+'/'+c.dir;
       if(!manual&&!jobs.length&&c.libSig===libSig){ this.status('최신 상태 · '+new Date().toLocaleTimeString('ko-KR')); return; }
       tree.push({path:c.dir+'/library.json',mode:'100644',type:'blob',sha:await blob(JSON.stringify({mongmongup:'library',v:1,t:Date.now(),items:data.lib}))});
+      /* 확장앱이 배운 사이트 규칙은 사람이 읽고 고칠 수 있게 따로 (불러올 때는 library.json 쪽을 쓴다) */
+      if(data.lib.siterules&&data.lib.siterules.rules&&Object.keys(data.lib.siterules.rules).length) tree.push({path:c.dir+'/site-rules.json',mode:'100644',type:'blob',sha:await blob(JSON.stringify(SiteRules.file(),null,2))});
       for(let i=0;i<jobs.length;i+=4){
         await Promise.all(jobs.slice(i,i+4).map(async k=>{
           const v=data.files[k], path=c.dir+'/'+k.replace(':','/')+'.json';
@@ -7873,7 +7985,7 @@ const Backup={
   }
 };
 function reloadLibrary(items){
-  Set_.load(items); Themes.load(items); Chars.load(items); Assets.load(items); Fonts.loadUser(items); Lib.load(items);
+  Set_.load(items); Themes.load(items); Chars.load(items); Assets.load(items); Fonts.loadUser(items); Lib.load(items); SiteRules.load(items);
   if(S.doc&&!Themes.exists(S.doc.theme)) S.doc.theme=Settings.defaultTheme;
   refreshAll();
 }
@@ -7906,6 +8018,7 @@ function extPane(){
     g.body.appendChild(fw);
   }
   g.body.appendChild(UI.fld('바로 내보내기 배율',UI.seg([[1,'1×'],[2,'2×'],[3,'3×']],X.quickScale,v=>{ X.quickScale=+v; Set_.save(); })));
+  g.body.appendChild(UI.fld('라벨 색',UI.seg([['dark','어둡게'],['light','흰색']],X.labelLook==='light'?'light':'dark',v=>{ X.labelLook=v; Set_.save(); })));
   g.body.appendChild(el('div','cp-lbl','긁었을 때 뜨는 단추'));
   [['quick','바로 내보내기'],['text','텍스트 발췌'],['edit','발췌 이미지 편집'],['site','발췌짤 사이트로'],['range','범위 지정']].forEach(function(b){
     g.body.appendChild(UI.fld(b[1],UI.toggle(X.labels[b[0]]!==false,v=>{ X.labels[b[0]]=v; Set_.save(); })));
@@ -9922,7 +10035,10 @@ const TX={
     if(this.pendingClip){ const c=this.pendingClip; this.pendingClip=null; txLoadClip(c); }
     else txRun();
   },
-  save:debounce(function(){ if(!TX.st) return; TX.st.t=Date.now(); Store.set(TX_KEY,TX.st).catch(()=>{}); },500),
+  save:debounce(function(){
+    if(!TX.st) return; TX.st.t=Date.now(); Store.set(TX_KEY,TX.st).catch(()=>{});
+    if(ENV.txq&&Settings.ext.txQuick){ Settings.ext.txQuick=txQuickSnap(); Set_.save(); }
+  },500),
   set:function(path,v,later){ setPath(this.st,path,v); this.save(); if(later) txRunSoon(); else txRun(); }
 };
 
@@ -10137,6 +10253,10 @@ function txAssign(items){
 /* ---------- 한 번 돌리기 ---------- */
 function txRun(){
   if(!TX.st) return;
+  txCompute();
+  txPaint();
+}
+function txCompute(){
   const st=TX.st;
   txPrep();
   const P=txParse();
@@ -10166,7 +10286,6 @@ function txRun(){
   TX.res={blocks:blocks,chunks:det,items:items,dup:dup,ooc:ooc,kw:kwItems,drop:drop,parsed:P};
   TX.res.text=txOut('txt');
   TX.res.stats=txStats();
-  txPaint();
 }
 const txRunSoon=debounce(txRun,260);
 /* 대사에 따옴표 (예전 규칙: 이미 감싼 줄 · 이모지/태그/기호 줄은 건너뜀) */
@@ -10406,9 +10525,9 @@ const TX_EPUB_CSS={
   script:'body{font-family:sans-serif;line-height:1.75;margin:0 .6em}p{margin:0 0 .6em}.lb{font-weight:bold;margin:.9em 0 .1em}.scene{color:#555;font-style:italic}',
   backup:'body{font-family:sans-serif;line-height:1.75;margin:0 .5em}p{margin:0 0 .6em}.blk{margin:0 0 1.2em}.blk.input{background:#f1f5fd;border-left:3px solid #9bbcf2;padding:.6em .8em .1em}.lb{font-weight:bold;font-size:.9em;margin:.8em 0 .1em}.scene{color:#555}'
 };
-async function txEpub(){
+async function txEpubBlob(){
   const E=TX.st.epub, title=txTitle(), chs=txChapters();
-  if(!chs.length){ toast('내보낼 글이 없습니다','warn'); return; }
+  if(!chs.length){ if(!ENV.offscreen) toast('내보낼 글이 없습니다','warn'); return null; }
   const X=s=>esc(String(s==null?'':s));
   const uid='urn:uuid:'+[8,4,4,4,12].map(n=>Array.from({length:n},()=>'0123456789abcdef'[Math.random()*16|0]).join('')).join('-');
   const css='.lb{font-weight:bold}.lab{font-weight:bold}.in-h{font-size:.85em;margin-bottom:.3em}.in-h span{color:#888;margin-left:.4em}'+(TX_EPUB_CSS[E.style]||TX_EPUB_CSS.novel);
@@ -10453,9 +10572,12 @@ async function txEpub(){
     (E.series?'<meta property="belongs-to-collection" id="series">'+X(E.series)+'</meta><meta refines="#series" property="collection-type">series</meta>'+(E.volume?'<meta refines="#series" property="group-position">'+X(E.volume)+'</meta>':''):'')+
     (cover?'<meta name="cover" content="cover-img"/>':'')+'<meta property="dcterms:modified">'+mod+'</meta></metadata><manifest>'+man.join('')+'</manifest><spine toc="ncx">'+spine.join('')+'</spine></package>';
   files.push({name:'OEBPS/content.opf',data:opf});
-  const blob=TXL.createZipBlob(files,'application/epub+zip');
-  await SaveDir.save([{blob:blob,name:txSafeName(txFileBase())+'.epub'}],'txt');
-  toast('EPUB 을 저장했습니다'+(chs.length>1?' · '+chs.length+'장':''));
+  return {blob:TXL.createZipBlob(files,'application/epub+zip'),chapters:chs.length};
+}
+async function txEpub(){
+  const r=await txEpubBlob(); if(!r) return;
+  await SaveDir.save([{blob:r.blob,name:txSafeName(txFileBase())+'.epub'}],'txt');
+  toast('EPUB 을 저장했습니다'+(r.chapters>1?' · '+r.chapters+'장':''));
 }
 async function txDownload(kind){
   if(!TX.res||!TX.res.items.length){ toast('먼저 글을 넣어 주세요','warn'); return; }
@@ -10488,16 +10610,61 @@ async function txLoadFile(file){
   finally{ busy(false); }
 }
 /* 확장앱 · 사이트에서 긁어 온 글 (서식째) */
+function txQuickSnap(st){
+  st=st||TX.st;
+  const sp=clone(st.sp); delete sp.names; delete sp.ovr; delete sp.mode;
+  sp.user={color:st.sp.user.color}; sp.char={color:st.sp.char.color};
+  const ep=clone(st.epub); ['title','subtitle','cover','desc','tags','series','volume','author'].forEach(k=>{ delete ep[k]; });
+  return {opt:clone(st.opt),sp:sp,epub:ep,fmt:Settings.txFmt||'txt',t:Date.now()};
+}
+function txQuickApply(st,Q){
+  if(!Q) return st;
+  if(Q.opt) Object.assign(st.opt,clone(Q.opt));
+  if(Q.sp){ const s=clone(Q.sp), u=s.user, c=s.char; delete s.user; delete s.char; Object.assign(st.sp,s); if(u&&u.color) st.sp.user.color=u.color; if(c&&c.color) st.sp.char.color=c.color; }
+  if(Q.epub) Object.assign(st.epub,clone(Q.epub));
+  return st;
+}
+/* 받은 글(확장 라벨) → 텍스트 발췌 상태에 넣기 (방제 · 유저 · 캐릭터 포함) */
+function txClipInto(st,c,html){
+  st.src={html:html,name:c.title||''};
+  st.dec={dup:{},ooc:{},kw:{}};
+  st.file=(c.title||'').trim();
+  if(c.user&&String(c.user).trim()) st.sp.user=Object.assign({},st.sp.user||{},{name:String(c.user).trim()});
+  if('char' in c){ const ch=String(c.char||'').trim(); if(ch){ st.sp.mode='one'; st.sp.char=Object.assign({},st.sp.char||{},{name:ch}); } else st.sp.mode='story'; }
+  if(c.title&&st.epub&&!String(st.epub.title||'').trim()) st.epub.title=String(c.title).trim();
+  st.range={start:'',end:''};
+  st.sp.ovr={};
+  return st;
+}
+/* 확장 라벨의 바로 내보내기: 화면 없이 그 설정(없으면 기본)으로 파일을 만든다 */
+async function txQuickFile(c){
+  const html=c.html?TXL.sanitizePastedHTML(c.html):TXL.plainTextToHtml(c.text||'');
+  if(!TXL.htmlToPlainText(html).trim()) return {error:'가져온 글이 비어 있습니다'};
+  const Q=Settings.ext.txQuick||null;
+  const keep={st:TX.st,res:TX.res,pk:TX._pk,parsed:TX._parsed};
+  const st=txQuickApply(clone(TX0),Q);
+  txClipInto(st,c,html);
+  TX.st=st; TX._pk=null; TX._parsed=null;
+  try{
+    txCompute();
+    if(!TX.res||!TX.res.items.length) return {error:'남은 글이 없습니다'};
+    const fmt=(Q&&Q.fmt)||Settings.txFmt||'txt', base=txSafeName(txFileBase());
+    let f=null;
+    if(fmt==='epub'){ const r=await txEpubBlob(); if(r) f={blob:r.blob,name:base+'.epub'}; }
+    else if(fmt==='html') f={blob:new Blob([txHtmlDoc()],{type:'text/html'}),name:base+'.html'};
+    else if(fmt==='md') f={blob:new Blob([txMd()],{type:'text/markdown;charset=utf-8'}),name:base+'.md'};
+    if(!f) f={blob:new Blob([TX.res.text],{type:'text/plain;charset=utf-8'}),name:base+'.txt'};
+    const S2=TX.res.stats||{};
+    return {file:f,fmt:fmt,preset:!!Q,preview:String(TX.res.text||'').slice(0,700),paras:TX.res.items.length,chars:String(TX.res.text||'').length,stats:S2};
+  }finally{ TX.st=keep.st; TX.res=keep.res; TX._pk=keep.pk; TX._parsed=keep.parsed; }
+}
 function txLoadClip(c){
   const html=c.html?TXL.sanitizePastedHTML(c.html):TXL.plainTextToHtml(c.text||'');
   if(!TXL.htmlToPlainText(html).trim()){ toast('가져온 글이 비어 있습니다','warn'); txRun(); return; }
-  TX.st.src={html:html,name:c.title||''};
-  TX.st.dec={dup:{},ooc:{},kw:{}};
-  TX.st.file=(c.title||'').trim();
-  /* 확장앱 라벨에서 정한 유저 이름(내 이름) — 유저 응답의 이름 없는 대사에 붙는다 */
-  if(c.user&&String(c.user).trim()){ TX.st.sp.user=Object.assign({},TX.st.sp.user||{},{name:String(c.user).trim()}); }
-  if(c.title&&TX.st.epub&&!String(TX.st.epub.title||'').trim()) TX.st.epub.title=String(c.title).trim();
-  TX.st.range={start:'',end:''};
+  /* 확장앱 라벨에서 정한 방제 · 유저 이름(내 이름) · 캐릭터(1:1 상대 — 비우고 보냈으면 여러 캐릭터) */
+  txClipInto(TX.st,c,html);
+  /* 확장의 ‘편집’ 창: 바로 내보내기 설정이 있으면 그 설정을 펴 놓고 고친다 */
+  if(ENV.txq&&Settings.ext.txQuick) txQuickApply(TX.st,Settings.ext.txQuick);
   TX.save(); txSrcPaint(); txRun();
   toast('가져왔습니다 — '+(TX.res?TX.res.items.length:0)+'문단');
 }
@@ -10590,12 +10757,22 @@ function txUi(){
   if(!$('#txDocCss')){ const s=el('style'); s.id='txDocCss'; s.textContent=TX_DOC_CSS; document.head.appendChild(s); }
   $$('#txTabs button').forEach(b=>on(b,'click',()=>{ TX.tab=b.getAttribute('data-tab'); try{ localStorage.setItem('mm.txTab',TX.tab); }catch(e){} txTabs(); $('#txScroll').scrollTop=0; }));
   try{ TX.tab=localStorage.getItem('mm.txTab')||'in'; }catch(e){}
+  if(ENV.txq){ TX.tab='clean'; txQuickCard(); }   /* 확장 라벨의 ‘편집’ 창: 처리 옵션부터 · 위에 바로 내보내기 설정 */
   txBar();
   const doc=$('#txDoc');
+  /* Shift+누르기는 글 고르기를 늘리지 않고 문단 범위로 */
+  on(doc,'mousedown',function(e){ if(e.shiftKey&&TX._lastK&&TX.st.sp.on&&e.target.closest('.p[data-k]')) e.preventDefault(); });
   on(doc,'click',function(e){
     const p=e.target.closest('.p[data-k]');
     if(!p||!TX.st.sp.on) return;
-    if(getSelection&&String(getSelection())) return;   /* 글을 고르는 중이면 */
+    if(!(e.shiftKey&&TX._lastK)&&getSelection&&String(getSelection())) return;   /* 글을 고르는 중이면 */
+    /* Shift 를 누른 채 누르면: 앞서 누른 문단부터 여기까지 한꺼번에 */
+    const k=p.getAttribute('data-k');
+    if(e.shiftKey&&TX._lastK&&TX._lastK!==k){
+      const all=$$('.p[data-k]',doc).map(x=>x.getAttribute('data-k')), a=all.indexOf(TX._lastK), z=all.indexOf(k);
+      if(a>=0&&z>=0){ txWhoPop(p,all.slice(Math.min(a,z),Math.max(a,z)+1)); return; }
+    }
+    TX._lastK=k;
     txWhoPop(p);
   });
   txTabs();
@@ -10679,13 +10856,40 @@ function txFind(jump){
   if(jump) hits[TX.qi].scrollIntoView({block:'center'});
 }
 
+/* 확장 라벨의 ‘편집’ 창 맨 위: 바로 내보내기에 이 설정 쓰기 */
+function txQuickCard(){
+  let c=$('#txQuickCard');
+  if(!c){ c=el('div','grp tx-qcard'); c.id='txQuickCard'; const sc=$('#txScroll'); sc.insertBefore(c,sc.firstChild); }
+  c.innerHTML='';
+  const X=Settings.ext, on_=!!X.txQuick;
+  const h=el('div','qc-h','<b>확장앱 바로 내보내기</b>'); c.appendChild(h);
+  c.appendChild(UI.fld('바로 내보내기에 이 설정 쓰기',UI.toggle(on_,v=>{
+    X.txQuick=v?txQuickSnap():null; Set_.save(); txQuickCard();
+    toast(v?'라벨의 바로 내보내기가 이 설정을 씁니다':'바로 내보내기는 기본 설정으로 돌아갑니다');
+  })));
+  if(on_){
+    const NAMES=[['txt','TXT'],['html','HTML'],['md','Markdown'],['epub','EPUB']];
+    c.appendChild(UI.fld('저장 형식',UI.seg(NAMES,X.txQuick.fmt||Settings.txFmt||'txt',v=>{ Settings.txFmt=v; X.txQuick=txQuickSnap(); Set_.save(); const l=$('#btnTxSave'); if(l) l.innerHTML=(NAMES.find(n=>n[0]===v)||NAMES[0])[1]+'<span class="tb-lbl">&nbsp;저장</span>'; })));
+    c.appendChild(el('p','hint','켜 둔 동안 이 창에서 고친 <b>정리 · 이름 표기 · EPUB 모양</b>이 라벨의 ‘바로 내보내기’에 그대로 쓰입니다(글마다 다른 화자 지정 · 책 제목은 빼고). 마지막 저장 '+new Date(X.txQuick.t||Date.now()).toLocaleString('ko-KR')));
+  }else c.appendChild(el('p','hint','꺼져 있으면 라벨의 ‘바로 내보내기’는 기본 설정으로 TXT 를 만듭니다. 켜면 지금 이 창의 설정을 씁니다.'));
+}
 /* 문단을 누르면: 이 문단의 화자 */
-function txWhoPop(p){
+function txWhoPop(p,keys){
   const key=p.getAttribute('data-k'), it=TX.res.items.find(x=>x.key===key); if(!it) return;
   const sp=TX.st.sp, cur=sp.ovr[key];
+  keys=(keys&&keys.length?keys:[key]);
+  const many=keys.length>1;
   const pop=el('div','tx-pop'), list=el('div','tx-pop-l');
-  pop.appendChild(el('div','tx-pop-h','이 문단의 화자'));
-  const pick=function(v){ if(v==null) delete sp.ovr[key]; else sp.ovr[key]=v; TX.save(); close(); txRun(); };
+  pop.appendChild(el('div','tx-pop-h',many?'고른 '+keys.length+'문단의 화자':'이 문단의 화자'));
+  /* 같은 화자 모두: 이 문단과 화자가 같은(이름 없는 대사면 이름 없는 대사끼리) 문단 전부 */
+  const sameKeys=many?[]:TX.res.items.filter(x=>x.spk===it.spk&&(it.spk||x.kind===it.kind)&&x.kind!=='decor'&&x.kind!=='keep').map(x=>x.key);
+  let allSame=false;
+  const pick=function(v){
+    const ks=allSame?sameKeys:keys;
+    ks.forEach(k=>{ if(v==null) delete sp.ovr[k]; else sp.ovr[k]=v; });
+    TX.save(); close(); txRun();
+    if(ks.length>1) toast(ks.length+'문단의 화자를 '+(v==null?'자동으로':v==='@narr'?'지문으로':v==='@none'?'이름 없이':'「'+v+'」(으)로')+' 바꿨습니다');
+  };
   const opt=function(label,v,color,on_){
     const b=el('button','tx-who'+(on_?' on':''),(color?'<i style="background:'+color+'"></i>':'<i class="no"></i>')+'<span>'+esc(label)+'</span>');
     on(b,'click',()=>pick(v)); list.appendChild(b);
@@ -10697,6 +10901,13 @@ function txWhoPop(p){
   const names=[txUserName()].concat(sp.mode==='one'||sp.char.name?[txCharName()]:[]).concat(txNames().map(n=>n.name));
   names.filter((v,i,a)=>v&&a.indexOf(v)===i).forEach(nm=>opt(nm,nm,txColor(nm,nm===txUserName()?'user':'char'),cur===nm));
   pop.appendChild(list);
+  if(sameKeys.length>1){
+    const lb=el('label','tx-pop-all'), ck=el('input'); ck.type='checkbox';
+    on(ck,'change',()=>{ allSame=ck.checked; });
+    lb.appendChild(ck);
+    lb.appendChild(el('span',null,(it.spk&&it.spk!=='@narr'?'「'+esc(it.spk)+'」':it.spk==='@narr'?'지문':'이름 없는 문단')+' '+sameKeys.length+'곳 모두'));
+    pop.appendChild(lb);
+  }
   const add=el('div','tx-pop-add'); const inp=el('input','tx'); inp.placeholder='새 이름';
   const ok=UI.btn('더하기',()=>{ const v=inp.value.trim(); if(!v) return; txAddName(v,true); pick(v); },'primary sm');
   on(inp,'keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); ok.click(); } });
@@ -11324,6 +11535,93 @@ if(typeof document!=='undefined'&&!ENV.offscreen) document.addEventListener('vis
 });
 
 /* ============================================================
+   RULES — 확장앱이 배운 사이트 규칙 (채팅 사이트마다: 메시지 상자 · 내 것 가르기 · 방제 · 캐릭터 · 유저 이름 자리)
+   확장 라벨에서 처음 온 사이트를 ‘알려 주기’ 로 배우고, 여기(설정 · 관리 화면)서 읽고 고치고 내보낸다.
+   키 'siterules' = {t, rules:{host: rule}} — 사이트 ↔ 확장 동기화와 깃헙 백업(site-rules.json, 사람이 읽는 꼴)에 같이 간다
+   ============================================================ */
+const SiteRules={
+  v:{rules:{}},
+  load:function(items){ if(items&&items.siterules) this.v=Object.assign({rules:{}},items.siterules); },
+  list:function(){ const R=this.v.rules||{}; return Object.keys(R).sort().map(h=>({host:h,rule:R[h]})); },
+  save:async function(){ this.v.t=Date.now(); await Store.set('siterules',this.v); },
+  put:async function(host,rule){ this.v.rules=Object.assign({},this.v.rules||{}); if(rule) this.v.rules[host]=rule; else delete this.v.rules[host]; await this.save(); },
+  /* 사람이 읽는 설명 */
+  who:function(u){
+    if(!u) return '—';
+    if(u.attr) return '속성 '+u.attr+'="'+u.is+'" 이면 내 것';
+    if(u.has) return '속성 '+u.has+' 이 있으면 내 것';
+    if(u.hasNot) return '속성 '+u.hasNot+' 이 없으면 내 것';
+    if(u.cls) return 'class "'+u.cls+'" 가 있으면 내 것';
+    if(u.notCls) return 'class "'+u.notCls+'" 가 없으면 내 것';
+    if(u.sub) return '안쪽 상자에 class "'+u.subCls+'" 가 있으면 내 것';
+    if(u.pos!=null) return (u.right?'오른쪽':'왼쪽')+' 말풍선이 내 것';
+    return '—';
+  },
+  spec:function(s,kind){
+    if(!s) return '—';
+    if(s.story) return '여러 캐릭터 (스토리챗 — 이름 없이)';
+    if(s.fixed) return '늘 「'+s.fixed+'」';
+    if(s.doc) return '문서 제목에서';
+    if(s.in) return (s.in==='user'?'내':'캐릭터')+' 메시지의 이름표 자리';
+    if(s.sel) return '화면의 그 자리';
+    if(s.ask) return kind==='user'?'마지막으로 쓴 이름':'방마다 직접 (라벨에서 고친 값을 그 방에 기억)';
+    return '—';
+  },
+  file:function(){ return {mongmongup:'site-rules',v:1,t:Date.now(),설명:'먼백업 확장앱이 채팅 사이트마다 배운 규칙 — 메시지 상자(messages.sel), 내 메시지 가르기(messages.user), 방제(title) · 캐릭터(char) · 유저(user) 이름을 어디서 읽는지',rules:this.v.rules||{}}; },
+  import:async function(o){
+    const rules=(o&&o.rules)||o; if(!rules||typeof rules!=='object') throw new Error('규칙 파일이 아닙니다');
+    let n=0; this.v.rules=Object.assign({},this.v.rules||{});
+    Object.keys(rules).forEach(h=>{ const r=rules[h]; if(r&&r.messages&&r.messages.sel){ this.v.rules[h]=r; n++; } });
+    if(!n) throw new Error('읽을 규칙이 없습니다');
+    await this.save(); return n;
+  }
+};
+function rulesPane(){
+  const g=UI.grp('사이트 규칙',{fold:true,key:'rules',open:ENV.manage&&/rules/.test(location.hash)});
+  g.id='rulesGrp';
+  g.body.appendChild(el('p','grp-d','확장앱 라벨이 처음 온 채팅 사이트에서 <b>알려 주기</b>로 배운 규칙입니다 — 내 메시지 · 캐릭터 메시지 · 캐릭터 이름 · 방 제목 · 내 이름 자리를 한 번씩 누르면, 다음부터 묻지 않고 그대로 방제 · 이름을 채우고 메시지마다 나눠 담습니다. 깃헙 백업이 켜져 있으면 <code>site-rules.json</code> 으로도 올라갑니다.'));
+  const L=SiteRules.list();
+  if(!L.length) g.body.appendChild(el('div','hint','아직 배운 사이트가 없습니다.'));
+  L.forEach(function(x){
+    const r=x.rule||{}, sn=r.seen||{};
+    const c=el('div','rule-card');
+    const h=el('div','rule-h','<b>'+esc(x.host)+'</b><small>'+(r.made?esc(new Date(r.made).toLocaleDateString('ko-KR')):'')+'</small>');
+    c.appendChild(h);
+    const line=(k,v,ex)=>c.appendChild(el('div','rule-l','<span>'+k+'</span><span>'+esc(v)+(ex?' <i>예: '+esc(ex)+'</i>':'')+'</span>'));
+    line('메시지',r.messages&&r.messages.sel?SiteRules.who(r.messages.user):'—');
+    line('방제',SiteRules.spec(r.title,'title'),sn.title);
+    line('캐릭터',SiteRules.spec(r.char,'char'),sn.char);
+    line('유저',SiteRules.spec(r.user,'user'),sn.user);
+    const row=el('div','row wrap'); row.style.marginTop='6px';
+    row.appendChild(UI.btn('규칙 보기 · 고치기',()=>ruleEdit(x.host),'ghost sm'));
+    row.appendChild(UI.btn('지우기',async()=>{ if(await Modal.confirm('규칙 지우기',x.host+' 의 규칙을 지웁니다. 다음에 그 사이트에서 다시 알려 줄 수 있어요.','지우기')){ await SiteRules.put(x.host,null); paneSettings(); } },'ghost sm'));
+    c.appendChild(row);
+    g.body.appendChild(c);
+  });
+  const ft=el('div','row wrap'); ft.style.marginTop='8px';
+  if(L.length) ft.appendChild(UI.btn(ico('save')+'파일로 내보내기',()=>downloadBlob(new Blob([JSON.stringify(SiteRules.file(),null,2)],{type:'application/json'}),'site-rules.json'),'ghost sm'));
+  ft.appendChild(UI.btn(ico('file')+'파일 불러오기',async()=>{
+    const fs=await pickFile('.json,application/json'); if(!fs||!fs[0]) return;
+    try{ const n=await SiteRules.import(JSON.parse(await fs[0].text())); toast(n+'개 사이트 규칙을 불러왔습니다'); paneSettings(); }
+    catch(e){ toast('불러오지 못했습니다 — '+e.message,'warn'); }
+  },'ghost sm'));
+  g.body.appendChild(ft);
+  return g;
+}
+function ruleEdit(host){
+  const r=(SiteRules.v.rules||{})[host]; if(!r) return;
+  const body=el('div');
+  body.appendChild(el('p','hint','messages.sel = 메시지 상자, messages.user = 내 메시지 가르기, title · char · user = 이름을 읽는 자리 (sel: 화면 자리 · in: 메시지 이름표 · doc: 문서 제목 · fixed: 늘 같은 이름 · ask: 방마다 직접 · story: 여러 캐릭터).'));
+  const ta=el('textarea','tx rule-json'); ta.value=JSON.stringify(r,null,2); ta.spellcheck=false;
+  body.appendChild(ta);
+  Modal.open({title:host,body:body,buttons:[{t:'취소'},{t:'저장',pri:true,fn:()=>{
+    let v; try{ v=JSON.parse(ta.value); }catch(e){ toast('JSON 이 아닙니다 — '+e.message,'warn'); return false; }
+    if(!v||!v.messages||!v.messages.sel){ toast('messages.sel 이 있어야 합니다','warn'); return false; }
+    SiteRules.put(host,v).then(()=>{ toast('저장했습니다'); paneSettings(); });
+  }}]});
+}
+
+/* ============================================================
    MAIN — 부팅 · 상단 바 · 저장 · 붙여넣기 · 확장앱 모드 · 헤드리스 API
    ============================================================ */
 const DOC_KEY=ENV.popup?'local:popupdoc':'local:doc';
@@ -11450,7 +11748,7 @@ function docFromClip(c){
 }
 async function loadLibrary(){
   const items=await Store.all()||{};
-  Set_.load(items); Themes.load(items); Chars.load(items); Assets.load(items); Fonts.loadUser(items); Lib.load(items);
+  Set_.load(items); Themes.load(items); Chars.load(items); Assets.load(items); Fonts.loadUser(items); Lib.load(items); SiteRules.load(items);
   return items;
 }
 function injectRenderCss(){
@@ -11527,11 +11825,13 @@ async function boot(){
     const lib={}; Object.keys(items).forEach(k=>{ if(!/^local:|^clip:/.test(k)) lib[k]=items[k]; });
     if(!Object.keys(lib).length) return;
     reloadLibrary(lib);
+    if(lib.siterules&&!ENV.offscreen) Backup.auto();   /* 확장앱이 새로 배운 사이트 규칙도 깃헙에 */
   });
   Store.after=()=>Backup.auto();
   if(!ENV.popup) setTimeout(()=>Backup.visit(),1200);
   if(ENV.manage){
     if(/save/.test(location.hash)){ const g=$$('.sv-row')[0]; if(g) g.scrollIntoView({block:'center'}); }
+    else if(/rules/.test(location.hash)){ const g=$('#rulesGrp'); if(g){ g.classList.add('open'); g.scrollIntoView(); } }
     else{ const g=$$('.grp.fold').find(x=>/확장앱/.test(x.textContent)); if(g){ g.classList.add('open'); g.scrollIntoView(); } }
   }
 }
@@ -11726,6 +12026,14 @@ window.MM={
       for(const f of files){ const b=await (await fetch(f.url)).blob(); const n=await SaveDir.uniq(h,safeFile(f.name)); const fh=await h.getFileHandle(n,{create:true}); const w=await fh.createWritable(); await w.write(b); await w.close(); }
     }catch(e){ return {ok:false,reason:String(e&&e.message||e)}; }
     return {ok:true,label:'📁 '+h.name};
+  },
+  /* 확장 라벨 텍스트 탭의 바로 내보내기: 바로 내보내기 설정(없으면 기본)으로 파일 하나 */
+  txQuick:async function(clip){
+    await this.ready;
+    const r=await txQuickFile(clip||{});
+    if(r.error) return {error:r.error};
+    const url=await new Promise((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>res(fr.result); fr.onerror=()=>rej(fr.error); fr.readAsDataURL(r.file.blob); });
+    return {files:[{name:r.file.name,url:url}],fmt:r.fmt,preset:r.preset,preview:r.preview,paras:r.paras,chars:r.chars};
   },
   thumb:async function(url,max){
     if(!url) return '';

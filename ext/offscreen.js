@@ -10,6 +10,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, send) {
       if (msg.type === 'mm-plan') return await window.MM.plan(msg.clip);
       if (msg.type === 'mm-savedir') return await window.MM.saveToDir(msg.files || [], msg.kind);
       if (msg.type === 'mm-thumb') return await window.MM.thumb(msg.url, msg.max);
+      if (msg.type === 'mm-txquick') return await window.MM.txQuick(msg.clip);
       if (msg.type === 'mm-render') return await window.MM.render(msg.clip, { noMissing: msg.noMissing, scale: msg.scale, doc: msg.doc || null });
       return null;
     } catch (e) { return { error: String(e && e.message || e) }; }

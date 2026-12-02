@@ -160,18 +160,112 @@ function srcRestore(){
   S.page=0; refreshPanes(['content']); const ti=$('#docTitle'); if(ti) ti.value=S.doc.title||'';
   toast('글을 되돌렸습니다');
 }
+/* 화자 일괄: 고른 문단들 (골라서 지정 모드) */
+const BSel={on:false,keys:new Set(),last:null};
+function blkWho(doc,blk){ const o=(doc.bov||{})[blk.key]||{}; return o.who!=null?o.who:(blk.who||''); }
+function blkKind(doc,blk){ const o=(doc.bov||{})[blk.key]||{}; return o.kind||blk.kind; }
+function blkPickable(blk){ return blk.type==='p'||blk.type==='chat'; }
+/* 여러 문단의 화자를 한 번에 (자동으로 찾은 화자와 같으면 덧씌움을 지운다) */
+function setWhoMany(keys,v){
+  const by={}; parseFor(S.doc).blocks.forEach(b=>{ by[b.key]=b; });
+  change(function(d){
+    d.bov=d.bov||{};
+    keys.forEach(function(k){
+      const blk=by[k]; if(!blk) return;
+      const o=d.bov[k]=d.bov[k]||{};
+      if(v===(blk.who||'')) delete o.who; else o.who=v;
+      if(!Object.keys(o).length) delete d.bov[k];
+    });
+  });
+  paneContentList(); Preview.under();
+}
+function docUsedNames(doc,P){ return P.names.concat(Object.keys(doc.bov||{}).map(k=>(doc.bov[k]||{}).who).filter(Boolean)); }
+/* 화자 일괄 바꾸기: 이 글의 화자마다 몇 곳인지 → 누르면 그 화자의 문단을 모두 다른 화자로 (이름 없는 대사도 한 묶음) */
+function bulkSpeakers(){
+  const doc=S.doc, P=parseFor(doc), groups=new Map();
+  P.blocks.forEach(function(blk){
+    if(!blkPickable(blk)) return;
+    const w=blkWho(doc,blk), k=blkKind(doc,blk);
+    if(!w&&k!=='d') return;   /* 이름 없는 지문은 빼고, 이름 없는 대사는 한 묶음 */
+    const g=groups.get(w)||{name:w,keys:[],d:0};
+    g.keys.push(blk.key); if(k==='d') g.d++;
+    groups.set(w,g);
+  });
+  const body=el('div','pp bulk');
+  body.appendChild(el('div','hint bulk-sub','바꿀 화자를 누르면 그 화자의 문단을 모두 다른 프로필로 바꿉니다. 이름 없는 대사도 한꺼번에 붙일 수 있어요(1:1 채팅의 캐릭터 등).'));
+  const list=el('div','pp-list');
+  if(!groups.size) list.appendChild(el('div','hint','화자가 붙은 문단이 없습니다.'));
+  let M=null;
+  Array.from(groups.values()).sort((a,b)=>(a.name?0:1)-(b.name?0:1)||b.keys.length-a.keys.length).forEach(function(g){
+    const c=g.name?Chars.find(g.name):null;
+    const bt=el('button','pp-it');
+    const av=el('span','av'); av.style.background=g.name?((c&&c.color)||tintFor(g.name)):'transparent';
+    if(!g.name){ av.textContent='?'; av.classList.add('none'); }
+    else if(c&&c.avatar&&Assets.url(c.avatar)) av.innerHTML='<img alt="" src="'+Assets.url(c.avatar)+'">'; else av.textContent=initials(g.name);
+    bt.appendChild(av);
+    const tx=el('span','tx2'); tx.appendChild(el('b',null,g.name?esc(g.name):'이름 없는 대사'));
+    tx.appendChild(el('small',null,g.keys.length+'곳'+(g.name&&g.d!==g.keys.length?' (대사 '+g.d+')':'')));
+    bt.appendChild(tx);
+    bt.appendChild(el('span','go','바꾸기 ›'));
+    on(bt,'click',async function(){
+      M.close();
+      const v=await pickSpeaker((g.name?'「'+g.name+'」':'이름 없는 대사')+' '+g.keys.length+'곳을 누구로?',g.name,docUsedNames(doc,P));
+      if(v==null||v===g.name) return;
+      setWhoMany(g.keys,v);
+      toast(g.keys.length+'곳의 화자를 '+(v?'「'+v+'」(으)로':'없음으로')+' 바꿨습니다');
+    });
+    list.appendChild(bt);
+  });
+  body.appendChild(list);
+  M=Modal.open({title:'화자 일괄 바꾸기',body:body,cls:'small',buttons:[{t:'닫기'}]});
+}
 function paneContentList(){
   const g=$('#blockList'); if(!g) return;
   const b=$('.grp-b',g); b.innerHTML='';
   const doc=S.doc, P=parseFor(doc);
   if(!P.blocks.length){ b.appendChild(el('div','hint','아직 문단이 없습니다.')); return; }
-  const list=el('div','blist');
+  /* 화자 일괄: 화자별로 한꺼번에 바꾸기 · 문단을 골라서 지정 */
+  const pickKeys=P.blocks.filter(blkPickable).map(x=>x.key);
+  Array.from(BSel.keys).forEach(k=>{ if(pickKeys.indexOf(k)<0) BSel.keys.delete(k); });
+  const bar=el('div','blist-bar');
+  bar.appendChild(UI.btn('화자 일괄 바꾸기',()=>bulkSpeakers(),'ghost sm'));
+  bar.appendChild(UI.btn(BSel.on?'고르기 끝':'골라서 화자 지정',()=>{ BSel.on=!BSel.on; BSel.keys.clear(); BSel.last=null; paneContentList(); },'sm '+(BSel.on?'primary':'ghost')));
+  b.appendChild(bar);
+  let selBar=null;
+  const selPaint=function(){
+    if(!selBar) return;
+    $('.n',selBar).textContent=BSel.keys.size+'개 고름';
+    $('.go',selBar).disabled=!BSel.keys.size;
+    $$('.bitem',b).forEach(n=>n.classList.toggle('sel',BSel.keys.has(n.getAttribute('data-k'))));
+  };
+  if(BSel.on){
+    b.appendChild(el('div','hint blist-tip','문단을 눌러 고르세요 — Shift 를 누른 채 누르면 사이를 한꺼번에.'));
+    selBar=el('div','blist-sel');
+    selBar.appendChild(el('span','n',''));
+    const pickBy=function(fn){ BSel.keys.clear(); P.blocks.forEach(x=>{ if(blkPickable(x)&&fn(x)) BSel.keys.add(x.key); }); selPaint(); };
+    const go=UI.btn('화자 지정',async()=>{
+      const keys=Array.from(BSel.keys); if(!keys.length) return;
+      const v=await pickSpeaker('고른 '+keys.length+'개 문단의 화자',null,docUsedNames(doc,P));
+      if(v==null) return;
+      setWhoMany(keys,v);
+      toast(keys.length+'개 문단을 '+(v?'「'+v+'」(으)로':'화자 없음으로')+' 지정했습니다');
+    },'primary sm');
+    go.classList.add('go'); selBar.appendChild(go);
+    const qr=el('div','q');
+    qr.appendChild(UI.btn('대사 모두',()=>pickBy(x=>blkKind(doc,x)==='d'),'ghost sm'));
+    qr.appendChild(UI.btn('이름 없는 대사',()=>pickBy(x=>blkKind(doc,x)==='d'&&!blkWho(doc,x)),'ghost sm'));
+    qr.appendChild(UI.btn('풀기',()=>{ BSel.keys.clear(); selPaint(); },'ghost sm'));
+    selBar.appendChild(qr);
+  }
+  const list=el('div','blist'+(BSel.on?' picking':''));
+  if(BSel.on) on(list,'mousedown',e=>{ if(e.shiftKey) e.preventDefault(); });   /* Shift+누르기가 글자를 고르지 않게 */
   const br=new Set(doc.breaks||[]);
   const names=P.names.slice(); Chars.list().forEach(c=>{ if(names.indexOf(c.name)<0) names.push(c.name); });
   P.blocks.slice(0,600).forEach(function(blk){
     const o=(doc.bov||{})[blk.key]||{};
     const kind=o.kind||blk.kind, who=o.who!=null?o.who:blk.who;
-    const it=el('div','bitem'+(o.hide?' off':''));
+    const it=el('div','bitem'+(o.hide?' off':'')+(BSel.on&&BSel.keys.has(blk.key)?' sel':'')+(BSel.on&&blkPickable(blk)?' pickable':''));
+    it.setAttribute('data-k',blk.key);
     const kd=el('button','kd '+(blk.type==='html'?'h':kind),blk.type==='html'?'HTML':blk.type==='hr'?'구분':blk.type==='hd'?'제목':KIND_LABEL[kind]||'일반');
     kd.title='눌러서 대사 → 지문 → 속마음';
     if(blk.type==='p'||blk.type==='chat') on(kd,'click',()=>{ const order=['d','n','t']; const nx=order[(order.indexOf(kind)+1)%3]; setBov(blk.key,'kind',nx===blk.kind?undefined:nx); });
@@ -183,8 +277,15 @@ function paneContentList(){
       tx.appendChild(w);
     }
     tx.appendChild(document.createTextNode((blk.text||blk.title||(blk.html?blk.html.replace(/<[^>]+>/g,' '):'')).slice(0,140)));
-    on(tx,'click',async function(){
+    on(tx,'click',async function(e){
       if(blk.type!=='p'&&blk.type!=='chat') return;
+      if(BSel.on){   /* 골라서 지정: 누르면 고르기 · Shift 는 사이를 한꺼번에 */
+        if(e&&e.shiftKey&&BSel.last){
+          const a=pickKeys.indexOf(BSel.last), z=pickKeys.indexOf(blk.key);
+          if(a>=0&&z>=0) pickKeys.slice(Math.min(a,z),Math.max(a,z)+1).forEach(k=>BSel.keys.add(k));
+        }else if(BSel.keys.has(blk.key)) BSel.keys.delete(blk.key); else BSel.keys.add(blk.key);
+        BSel.last=blk.key; selPaint(); return;
+      }
       const used=P.names.concat(Object.keys(doc.bov||{}).map(k=>(doc.bov[k]||{}).who).filter(Boolean));   /* 직접 붙인 화자도 */
       const v=await pickSpeaker((blk.text||'').slice(0,80),who,used);
       if(v==null) return;
@@ -201,6 +302,7 @@ function paneContentList(){
     list.appendChild(it);
   });
   b.appendChild(list);
+  if(selBar){ b.appendChild(selBar); selPaint(); }
 }
 function setBov(key,k,v){
   change(function(d){
@@ -302,7 +404,8 @@ function bgBar(){
   setTimeout(()=>{ if(typeof dockPlace==='function') dockPlace(); bgFit(b); },0);
   const th=TH(), kind=bgKind(th);
   const gray=kind==='ovl'&&(th.box.auto==='region'||/thresh|mono/.test(th.bg.photo.filter));
-  const dot=el('button','bgdot'+(S.ui.bgOpen&&S.ui.bgOpen!=='box'?' on':''));
+  /* 이 칩은 ‘main’ 일 때만 켜짐 — 판화 색 · 글상자 칩을 눌렀을 때 함께 테두리가 생기지 않게 */
+  const dot=el('button','bgdot'+(S.ui.bgOpen==='main'?' on':''));
   let sw;
   if(kind==='chat') sw='linear-gradient(135deg,'+th.chat.bg+' 50%,'+th.chat.meBg+' 50%)';
   else if(kind==='memo') sw='linear-gradient(135deg,'+th.memo.bg+' 50%,'+th.memo.acc+' 50%)';
@@ -310,7 +413,7 @@ function bgBar(){
   else sw=th.bg.type==='grad'?gradCss(Object.assign({},th.bg.grad,{kind:'linear',angle:135})):th.bg.type==='pattern'?th.bg.pat.bg:th.bg.color;
   dot.innerHTML='<i></i><span>'+{bg:'배경',chat:'채팅 색',memo:'메모 색',ovl:'오버레이'}[kind]+'</span>';
   $('i',dot).style.background=sw;
-  on(dot,'click',()=>{ S.ui.bgOpen=S.ui.bgOpen&&S.ui.bgOpen!=='box'?false:'main'; bgBar(); });
+  on(dot,'click',()=>{ S.ui.bgOpen=S.ui.bgOpen==='main'?false:'main'; bgBar(); });
   b.appendChild(dot);
   /* 글상자 바탕 (사진 전체 오버레이와 따로) */
   const baseFill=(Themes.base(S.doc.theme).box||{}).fill;
@@ -384,6 +487,7 @@ function bgBar(){
   /* 아이콘만 있는 켜고 끄기 (켜지면 파란 바탕) */
   function tgi(icon,label,v,fn,title){ const t=el('button','bgdot ico'+(v?' on':''),'<i>'+ico(icon)+'</i>'); t.title=(title||label)+' — '+(v?'켜짐':'꺼짐'); t.setAttribute('aria-label',label); t.setAttribute('role','switch'); t.setAttribute('aria-checked',!!v); on(t,'click',fn); return t; }
   function tgl(label,v,fn,title){ const t=el('button','bgdot tg'+(v?' on':''),'<span class="sw"></span><span>'+label+'</span>'); t.title=title||label; t.setAttribute('role','switch'); t.setAttribute('aria-checked',!!v); on(t,'click',fn); return t; }
+  if((S.ui.bgOpen==='print'&&!isPrint)||(S.ui.bgOpen==='box'&&!hasFill)) S.ui.bgOpen=false;   /* 테마를 바꿔 그 칩이 없어졌으면 닫는다 */
   if(!S.ui.bgOpen) return;
   const pill=el('div','bgpill');
   if(S.ui.bgOpen==='print'&&isPrint){
@@ -1063,7 +1167,11 @@ function pickSpeaker(sub,cur,docNames){
           row(c.name,c);
           if(al) row(al,c,c.name+' 의 다른 이름');
         });
-        if(!L.length) list.appendChild(el('div','hint','찾는 프로필이 없습니다 — 아래에서 새 프로필로 만들 수 있어요'));
+        /* 프로필은 없지만 이 글에 나온 화자도 */
+        const seen=new Set(L.map(c=>norm(c.name))), D=[];
+        (docNames||[]).forEach(n=>{ if(n&&!Chars.find(n)&&norm(n).indexOf(k)>=0&&!seen.has(norm(n))){ seen.add(norm(n)); D.push(n); } });
+        D.slice(0,12).forEach(n=>row(n,null,'이 글의 화자 (프로필 없음)'));
+        if(!L.length&&!D.length) list.appendChild(el('div','hint','찾는 프로필이 없습니다 — 아래에서 새 프로필로 만들 수 있어요'));
       }
       nb.textContent=q.value.trim()?'＋ 「'+q.value.trim()+'」 새 프로필':'＋ 새 프로필';
     };
@@ -1247,6 +1355,8 @@ function paneSettings(){
   p.appendChild(Backup.pane());
   /* 확장앱 */
   p.appendChild(extPane());
+  /* 확장앱이 배운 사이트 규칙 (확장앱이 있거나 배운 것이 있을 때) */
+  if(ENV.ext||Bridge.on||SiteRules.list().length) p.appendChild(rulesPane());
   /* 화면 */
   const gu=UI.grp('앱 화면',{fold:true,key:'app'});
   gu.body.appendChild(UI.fld('어두운 화면',UI.toggle(document.documentElement.classList.contains('dark'),v=>setDark(v))));

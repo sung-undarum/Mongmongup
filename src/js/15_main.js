@@ -125,7 +125,7 @@ function docFromClip(c){
 }
 async function loadLibrary(){
   const items=await Store.all()||{};
-  Set_.load(items); Themes.load(items); Chars.load(items); Assets.load(items); Fonts.loadUser(items); Lib.load(items);
+  Set_.load(items); Themes.load(items); Chars.load(items); Assets.load(items); Fonts.loadUser(items); Lib.load(items); SiteRules.load(items);
   return items;
 }
 function injectRenderCss(){
@@ -202,11 +202,13 @@ async function boot(){
     const lib={}; Object.keys(items).forEach(k=>{ if(!/^local:|^clip:/.test(k)) lib[k]=items[k]; });
     if(!Object.keys(lib).length) return;
     reloadLibrary(lib);
+    if(lib.siterules&&!ENV.offscreen) Backup.auto();   /* 확장앱이 새로 배운 사이트 규칙도 깃헙에 */
   });
   Store.after=()=>Backup.auto();
   if(!ENV.popup) setTimeout(()=>Backup.visit(),1200);
   if(ENV.manage){
     if(/save/.test(location.hash)){ const g=$$('.sv-row')[0]; if(g) g.scrollIntoView({block:'center'}); }
+    else if(/rules/.test(location.hash)){ const g=$('#rulesGrp'); if(g){ g.classList.add('open'); g.scrollIntoView(); } }
     else{ const g=$$('.grp.fold').find(x=>/확장앱/.test(x.textContent)); if(g){ g.classList.add('open'); g.scrollIntoView(); } }
   }
 }
@@ -401,6 +403,14 @@ window.MM={
       for(const f of files){ const b=await (await fetch(f.url)).blob(); const n=await SaveDir.uniq(h,safeFile(f.name)); const fh=await h.getFileHandle(n,{create:true}); const w=await fh.createWritable(); await w.write(b); await w.close(); }
     }catch(e){ return {ok:false,reason:String(e&&e.message||e)}; }
     return {ok:true,label:'📁 '+h.name};
+  },
+  /* 확장 라벨 텍스트 탭의 바로 내보내기: 바로 내보내기 설정(없으면 기본)으로 파일 하나 */
+  txQuick:async function(clip){
+    await this.ready;
+    const r=await txQuickFile(clip||{});
+    if(r.error) return {error:r.error};
+    const url=await new Promise((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>res(fr.result); fr.onerror=()=>rej(fr.error); fr.readAsDataURL(r.file.blob); });
+    return {files:[{name:r.file.name,url:url}],fmt:r.fmt,preset:r.preset,preview:r.preview,paras:r.paras,chars:r.chars};
   },
   thumb:async function(url,max){
     if(!url) return '';

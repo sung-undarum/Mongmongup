@@ -84,6 +84,8 @@ const Backup={
       const libSig=hash(JSON.stringify(data.lib))+'|'+c.owner+'/'+c.repo+'/'+c.branch+'/'+c.dir;
       if(!manual&&!jobs.length&&c.libSig===libSig){ this.status('최신 상태 · '+new Date().toLocaleTimeString('ko-KR')); return; }
       tree.push({path:c.dir+'/library.json',mode:'100644',type:'blob',sha:await blob(JSON.stringify({mongmongup:'library',v:1,t:Date.now(),items:data.lib}))});
+      /* 확장앱이 배운 사이트 규칙은 사람이 읽고 고칠 수 있게 따로 (불러올 때는 library.json 쪽을 쓴다) */
+      if(data.lib.siterules&&data.lib.siterules.rules&&Object.keys(data.lib.siterules.rules).length) tree.push({path:c.dir+'/site-rules.json',mode:'100644',type:'blob',sha:await blob(JSON.stringify(SiteRules.file(),null,2))});
       for(let i=0;i<jobs.length;i+=4){
         await Promise.all(jobs.slice(i,i+4).map(async k=>{
           const v=data.files[k], path=c.dir+'/'+k.replace(':','/')+'.json';
@@ -237,7 +239,7 @@ const Backup={
   }
 };
 function reloadLibrary(items){
-  Set_.load(items); Themes.load(items); Chars.load(items); Assets.load(items); Fonts.loadUser(items); Lib.load(items);
+  Set_.load(items); Themes.load(items); Chars.load(items); Assets.load(items); Fonts.loadUser(items); Lib.load(items); SiteRules.load(items);
   if(S.doc&&!Themes.exists(S.doc.theme)) S.doc.theme=Settings.defaultTheme;
   refreshAll();
 }
@@ -270,6 +272,7 @@ function extPane(){
     g.body.appendChild(fw);
   }
   g.body.appendChild(UI.fld('바로 내보내기 배율',UI.seg([[1,'1×'],[2,'2×'],[3,'3×']],X.quickScale,v=>{ X.quickScale=+v; Set_.save(); })));
+  g.body.appendChild(UI.fld('라벨 색',UI.seg([['dark','어둡게'],['light','흰색']],X.labelLook==='light'?'light':'dark',v=>{ X.labelLook=v; Set_.save(); })));
   g.body.appendChild(el('div','cp-lbl','긁었을 때 뜨는 단추'));
   [['quick','바로 내보내기'],['text','텍스트 발췌'],['edit','발췌 이미지 편집'],['site','발췌짤 사이트로'],['range','범위 지정']].forEach(function(b){
     g.body.appendChild(UI.fld(b[1],UI.toggle(X.labels[b[0]]!==false,v=>{ X.labels[b[0]]=v; Set_.save(); })));
