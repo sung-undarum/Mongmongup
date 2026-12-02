@@ -24,7 +24,7 @@ function refreshInspector(){
 /* ---------- 스티커 ---------- */
 function stickerInspector(box,st){
   const h=el('div','insp-h','<b>스티커</b><em>끌어 옮기기 · 모서리 크기 · 위 손잡이 회전</em>');
-  const x=el('button','btn ico','✕'); on(x,'click',()=>{ S.ui.sel=null; refreshInspector(); scheduleRender(); }); h.appendChild(x);
+  const x=el('button','btn ico',gico('x','✕')); on(x,'click',()=>{ S.ui.sel=null; refreshInspector(); scheduleRender(); }); h.appendChild(x);
   box.appendChild(h);
   const set=(fn,live)=>{ change(()=>fn(st),{hist:!live}); };
   const g=UI.grp('자리');
@@ -72,7 +72,7 @@ const PAGE_PRESETS=[[1080,0,'1080 × 자동'],[1080,1350,'4:5'],[1080,1080,'1:1'
 function themeEditor(box){
   const th=TH(), base=Object.assign({builtin:!!BUILTIN_BY[S.doc.theme]},Themes.base(S.doc.theme));
   const h=el('div','insp-h','<b>테마 편집</b><em>'+esc(base.name)+'</em>');
-  const x=el('button','btn ico','✕'); x.title='테마 편집 끄기'; on(x,'click',()=>toggleEditTheme(false)); h.appendChild(x);
+  const x=el('button','btn ico',gico('x','✕')); x.title='테마 편집 끄기'; on(x,'click',()=>toggleEditTheme(false)); h.appendChild(x);
   box.appendChild(h);
   const top=el('div','grp'); top.appendChild(ovNote());
   const sv=el('div','row wrap');

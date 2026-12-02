@@ -586,7 +586,7 @@ function txPaneClean(){
       const it=el('div','bitem'); it.appendChild(el('div','tx',esc(x.name)));
       const a=el('div','act');
       a.appendChild(UI.btn('불러오기',()=>{ txApplyPreset(x); toast('‘'+x.name+'’ 을 불러왔습니다'); },'ghost sm'));
-      const d=el('button','btn ico sm','✕'); d.title='지우기'; on(d,'click',()=>{ P.splice(i,1); Set_.set('txPresets',P); txPane('clean'); }); a.appendChild(d);
+      const d=el('button','btn ico sm',gico('x','✕')); d.title='지우기'; on(d,'click',()=>{ P.splice(i,1); Set_.set('txPresets',P); txPane('clean'); }); a.appendChild(d);
       it.appendChild(a); list.appendChild(it);
     });
     b.appendChild(list);
@@ -679,7 +679,7 @@ function txNameList(){
     on(c,'click',()=>Picker.open({value:col,anchor:c,onInput:v=>{ if(isU) sp.user.color=v; else n.color=v; c.style.background=v; TX.save(); txRunSoon(); }}));
     const t=el('div','nm','<b>'+esc(n.name)+'</b>'+(n.aliases&&n.aliases.length?'<small>'+esc(n.aliases.join(', '))+'</small>':''));
     const meta=el('span','ct',(cnt[n.name]||0)+'곳'+(isU?' · 유저':n.auto?'':' · 직접'));
-    const tg=el('button','btn ico sm',n.off?'↺':'✕'); tg.title=n.off?'다시 쓰기':'이름 아님 (끄기)';
+    const tg=el('button','btn ico sm',n.off?gico('reset','↺'):gico('x','✕')); tg.title=n.off?'다시 쓰기':'이름 아님 (끄기)';
     on(tg,'click',()=>{ if(n.off) n.off=false; else if(!n.auto) names.splice(i,1); else n.off=true; TX.save(); txRun(); txNameList(); });
     on(t,'click',async()=>{
       const v=await Modal.prompt('이름 · 별칭',[n.name].concat(n.aliases||[]).join(', '),'이름, 별칭…'); if(v==null) return;
