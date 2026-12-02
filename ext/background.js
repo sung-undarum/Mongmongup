@@ -6,7 +6,7 @@
 const DEFAULT_EXT = {
   enabled: true, quickTheme: '', quickPick: true, favList: [], quickScale: 2,
   sites: ['https://crack.wrtn.ai/*', 'https://rofan.ai/*', 'https://*.rofan.ai/*', 'https://zeta-ai.io/*', 'https://babechat.ai/*',
-    'https://character.ai/*', 'https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*', 'https://janitorai.com/*'],
+    'https://character.ai/*', 'https://janitorai.com/*'],
   siteUrl: 'https://sung-undarum.github.io/Mongmongup/',
   labels: { quick: true, text: true, edit: true, site: true, range: true }
 };
@@ -351,9 +351,18 @@ async function buildMenus(force) {
   }
   chrome.contextMenus.create({ id: 'mm-site', title: '먼백업: 발췌짤 사이트로', contexts: ['selection'] });
 }
+/* 예전 기본 사이트에 있던 범용 AI(ChatGPT · Claude · Gemini)는 저장된 목록에서도 한 번 뺀다 (사이트 · 편집기의 settingsMigrate 와 같은 표시 sitesV) */
+async function dropSites() {
+  const o = await chrome.storage.local.get('settings'); const S = o.settings;
+  if (!S || !S.ext || S.ext.sitesV === 1) return;
+  S.ext.sitesV = 1;
+  if (Array.isArray(S.ext.sites)) S.ext.sites = S.ext.sites.filter(s => !/^https:\/\/(chatgpt\.com|claude\.ai|gemini\.google\.com)\//.test(String(s)));
+  S.t = Date.now();
+  await chrome.storage.local.set({ settings: S });
+}
 chrome.runtime.onInstalled.addListener(function () {
   buildMenus(true);
-  registerScripts().then(injectOpenTabs).catch(() => {});
+  dropSites().catch(() => {}).then(registerScripts).then(injectOpenTabs).catch(() => {});
   checkUpdate(true).catch(() => {});
 });
 chrome.runtime.onStartup.addListener(registerScripts);

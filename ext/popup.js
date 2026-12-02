@@ -5,7 +5,7 @@
   const S = st.settings || {};
   S.ext = Object.assign({ enabled: true, sites: [], labels: { quick: true, text: true, edit: true, site: true, range: true }, siteUrl: 'https://sung-undarum.github.io/Mongmongup/', quickTheme: '', quickScale: 2 }, S.ext || {});
   if (!S.ext.sites.length && !st.settings) {
-    S.ext.sites = ['https://crack.wrtn.ai/*', 'https://rofan.ai/*', 'https://*.rofan.ai/*', 'https://zeta-ai.io/*', 'https://babechat.ai/*', 'https://character.ai/*', 'https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*', 'https://janitorai.com/*'];
+    S.ext.sites = ['https://crack.wrtn.ai/*', 'https://rofan.ai/*', 'https://*.rofan.ai/*', 'https://zeta-ai.io/*', 'https://babechat.ai/*', 'https://character.ai/*', 'https://janitorai.com/*'];
   }
   const save = async () => { S.t = Date.now(); await chrome.storage.local.set({ settings: S }); chrome.runtime.sendMessage({ type: 'sites-changed' }).catch(() => {}); };
   const tg = (el, v) => el.classList.toggle('on', !!v);
