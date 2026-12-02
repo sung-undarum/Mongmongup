@@ -1068,7 +1068,21 @@ function getProtectTokens(){
 
 function getDeleteContainsTokens(){
   if (!deleteContainsEnabledEl.checked) return [];
-  return splitTokens(deleteContainsTokenEl.value || "");
+  /* 화자 구분에 쓰는 말(유저 · 캐릭터 · 찾은 이름 · 프로필)은 삭제 키워드로 치지 않는다 — 용도가 다르다 */
+  let sw = null; try { sw = typeof txSpeakerWords === "function" ? txSpeakerWords() : null; } catch (e) { sw = null; }
+  return splitTokens(deleteContainsTokenEl.value || "").filter(t => !(sw && sw.has(String(t).trim().toLowerCase())));
+}
+/* 삭제 키워드를 찾을 글: 문단의 화자 이름표(「이름 | 」 · 「이름: 」 · 「[이름] 」 · ■ 이름 줄)는 빼고 본다 */
+function deleteScanText(t){
+  let known = []; try { known = typeof txKnown === "function" ? txKnown() : []; } catch (e) { known = []; }
+  return String(t || "").split("\n").map(function(L){
+    try {
+      if (typeof labelOf === "function" && labelOf(L, known)) return "";
+      const r = typeof speakerOf === "function" ? speakerOf(L, known) : null;
+      if (r && r.who && r.rest) return r.rest;
+    } catch (e) {}
+    return L;
+  }).join("\n");
 }
 
 function isProtectedText(t, tokens){
@@ -1078,7 +1092,7 @@ function isProtectedText(t, tokens){
 
 function shouldDeleteByContains(t, tokens){
   if (!t || !tokens || tokens.length === 0) return false;
-  const text = String(t);
+  const text = deleteScanText(t);
   const lowerText = text.toLowerCase();
   return tokens.some(tok => {
     if(!tok) return false;
@@ -1126,9 +1140,10 @@ function buildContainsReviewItems(chunks, dropBlockIds, deleteTokens, dropChunkI
     .filter(item => !(dropChunkIds && dropChunkIds.has(item.chunk.id)))
     .filter(item => !isProtectedText(item.chunk.text, tokens))
     .forEach(item => {
+      const scan = deleteScanText(item.chunk.text);
       deleteTokens.forEach(rawToken => {
         const token = String(rawToken || "").trim();
-        if(!token || !tokenMatchesText(item.chunk.text, token)) return;
+        if(!token || !tokenMatchesText(scan, token)) return;
         const tokenKey = getTokenKey(token);
         const group = tokenGroups.get(tokenKey);
         if(!group) return;
