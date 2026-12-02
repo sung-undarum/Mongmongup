@@ -295,7 +295,7 @@ function paneContentList(){
     const act=el('div','act');
     const hide=el('button',null,o.hide?'◌':'●'); hide.title=o.hide?'다시 보이기':'이 문단 빼기';
     on(hide,'click',()=>setBov(blk.key,'hide',o.hide?undefined:true));
-    const cut=el('button',br.has(blk.key)?'on':'','✂'); cut.title='이 문단 다음에서 이미지 나누기';
+    const cut=el('button',br.has(blk.key)?'on':'',gico('cut','✂')); cut.title='이 문단 다음에서 이미지 나누기';
     on(cut,'click',()=>change(d=>{ const s=new Set(d.breaks); if(s.has(blk.key)) s.delete(blk.key); else s.add(blk.key); d.breaks=Array.from(s); },{panes:['content']}));
     act.appendChild(hide); act.appendChild(cut);
     it.appendChild(act);
@@ -651,7 +651,7 @@ function mySkinDots(kind,chip){
 /* 꾸미기 칸의 이름 붙은 칩: 내 색 조합(✕ 로 지우기) + 「지금 색 저장」 */
 function mySkinChips(kind,row){
   mySkins(kind).forEach(s=>{
-    const c=el('button','chip mine','<i></i>'+esc(s.n)+'<b class="del" aria-label="지우기">✕</b>'); $('i',c).style.background=skinSwatch(kind,s); c.setAttribute('data-skin',s.id);
+    const c=el('button','chip mine','<i></i>'+esc(s.n)+'<b class="del" aria-label="지우기">'+gico('x','✕')+'</b>'); $('i',c).style.background=skinSwatch(kind,s); c.setAttribute('data-skin',s.id);
     on(c,'click',e=>{ if(e.target.closest('.del')){ e.stopPropagation(); delSkin(kind,s); return; } applyMySkin(kind,s); }); row.appendChild(c);
   });
   const sv=el('button','chip save','＋ 지금 색 저장'); sv.setAttribute('data-skin-save',kind); on(sv,'click',()=>saveSkin(kind)); row.appendChild(sv);
@@ -1117,7 +1117,7 @@ function avGallery(o,opt){
     b.innerHTML='<img alt="" src="'+Assets.url(x.a)+'">'; $('img',b).style.borderRadius=shape;
     on(b,'click',e=>{ if(e.target.closest('.x')) return; if(x.a===o.avatar) return; avUse(o,x.a); opt.changed&&opt.changed(); });
     if(L.length>1||opt.allowEmpty){
-      const d=el('span','x','✕'); d.title='이 프사 빼기'; d.setAttribute('aria-label','이 프사 빼기');
+      const d=el('span','x',gico('x','✕')); d.title='이 프사 빼기'; d.setAttribute('aria-label','이 프사 빼기');
       on(d,'click',async e=>{ e.stopPropagation(); if(!(await Modal.confirm('이 프사를 뺄까요?','목록에서만 빠지고, 다른 곳에 쓴 사진은 그대로입니다.','빼기'))) return; avDel(o,x.a); opt.changed&&opt.changed(); });
       b.appendChild(d);
     }
@@ -1308,7 +1308,7 @@ function paneSettings(){
     const side=el('div','cside');
     const fold=el('button','btn ico',ico('up',15)); fold.title='접기'; fold.setAttribute('aria-label','접기');
     on(fold,'click',()=>{ charOpen=null; paneSettings(); });
-    const x=el('button','btn ico','✕'); x.title='지우기';
+    const x=el('button','btn ico',gico('x','✕')); x.title='지우기';
     on(x,'click',async()=>{ if(await Modal.confirm('캐릭터 지우기',(c.name||'이 캐릭터')+'를 지웁니다.','지우기')){ await Chars.remove(c.id); if(charOpen===c.id) charOpen=null; paneSettings(); scheduleRender(); } });
     side.appendChild(fold); side.appendChild(x);
     it.appendChild(side);
@@ -1372,7 +1372,7 @@ function paneSettings(){
     const it=el('div','font-item'); it.style.marginBottom='4px';
     const pv=el('span','pv'); pv.textContent=o.l+' — 다람쥐 헌 쳇바퀴에 타고파'; pv.style.fontFamily=Fonts.stack(o.v);
     it.appendChild(pv); it.appendChild(el('small',null,esc(o.g)));
-    if(f.user){ const x=el('button','btn ico','✕'); on(x,'click',async()=>{ await Fonts.removeUser(o.v); paneSettings(); }); it.appendChild(x); }
+    if(f.user){ const x=el('button','btn ico',gico('x','✕')); on(x,'click',async()=>{ await Fonts.removeUser(o.v); paneSettings(); }); it.appendChild(x); }
     gf.body.appendChild(it);
   });
   const fr=el('div','row wrap'); fr.style.marginTop='8px';

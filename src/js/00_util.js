@@ -110,6 +110,7 @@ const ICONS={
   file:'<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/>',
   x:'<path d="M6 6l12 12M18 6L6 18"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',
+  minus:'<path d="M5 12h14"/>',
   al:'<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>',
   ac:'<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>',
   ar:'<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>',
@@ -131,6 +132,8 @@ const ICONS={
   tsize:'<path d="M3 18 8 5.5h1L14 18M5 13.5h7"/><path d="M15.5 18l3-7.5h.8l3 7.5M16.6 15.5h4.6"/>',
   gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>'
 };
+/* 1.11.9 — 글자 아이콘(✕ ＋ − ↺)은 글꼴마다 위아래로 1~2px 치우친다(기기 글꼴이 다르면 더) — 그림으로 그리고 글자는 보이지 않게 남긴다(찾기 · 읽어 주기) */
+function gico(n,t){ return '<svg class="gi" viewBox="0 0 24 24" aria-hidden="true">'+(ICONS[n]||'')+'</svg>'+(t?'<span class="gi-t">'+t+'</span>':''); }
 function ico(n,sz){ return '<svg viewBox="0 0 24 24" width="'+(sz||15)+'" height="'+(sz||15)+'">'+(ICONS[n]||'')+'</svg>'; }
 
 /* ---------- files / images ---------- */

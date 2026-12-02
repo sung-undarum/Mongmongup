@@ -73,6 +73,8 @@
     root.innerHTML = '<style>' +
       ':host{all:initial}' +
       '*{box-sizing:border-box}[hidden]{display:none!important}' +
+      'svg.gi{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;display:block;flex:none;pointer-events:none}' +
+      '.gi-t{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}' +
       '.bar,.hint,.pnl{font:600 12.5px/1 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;color:#fff}' +
       '.bar{position:fixed;display:flex;gap:4px;align-items:center;padding:4px;border-radius:12px;background:rgba(30,30,34,.94);' +
       'box-shadow:0 8px 28px rgba(0,0,0,.28);animation:in .14s ease-out;max-width:calc(100vw - 16px);flex-wrap:wrap}' +
@@ -218,7 +220,10 @@
     lookApply(x + bw / 2, y + bh / 2);
   }
   function btn(label, fn, cls) {
-    const b = document.createElement('button'); if (cls) b.className = cls; b.textContent = label;
+    const b = document.createElement('button'); if (cls) b.className = cls;
+    /* 1.11.9 ✕ 는 글자 대신 그림(글꼴마다 위아래로 치우쳐) — 글자는 보이지 않게 남긴다 */
+    if (label === '✕') { b.innerHTML = '<svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span class="gi-t">✕</span>'; b.setAttribute('aria-label', '닫기'); }
+    else b.textContent = label;
     b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); fn(); });
     return b;
   }
