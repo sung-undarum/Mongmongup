@@ -1,4 +1,4 @@
-/* 먼백업 — 빌드 1.13.6-622ec038 */
+/* 먼백업 — 빌드 1.13.7-0e23adcb */
 /* ══════════════════════════════════════════════════════════
    먼백업 — 앱 화면: 연회색 바탕 · 반투명 레일 · 12px 라운드.
    용지(발췌 이미지)는 render.css 가 따로 그린다.
@@ -457,6 +457,10 @@ body.marking .pagehost .mm-hl,body.marking .pagehost .mm-mask,body.marking .page
 .bitem .act button.tr{width:auto;padding:0 5px;font-size:10.5px;font-weight:700}
 .trn-list{display:flex;flex-direction:column;gap:8px;margin-top:10px;max-height:60vh;overflow:auto}
 .trn-it{padding:10px 12px;border-radius:12px;background:var(--fill)}
+.trn-bulk{margin-top:10px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--accent) 12%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 35%,transparent)}
+.trn-bulk .t{font-size:13px;font-weight:600}.trn-bulk .t b{color:var(--accent)}
+.trn-bulk .ex{margin-top:5px;font-size:12px;line-height:1.5;color:var(--ink-2);word-break:break-all}.trn-bulk .ex span{color:var(--label)}
+.trn-bulk .acts{display:flex;gap:6px;margin-top:8px}
 .trn-it.has{box-shadow:inset 3px 0 0 var(--accent)}
 .trn-it.off{opacity:.55}
 .trn-it .fx{font-size:13.5px;font-weight:600;line-height:1.45;word-break:break-all}
