@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.18-46fa3e24 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.19-2098521c (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.18-46fa3e24';
+const VERSION='1.13.19-2098521c';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -6160,7 +6160,7 @@ function openProfile(name,raw){
   raw=raw||name;
   const th=TH();
   const c=Chars.find(raw)||Chars.find(name);
-  const d={avatars:c?avList(c):[],keepAlias:c?c.keepAlias!==false:true,name:c?c.name:name,aliases:c?(c.aliases||[]).slice():[],color:c&&c.color&&TINTS.indexOf(c.color)<0?c.color:'',avatar:c?c.avatar||'':'',avatarSrc:c?c.avatarSrc||'':'',role:c?c.role||'char':'char',shape:c?c.shape||'':''};
+  const d={avatars:c?avList(c):[],keepAlias:c?c.keepAlias!==false:true,name:c?c.name:name,aliases:c?(c.aliases||[]).slice():[],color:c&&c.color&&TINTS.indexOf(c.color)<0?c.color:'',avatar:c?c.avatar||'':'',avatarSrc:c?c.avatarSrc||'':'',role:c?c.role||'char':'char',shape:c?c.shape||'':'',fav:!!(c&&c.fav)};
   let hide=(S.doc.noAv||[]).indexOf(name)>=0;
   const body=el('div','prof');
   const top=el('div','prof-top');
@@ -6206,6 +6206,9 @@ function openProfile(name,raw){
   body.appendChild(UI.fld('이름 색',UI.color(d.color,v=>{ d.color=v; paint(); },{allowEmpty:true}),{hint:'비우면 차분한 회색'}));
   body.appendChild(UI.fld('프사 모양',UI.seg([['','테마대로'],['circle','동그라미'],['round','둥근 네모'],['square','네모']],d.shape,v=>{ d.shape=v; paint(); }),{stack:true}));
   body.appendChild(UI.fld('역할',UI.seg([['char','캐릭터'],['user','나']],d.role,v=>{ d.role=v; })));
+  { const fb=el('button','fv-tg'+(d.fav?' on':''),'<b>★</b><span>'+(d.fav?'즐겨찾기':'즐겨찾기에 넣기')+'</span>'); fb.setAttribute('aria-pressed',d.fav);
+    on(fb,'click',()=>{ d.fav=!d.fav; fb.classList.toggle('on',d.fav); fb.setAttribute('aria-pressed',d.fav); fb.lastChild.textContent=d.fav?'즐겨찾기':'즐겨찾기에 넣기'; });
+    body.appendChild(UI.fld('즐겨찾기',fb,{hint:'화자를 고를 때 검색 칸 아래 작은 알약으로 먼저 뜹니다'})); }
   /* 표시: 꾸미기 탭의 ‘이름’ · ‘프로필 사진’과 같은 값 (이 테마의 모든 캐릭터) */
   let showName=!!th.sp.name, showAv=!!th.sp.avatar;
   body.appendChild(el('div','cp-lbl','표시 — 꾸미기와 같은 설정 (모든 캐릭터)')).style.margin='12px 0 2px';
@@ -6222,7 +6225,7 @@ function openProfile(name,raw){
     {t:'취소'},
     {t:'저장',pri:true,fn:function(){
       const rec=c||{id:'c'+uid(6),ct:Date.now()};
-      rec.name=d.name; rec.keepAlias=d.keepAlias; rec.color=d.color; rec.avatar=d.avatar; rec.avatarSrc=d.avatarSrc||''; rec.avatars=avList(d); rec.role=d.role; rec.shape=d.shape;
+      rec.name=d.name; rec.keepAlias=d.keepAlias; rec.color=d.color; rec.avatar=d.avatar; rec.avatarSrc=d.avatarSrc||''; rec.avatars=avList(d); rec.role=d.role; rec.shape=d.shape; rec.fav=!!d.fav;
       const al=d.aliases.slice();
       [raw,name].forEach(n=>{ if(n&&norm(n)!==norm(d.name)&&!al.some(a=>norm(a)===norm(n))) al.push(n); });
       rec.aliases=al;
@@ -8400,7 +8403,21 @@ function pickSpeaker(sub,cur,docNames){
     foot.appendChild(nb); foot.appendChild(none);
     on(q,'input',draw);
     on(q,'keydown',e=>{ if(e.key==='Enter'){ const f=$('.pp-it',list); if(f) f.click(); } });
-    body.appendChild(q); body.appendChild(list); body.appendChild(foot);
+    /* 즐겨찾기 프로필: 검색 칸 아래 작은 알약 — 누르면 바로 그 화자 */
+    const favs=Chars.list().filter(c=>c.fav&&c.name);
+    let fw=null;
+    if(favs.length){
+      fw=el('div','pp-favs');
+      favs.forEach(function(c){
+        const f=el('button','pp-fav'+(cur&&norm(cur)===norm(c.name)?' on':''));
+        const av=el('span','av'); av.style.background=c.color||tintFor(c.name);
+        if(c.avatar&&Assets.url(c.avatar)) av.innerHTML='<img alt="" src="'+Assets.url(c.avatar)+'">'; else av.textContent=initials(c.name);
+        f.appendChild(av); f.appendChild(el('span','n',esc(c.name))); f.title=c.name+' (즐겨찾기)';
+        on(f,'click',()=>fin(c.name));
+        fw.appendChild(f);
+      });
+    }
+    body.appendChild(q); if(fw) body.appendChild(fw); body.appendChild(list); body.appendChild(foot);
     const M=Modal.open({title:'누구의 말인가요?',body:body,cls:'small',buttons:[{t:'취소'}],onClose:()=>{ if(!done){ done=true; res(null); } }});
     draw(); setTimeout(()=>{ try{ q.focus(); }catch(e){} },60);
   });
@@ -8430,6 +8447,9 @@ function paneSettings(){
       const nm=el('span','nm',esc(c.name||'이름 없음')); nm.style.color=c.color||tintFor(c.name);
       cd.appendChild(nm);
       if(c.role==='user') cd.appendChild(el('span','me','나'));
+      const fv=el('button','fv'+(c.fav?' on':''),'★'); fv.title=c.fav?'즐겨찾기 빼기':'즐겨찾기 — 화자 고를 때 맨 위에'; fv.setAttribute('aria-label',(c.name||'캐릭터')+' 즐겨찾기'); fv.setAttribute('aria-pressed',!!c.fav);
+      on(fv,'click',e=>{ e.stopPropagation(); c.fav=!c.fav; Chars.save(c); paneSettings(); });
+      cd.appendChild(fv);
       const ed=el('button','ed',ico('pen',15)); ed.title='수정'; ed.setAttribute('aria-label',(c.name||'캐릭터')+' 수정');
       cd.appendChild(ed);
       on(cd,'click',()=>{ charOpen=c.id; paneSettings(); const n=$('#paneSettings .citem.open'); if(n) n.scrollIntoView({block:'nearest',behavior:'smooth'}); });
@@ -8491,7 +8511,9 @@ function paneSettings(){
     on(fold,'click',()=>{ charOpen=null; paneSettings(); });
     const x=el('button','btn ico',gico('x','✕')); x.title='지우기';
     on(x,'click',async()=>{ if(await Modal.confirm('캐릭터 지우기',(c.name||'이 캐릭터')+'를 지웁니다.','지우기')){ await Chars.remove(c.id); if(charOpen===c.id) charOpen=null; paneSettings(); scheduleRender(); } });
-    side.appendChild(fold); side.appendChild(x);
+    const fv=el('button','btn ico fv'+(c.fav?' on':''),'★'); fv.title=c.fav?'즐겨찾기 빼기':'즐겨찾기 — 화자 고를 때 맨 위에'; fv.setAttribute('aria-pressed',!!c.fav);
+    on(fv,'click',()=>{ c.fav=!c.fav; Chars.save(c); paneSettings(); });
+    side.appendChild(fold); side.appendChild(fv); side.appendChild(x);
     it.appendChild(side);
     list.appendChild(it);
   });
@@ -13144,6 +13166,7 @@ const HELP_TABS=[
  '<h4>화자 읽기</h4><ul>'+
  '<li><code>이름: 대사</code> · <code>이름 | 대사</code> · <code>**이름 |** 대사</code> · <code>[이름] 대사</code> · <code>"대사"</code> 와 지문 · <code>*지문*</code> 을 읽습니다. 따옴표가 없어도 막대(|)는 한 줄이면 화자로 봅니다.</li>'+
  '<li>등록한 캐릭터(프로필) 이름 뒤에 기호가 오면(<code>니힐 ⸾ 대사</code>) 무슨 기호든 대사로, 글에서 배운 기호는 다음 글에서도 기억합니다.</li>'+
+ '<li><b>즐겨찾기 프로필</b>: 설정 → 캐릭터 카드의 ✎ 옆 ★(또는 프로필 창의 즐겨찾기)를 노랗게 켜 두면, 화자를 고를 때 검색 칸 아래 작은 알약으로 먼저 떠서 바로 고릅니다.</li>'+
  '<li>HTML 은 그대로, <code>&lt; 보낸사람 / 시간 / 받는사람 &gt;</code> + <code>[ 문자 ]</code> 는 채팅, <code>&lt; 날짜 / 제목 &gt;</code> 은 메모로 읽습니다.</li></ul>'+
  '<h4>테마 · 꾸미기</h4><ul>'+
  '<li>★ 로 즐겨찾기, <b>기본</b>으로 처음 쓸 테마를 정합니다. 즐겨찾기는 미리보기 위에 늘어섭니다.</li>'+

@@ -1591,7 +1591,21 @@ function pickSpeaker(sub,cur,docNames){
     foot.appendChild(nb); foot.appendChild(none);
     on(q,'input',draw);
     on(q,'keydown',e=>{ if(e.key==='Enter'){ const f=$('.pp-it',list); if(f) f.click(); } });
-    body.appendChild(q); body.appendChild(list); body.appendChild(foot);
+    /* 즐겨찾기 프로필: 검색 칸 아래 작은 알약 — 누르면 바로 그 화자 */
+    const favs=Chars.list().filter(c=>c.fav&&c.name);
+    let fw=null;
+    if(favs.length){
+      fw=el('div','pp-favs');
+      favs.forEach(function(c){
+        const f=el('button','pp-fav'+(cur&&norm(cur)===norm(c.name)?' on':''));
+        const av=el('span','av'); av.style.background=c.color||tintFor(c.name);
+        if(c.avatar&&Assets.url(c.avatar)) av.innerHTML='<img alt="" src="'+Assets.url(c.avatar)+'">'; else av.textContent=initials(c.name);
+        f.appendChild(av); f.appendChild(el('span','n',esc(c.name))); f.title=c.name+' (즐겨찾기)';
+        on(f,'click',()=>fin(c.name));
+        fw.appendChild(f);
+      });
+    }
+    body.appendChild(q); if(fw) body.appendChild(fw); body.appendChild(list); body.appendChild(foot);
     const M=Modal.open({title:'누구의 말인가요?',body:body,cls:'small',buttons:[{t:'취소'}],onClose:()=>{ if(!done){ done=true; res(null); } }});
     draw(); setTimeout(()=>{ try{ q.focus(); }catch(e){} },60);
   });
@@ -1621,6 +1635,9 @@ function paneSettings(){
       const nm=el('span','nm',esc(c.name||'이름 없음')); nm.style.color=c.color||tintFor(c.name);
       cd.appendChild(nm);
       if(c.role==='user') cd.appendChild(el('span','me','나'));
+      const fv=el('button','fv'+(c.fav?' on':''),'★'); fv.title=c.fav?'즐겨찾기 빼기':'즐겨찾기 — 화자 고를 때 맨 위에'; fv.setAttribute('aria-label',(c.name||'캐릭터')+' 즐겨찾기'); fv.setAttribute('aria-pressed',!!c.fav);
+      on(fv,'click',e=>{ e.stopPropagation(); c.fav=!c.fav; Chars.save(c); paneSettings(); });
+      cd.appendChild(fv);
       const ed=el('button','ed',ico('pen',15)); ed.title='수정'; ed.setAttribute('aria-label',(c.name||'캐릭터')+' 수정');
       cd.appendChild(ed);
       on(cd,'click',()=>{ charOpen=c.id; paneSettings(); const n=$('#paneSettings .citem.open'); if(n) n.scrollIntoView({block:'nearest',behavior:'smooth'}); });
@@ -1682,7 +1699,9 @@ function paneSettings(){
     on(fold,'click',()=>{ charOpen=null; paneSettings(); });
     const x=el('button','btn ico',gico('x','✕')); x.title='지우기';
     on(x,'click',async()=>{ if(await Modal.confirm('캐릭터 지우기',(c.name||'이 캐릭터')+'를 지웁니다.','지우기')){ await Chars.remove(c.id); if(charOpen===c.id) charOpen=null; paneSettings(); scheduleRender(); } });
-    side.appendChild(fold); side.appendChild(x);
+    const fv=el('button','btn ico fv'+(c.fav?' on':''),'★'); fv.title=c.fav?'즐겨찾기 빼기':'즐겨찾기 — 화자 고를 때 맨 위에'; fv.setAttribute('aria-pressed',!!c.fav);
+    on(fv,'click',()=>{ c.fav=!c.fav; Chars.save(c); paneSettings(); });
+    side.appendChild(fold); side.appendChild(fv); side.appendChild(x);
     it.appendChild(side);
     list.appendChild(it);
   });

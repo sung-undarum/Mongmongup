@@ -527,6 +527,20 @@ body.marking .pagehost .mm-hl,body.marking .pagehost .mm-mask,body.marking .page
 /* ‘나’ 표시는 프사 귀퉁이에 */
 .ccard .me{position:absolute;left:26px;top:3px;font-size:9px;font-weight:700;line-height:1;padding:2px 4px;border-radius:99px;background:var(--accent);color:#fff;box-shadow:0 0 0 1.5px var(--panel-solid)}
 .ccard .ed{flex:0 0 auto;width:26px;height:28px;border-radius:8px;display:grid;place-items:center;color:var(--ink-2)}
+.ccard .fv{flex:0 0 auto;width:22px;height:28px;border-radius:8px;display:grid;place-items:center;font-size:14px;line-height:1;color:#c7c7cc}
+.ccard .fv:hover{background:var(--fill)}
+.ccard .fv.on,.cside .fv.on{color:#f5b301}
+.cside .fv{color:#c7c7cc;font-size:15px}
+html.dark .ccard .fv,html.dark .cside .fv{color:#5a5a60}html.dark .ccard .fv.on,html.dark .cside .fv.on{color:#ffcc33}
+.pp-favs{display:flex;flex-wrap:wrap;gap:5px;margin:-2px 0 10px}
+.pp-fav{display:inline-flex;align-items:center;gap:5px;max-width:150px;height:24px;padding:0 9px 0 3px;border-radius:99px;background:var(--fill);font-size:11.5px;font-weight:600;color:var(--ink)}
+.pp-fav:hover{background:var(--fill-2)}
+.pp-fav.on{box-shadow:inset 0 0 0 1.5px var(--accent)}
+.pp-fav .av{width:18px;height:18px;flex:0 0 18px;border-radius:99px;overflow:hidden;display:grid;place-items:center;font-size:8px;font-weight:700;color:#fff}
+.pp-fav .av img{width:100%;height:100%;object-fit:cover}
+.pp-fav .n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fv-tg{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:99px;background:var(--fill);font-size:12.5px;font-weight:600;color:var(--ink-2)}
+.fv-tg b{color:#c7c7cc;font-size:14px}.fv-tg.on b{color:#f5b301}.fv-tg.on{color:var(--ink)}
 .ccard .ed svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .ccard:hover .ed{background:var(--fill)}
 .citem.open{grid-column:1/-1}
