@@ -872,14 +872,37 @@
   }
   if (isRofan) { try { rofanMeta(); } catch (e) { } }
   const RF_QUOTE = /^["“”'‘「『≪《〈]/, RF_SKIP = /^(\*|#|>|-{3,}|—|―|〈|《|<|【|〔|\||•|·)/;
-  function rfLabel(text, name) {
+  /* 1.13.13 — 그 방의 이름 꼴(뷰어앱 v389 와 같은 규칙). 사이트 기본 테마(붙여넣은 그대로)는 글에 적힌 이름을 그대로 보이는데,
+     캐릭터가 「루카스: "…"」 · 「루카스 ⸾ "…"」 · 「[루카스] "…"」 처럼 쓰는 방에서 내 응답에 붙이는 이름은 늘 「세라 | 」 라 이름 모양이 달랐다.
+     캐릭터 응답(넘기는 글, 없으면 화면에 불러온 그 방 응답)에서 대사 앞 이름 꼴을 읽어, 붙이는 이름(내 응답 · 이름 없는 캐릭터 대사)을 그 꼴로.
+     이름이 적혀 있던 줄은 적힌 그대로. 찾은 꼴이 없으면 예전처럼 「이름 | 」 */
+  function rfStyleOf(L) {
+    const t = String(L || '').trim();
+    let m = /^([\[［【])([^\]］】\s]{1,12})([\]］】])(\s*)(?=["“「『'‘≪《〈])/.exec(t);
+    if (m) return { pre: m[1], post: m[3] + m[4] };
+    m = /^(\*\*)?([^\s"“”「」『』'‘’*|:：\[\]()（）]{1,14}(?: [^\s"“”「」『』'‘’*|:：\[\]()（）]{1,8})?)(\*\*)?(\s*)([^\p{L}\p{N}\s"“”「」『』'‘’≪《〈(（\[*]{1,2})(\s*)(?=["“「『'‘≪《〈])/u.exec(t);
+    if (!m || /^\d+$/.test(m[2]) || /[다요]$/.test(m[2])) return null;
+    return { pre: m[1] || '', post: (m[3] || '') + m[4] + m[5] + m[6] };
+  }
+  function rfNameStyle(parts) {
+    const count = new Map();
+    const add = text => String(text || '').split('\n').forEach(L => { const st = rfStyleOf(L); if (st) { const k = st.pre + '\u0000' + st.post; count.set(k, (count.get(k) || 0) + 1); } });
+    (parts || []).forEach(p => { if (p.owner === 'character') add(p.t); });
+    if (!count.size) { try { for (const t of rfTurns()) for (const p of rfParts(t)) if (p.owner === 'character') add(p.el.innerText || p.el.textContent); } catch (e) { } }
+    let best = '', n = 0; count.forEach((v, k) => { if (v > n) { n = v; best = k; } });
+    if (!n) return null;
+    const k = best.split('\u0000'); return { pre: k[0], post: k[1] };
+  }
+  function rfLabel(text, name, style) {
+    const named = (n, t) => style ? style.pre + n + style.post + t : n + ' | ' + t;
     return String(text).split('\n').map(L => {
       const t = L.trim();
       if (!t || RF_SKIP.test(t)) return L;
       if (/^(\*\*)?[^\s|*"“「『]{1,20}(?: [^\s|*"“「『]{1,10})?\s*\|(\*\*)?\s/.test(t)) return L;
+      if (style && rfStyleOf(t)) return L;
       let m = /^([^\s:：|*"“「『\[\]()（）]{1,14}(?: [^\s:：|*"“「『\[\]()（）]{1,8})?)\s*[:：]\s+(\S.*)$/.exec(t);
       if (m && !/^\d+$/.test(m[1]) && RF_QUOTE.test(m[2])) return m[1] + ' | ' + m[2];
-      if (RF_QUOTE.test(t)) return name ? name + ' | ' + t : L;
+      if (RF_QUOTE.test(t)) return name ? named(name, t) : L;
       return L;
     }).join('\n');
   }
@@ -940,7 +963,8 @@
     const own = String((o && o.char) || '').trim();
     const named = parts.some(p => p.owner === 'character' && p.t.split('\n').some(L => { const n = rfLeadName(L).trim(); return !!n && n !== own; }));
     const label = !!(o && o.user && o.char) && !named;
-    return parts.map(p => { const nm = nameOf(p.owner), t = rfLabel(p.t, nm); return label && nm ? '■ ' + nm + '\n' + t : t; }).join('\n\n').trim();
+    let style = null; try { style = rfNameStyle(parts); } catch (e) { style = null; }
+    return parts.map(p => { const nm = nameOf(p.owner), t = rfLabel(p.t, nm, style); return label && nm ? '■ ' + nm + '\n' + t : t; }).join('\n\n').trim();
   }
   /** 지금 방 이름을 바로(기다리지 않고): 읽어 둔 것 → 이 방의 페이지 데이터 → 「캐릭터 x 유저」 꼴 방제. 사이트 안에서 방을 옮긴 직후 첫 발췌에 이름이 비던 것 */
   function rfMetaNow() {
