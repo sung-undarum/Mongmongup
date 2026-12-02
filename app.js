@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.16-8f566f17 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.20-2098521c (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.16-8f566f17';
+const VERSION='1.13.20-2098521c';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -6160,7 +6160,7 @@ function openProfile(name,raw){
   raw=raw||name;
   const th=TH();
   const c=Chars.find(raw)||Chars.find(name);
-  const d={avatars:c?avList(c):[],keepAlias:c?c.keepAlias!==false:true,name:c?c.name:name,aliases:c?(c.aliases||[]).slice():[],color:c&&c.color&&TINTS.indexOf(c.color)<0?c.color:'',avatar:c?c.avatar||'':'',avatarSrc:c?c.avatarSrc||'':'',role:c?c.role||'char':'char',shape:c?c.shape||'':''};
+  const d={avatars:c?avList(c):[],keepAlias:c?c.keepAlias!==false:true,name:c?c.name:name,aliases:c?(c.aliases||[]).slice():[],color:c&&c.color&&TINTS.indexOf(c.color)<0?c.color:'',avatar:c?c.avatar||'':'',avatarSrc:c?c.avatarSrc||'':'',role:c?c.role||'char':'char',shape:c?c.shape||'':'',fav:!!(c&&c.fav)};
   let hide=(S.doc.noAv||[]).indexOf(name)>=0;
   const body=el('div','prof');
   const top=el('div','prof-top');
@@ -6206,6 +6206,9 @@ function openProfile(name,raw){
   body.appendChild(UI.fld('이름 색',UI.color(d.color,v=>{ d.color=v; paint(); },{allowEmpty:true}),{hint:'비우면 차분한 회색'}));
   body.appendChild(UI.fld('프사 모양',UI.seg([['','테마대로'],['circle','동그라미'],['round','둥근 네모'],['square','네모']],d.shape,v=>{ d.shape=v; paint(); }),{stack:true}));
   body.appendChild(UI.fld('역할',UI.seg([['char','캐릭터'],['user','나']],d.role,v=>{ d.role=v; })));
+  { const fb=el('button','fv-tg'+(d.fav?' on':''),'<b>★</b><span>'+(d.fav?'즐겨찾기':'즐겨찾기에 넣기')+'</span>'); fb.setAttribute('aria-pressed',d.fav);
+    on(fb,'click',()=>{ d.fav=!d.fav; fb.classList.toggle('on',d.fav); fb.setAttribute('aria-pressed',d.fav); fb.lastChild.textContent=d.fav?'즐겨찾기':'즐겨찾기에 넣기'; });
+    body.appendChild(UI.fld('즐겨찾기',fb,{hint:'화자를 고를 때 검색 칸 아래 작은 알약으로 먼저 뜹니다'})); }
   /* 표시: 꾸미기 탭의 ‘이름’ · ‘프로필 사진’과 같은 값 (이 테마의 모든 캐릭터) */
   let showName=!!th.sp.name, showAv=!!th.sp.avatar;
   body.appendChild(el('div','cp-lbl','표시 — 꾸미기와 같은 설정 (모든 캐릭터)')).style.margin='12px 0 2px';
@@ -6222,7 +6225,7 @@ function openProfile(name,raw){
     {t:'취소'},
     {t:'저장',pri:true,fn:function(){
       const rec=c||{id:'c'+uid(6),ct:Date.now()};
-      rec.name=d.name; rec.keepAlias=d.keepAlias; rec.color=d.color; rec.avatar=d.avatar; rec.avatarSrc=d.avatarSrc||''; rec.avatars=avList(d); rec.role=d.role; rec.shape=d.shape;
+      rec.name=d.name; rec.keepAlias=d.keepAlias; rec.color=d.color; rec.avatar=d.avatar; rec.avatarSrc=d.avatarSrc||''; rec.avatars=avList(d); rec.role=d.role; rec.shape=d.shape; rec.fav=!!d.fav;
       const al=d.aliases.slice();
       [raw,name].forEach(n=>{ if(n&&norm(n)!==norm(d.name)&&!al.some(a=>norm(a)===norm(n))) al.push(n); });
       rec.aliases=al;
@@ -7041,6 +7044,41 @@ function joinPicked(keys,sep){
   toast(runs.length+'곳을 '+(sep==='sp'?'띄어쓰기로':'줄바꿈으로')+' 합쳤습니다'+(skip?' — 이어진 짝이 없는 '+skip+'개는 그대로':''));
   return true;
 }
+/* ── 지문 · 대사 바꾸기 (1.13.18) ── 문단 종류를 한꺼번에 — 원본 글은 그대로(bov.kind). 종류가 섞여 버린 합친 덩어리는 풀린다 */
+function setKindMany(keys,v){
+  const P=parseFor(S.doc), byK={}; P.blocks.forEach(x=>{ byK[x.key]=x; });
+  change(function(d){
+    d.bov=d.bov||{};
+    keys.forEach(function(k){ const b=byK[k]; if(!b||!blkPickable(b)) return; const x=d.bov[k]=d.bov[k]||{}; if(v===b.kind) delete x.kind; else x.kind=v; if(!Object.keys(x).length) delete d.bov[k]; });
+    const G=mrgGroups(d); if(G.length) d.mrg=G.filter(g=>g.keys.every((k,i)=>!i||canJoin(d,byK[g.keys[i-1]],byK[k])));
+  },{panes:['content']});
+}
+const KIND_TO=[['n','지문','지문으로'],['d','대사','대사로'],['t','속마음','속마음으로']];
+function bulkKinds(){
+  const body=el('div','pp bulk'), list=el('div','pp-list');
+  body.appendChild(el('div','hint bulk-sub','종류마다 몇 곳인지 보여요 — 누르면 그 문단을 모두 다른 종류로 바꿉니다. 원본 글은 그대로이고, 문단 목록에서 하나씩 되돌릴 수 있어요.'));
+  body.appendChild(list);
+  const paint=function(){
+    list.innerHTML='';
+    const doc=S.doc, P=parseFor(doc);
+    const xs=P.blocks.filter(x=>blkPickable(x)&&!((doc.bov||{})[x.key]||{}).hide);
+    const G=[['n','지문',x=>blkKind(doc,x)==='n'],['d','대사 (화자 있음)',x=>blkKind(doc,x)==='d'&&blkWho(doc,x)],['dn','이름 없는 대사',x=>blkKind(doc,x)==='d'&&!blkWho(doc,x)],['t','속마음',x=>blkKind(doc,x)==='t']];
+    let any=false;
+    G.forEach(function(g){
+      const keys=xs.filter(g[2]).map(x=>x.key); if(!keys.length) return; any=true;
+      const it=el('div','pp-it kd');
+      const tx=el('span','tx2'); tx.appendChild(el('b',null,esc(g[1]))); tx.appendChild(el('small',null,keys.length+'곳')); it.appendChild(tx);
+      const a=el('div','acts'), from=g[0]==='dn'?'d':g[0];
+      KIND_TO.filter(k=>k[0]!==from).forEach(function(k){
+        a.appendChild(UI.btn('→ '+k[1],()=>{ setKindMany(keys,k[0]); toast(keys.length+'곳을 '+k[2]+' 바꿨습니다'); paint(); },'ghost sm'));
+      });
+      it.appendChild(a); list.appendChild(it);
+    });
+    if(!any) list.appendChild(el('div','hint','바꿀 문단이 없습니다.'));
+  };
+  paint();
+  Modal.open({title:'지문 · 대사 일괄 바꾸기',body:body,cls:'small',buttons:[{t:'닫기'}]});
+}
 /* 합친 문단 분리: 덩어리마다 분리 · 줄바꿈 ↔ 띄어쓰기, 모두 분리 */
 function joinSplit(){
   const body=el('div','pp jn'), list=el('div','trn-list'); body.appendChild(list);
@@ -7288,15 +7326,36 @@ function paneContentList(){
     b.appendChild(sub);
   }
   if(menu==='join'){
-    const G=mrgGroups(doc), sub=el('div','blist-sub');
-    const r1=el('div','jrow'); r1.appendChild(el('span','lb','붙은 지문 · 대사 일괄 합치기'));
-    r1.appendChild(UI.btn('↵ 줄바꿈',()=>joinAll('nl'),'ghost sm')); r1.appendChild(UI.btn('␣ 띄어쓰기',()=>joinAll('sp'),'ghost sm'));
-    sub.appendChild(r1);
-    const r2=el('div','jrow');
-    r2.appendChild(UI.btn(selOn('join')?'고르기 끝':'골라 합치기',()=>selToggle('join'),'sm '+(selOn('join')?'primary':'ghost')));
-    const sp=UI.btn('합친 문단 분리'+(G.length?' · '+G.length:''),()=>joinSplit(),'ghost sm'); if(!G.length) sp.disabled=true; r2.appendChild(sp);
-    sub.appendChild(r2);
-    sub.appendChild(el('div','hint','바로 이어진 지문끼리 · 같은 화자의 대사끼리 한 문단으로 — 원본 글은 그대로, 분리하면 돌아옵니다'));
+    /* 바꾸기 · 합치기 — 한 줄씩 접혀 있다가 누르면 펼쳐진다(하나만) */
+    const G=mrgGroups(doc), sub=el('div','blist-sub acc');
+    const open=ui.kdSec||(selOn('kind')?'kind':selOn('join')?'join':'');
+    const head=function(key,title,sum){
+      const h=el('button','acc-h'+(open===key?' on':''),'<b>'+title+'</b><small>'+sum+'</small>');
+      on(h,'click',()=>{ ui.kdSec=open===key?'':key; if(BSel.on&&(BSel.mode==='kind'||BSel.mode==='join')&&ui.kdSec!==BSel.mode){ BSel.on=false; BSel.keys.clear(); } paneContentList(); });
+      sub.appendChild(h);
+    };
+    head('kind','지문 · 대사 바꾸기','일괄 바꾸기 · 골라서 바꾸기');
+    if(open==='kind'){
+      const bd=el('div','acc-b'), r=el('div','jrow');
+      r.appendChild(UI.btn('일괄 바꾸기',()=>bulkKinds(),'ghost sm'));
+      r.appendChild(UI.btn(selOn('kind')?'고르기 끝':'골라서 바꾸기',()=>selToggle('kind'),'sm '+(selOn('kind')?'primary':'ghost')));
+      bd.appendChild(r);
+      bd.appendChild(el('div','hint','지문 · 대사 · 속마음을 종류마다 한꺼번에, 또는 문단을 골라 바꿉니다'));
+      sub.appendChild(bd);
+    }
+    head('join','지문 · 대사 합치기',G.length?'합친 곳 '+G.length:'붙은 문단을 한 문단으로');
+    if(open==='join'){
+      const bd=el('div','acc-b');
+      const r1=el('div','jrow'); r1.appendChild(el('span','lb','붙은 지문 · 대사 일괄 합치기'));
+      r1.appendChild(UI.btn('↵ 줄바꿈',()=>joinAll('nl'),'ghost sm')); r1.appendChild(UI.btn('␣ 띄어쓰기',()=>joinAll('sp'),'ghost sm'));
+      bd.appendChild(r1);
+      const r2=el('div','jrow');
+      r2.appendChild(UI.btn(selOn('join')?'고르기 끝':'골라 합치기',()=>selToggle('join'),'sm '+(selOn('join')?'primary':'ghost')));
+      const sp=UI.btn('합친 문단 분리'+(G.length?' · '+G.length:''),()=>joinSplit(),'ghost sm'); if(!G.length) sp.disabled=true; r2.appendChild(sp);
+      bd.appendChild(r2);
+      bd.appendChild(el('div','hint','바로 이어진 지문끼리 · 같은 화자의 대사끼리 한 문단으로 — 원본 글은 그대로, 분리하면 돌아옵니다'));
+      sub.appendChild(bd);
+    }
     b.appendChild(sub);
   }
   let selBar=null;
@@ -7306,7 +7365,23 @@ function paneContentList(){
     $('.go',selBar).disabled=!BSel.keys.size;
     $$('.bitem',b).forEach(n=>n.classList.toggle('sel',BSel.keys.has(n.getAttribute('data-k'))));
   };
-  if(BSel.on&&BSel.mode==='join'){
+  if(BSel.on&&BSel.mode==='kind'){
+    b.appendChild(el('div','hint blist-tip','바꿀 문단을 눌러 고르세요 — Shift 를 누른 채 누르면 사이를 한꺼번에.'));
+    selBar=el('div','blist-sel');
+    selBar.appendChild(el('span','n',''));
+    const pickBy=function(fn){ BSel.keys.clear(); P.blocks.forEach(x=>{ if(blkPickable(x)&&fn(x)) BSel.keys.add(x.key); }); selPaint(); };
+    KIND_TO.forEach(function(k,i){
+      const t=UI.btn(k[2],()=>{ const keys=Array.from(BSel.keys); if(!keys.length) return; setKindMany(keys,k[0]); toast(keys.length+'개 문단을 '+k[2]+' 바꿨습니다'); BSel.on=false; BSel.keys.clear(); paneContentList(); },(i?'ghost':'primary')+' sm');
+      if(!i) t.classList.add('go'); selBar.appendChild(t);
+    });
+    const qr=el('div','q');
+    qr.appendChild(UI.btn('지문 모두',()=>pickBy(x=>blkKind(doc,x)==='n'),'ghost sm'));
+    qr.appendChild(UI.btn('대사 모두',()=>pickBy(x=>blkKind(doc,x)==='d'),'ghost sm'));
+    qr.appendChild(UI.btn('이름 없는 대사',()=>pickBy(x=>blkKind(doc,x)==='d'&&!blkWho(doc,x)),'ghost sm'));
+    qr.appendChild(UI.btn('풀기',()=>{ BSel.keys.clear(); selPaint(); },'ghost sm'));
+    selBar.appendChild(qr);
+  }
+  else if(BSel.on&&BSel.mode==='join'){
     b.appendChild(el('div','hint blist-tip','합칠 문단을 눌러 고르세요 — 고른 것 중 <b>바로 이어진 같은 종류</b>(대사는 같은 화자)끼리만 합칩니다. Shift 를 누른 채 누르면 사이를 한꺼번에.'));
     selBar=el('div','blist-sel');
     selBar.appendChild(el('span','n',''));
@@ -8328,7 +8403,21 @@ function pickSpeaker(sub,cur,docNames){
     foot.appendChild(nb); foot.appendChild(none);
     on(q,'input',draw);
     on(q,'keydown',e=>{ if(e.key==='Enter'){ const f=$('.pp-it',list); if(f) f.click(); } });
-    body.appendChild(q); body.appendChild(list); body.appendChild(foot);
+    /* 즐겨찾기 프로필: 검색 칸 아래 작은 알약 — 누르면 바로 그 화자 */
+    const favs=Chars.list().filter(c=>c.fav&&c.name);
+    let fw=null;
+    if(favs.length){
+      fw=el('div','pp-favs');
+      favs.forEach(function(c){
+        const f=el('button','pp-fav'+(cur&&norm(cur)===norm(c.name)?' on':''));
+        const av=el('span','av'); av.style.background=c.color||tintFor(c.name);
+        if(c.avatar&&Assets.url(c.avatar)) av.innerHTML='<img alt="" src="'+Assets.url(c.avatar)+'">'; else av.textContent=initials(c.name);
+        f.appendChild(av); f.appendChild(el('span','n',esc(c.name))); f.title=c.name+' (즐겨찾기)';
+        on(f,'click',()=>fin(c.name));
+        fw.appendChild(f);
+      });
+    }
+    body.appendChild(q); if(fw) body.appendChild(fw); body.appendChild(list); body.appendChild(foot);
     const M=Modal.open({title:'누구의 말인가요?',body:body,cls:'small',buttons:[{t:'취소'}],onClose:()=>{ if(!done){ done=true; res(null); } }});
     draw(); setTimeout(()=>{ try{ q.focus(); }catch(e){} },60);
   });
@@ -8358,6 +8447,9 @@ function paneSettings(){
       const nm=el('span','nm',esc(c.name||'이름 없음')); nm.style.color=c.color||tintFor(c.name);
       cd.appendChild(nm);
       if(c.role==='user') cd.appendChild(el('span','me','나'));
+      const fv=el('button','fv'+(c.fav?' on':''),'★'); fv.title=c.fav?'즐겨찾기 빼기':'즐겨찾기 — 화자 고를 때 맨 위에'; fv.setAttribute('aria-label',(c.name||'캐릭터')+' 즐겨찾기'); fv.setAttribute('aria-pressed',!!c.fav);
+      on(fv,'click',e=>{ e.stopPropagation(); c.fav=!c.fav; Chars.save(c); paneSettings(); });
+      cd.appendChild(fv);
       const ed=el('button','ed',ico('pen',15)); ed.title='수정'; ed.setAttribute('aria-label',(c.name||'캐릭터')+' 수정');
       cd.appendChild(ed);
       on(cd,'click',()=>{ charOpen=c.id; paneSettings(); const n=$('#paneSettings .citem.open'); if(n) n.scrollIntoView({block:'nearest',behavior:'smooth'}); });
@@ -8419,7 +8511,9 @@ function paneSettings(){
     on(fold,'click',()=>{ charOpen=null; paneSettings(); });
     const x=el('button','btn ico',gico('x','✕')); x.title='지우기';
     on(x,'click',async()=>{ if(await Modal.confirm('캐릭터 지우기',(c.name||'이 캐릭터')+'를 지웁니다.','지우기')){ await Chars.remove(c.id); if(charOpen===c.id) charOpen=null; paneSettings(); scheduleRender(); } });
-    side.appendChild(fold); side.appendChild(x);
+    const fv=el('button','btn ico fv'+(c.fav?' on':''),'★'); fv.title=c.fav?'즐겨찾기 빼기':'즐겨찾기 — 화자 고를 때 맨 위에'; fv.setAttribute('aria-pressed',!!c.fav);
+    on(fv,'click',()=>{ c.fav=!c.fav; Chars.save(c); paneSettings(); });
+    side.appendChild(fold); side.appendChild(fv); side.appendChild(x);
     it.appendChild(side);
     list.appendChild(it);
   });
@@ -13063,28 +13157,75 @@ function exportMenu(){
   m.hidden=false;
   setTimeout(()=>{ const off=e=>{ if(!m.contains(e.target)&&e.target.id!=='btnExportOpt'){ m.hidden=true; document.removeEventListener('pointerdown',off,true); } }; document.addEventListener('pointerdown',off,true); },0);
 }
+/* 사용법 (1.13.17): 맨 위 확장앱 받기 + 무리마다 탭(기본 · 내용 · 미리보기 · 텍스트 발췌 · 확장앱) — 마지막에 본 탭을 기억 */
+const HELP_TABS=[
+['basic','기본',
+ '<h4>시작</h4><ul>'+
+ '<li>왼쪽 <b>내용</b>에 AI 채팅에서 긁은 글을 붙여넣으면 <b>기본 테마</b>로 바로 그려집니다. <b>저장</b>으로 이미지가 됩니다(사진이 든 장은 JPG, 아니면 PNG).</li>'+
+ '<li>위쪽 <b>발췌 이미지 | 텍스트 발췌</b>로 두 도구를 오갑니다. 글 · 테마 · 캐릭터 · 설정은 이 기기에 남고, 설정 → 백업으로 깃헙에도 둘 수 있습니다.</li></ul>'+
+ '<h4>화자 읽기</h4><ul>'+
+ '<li><code>이름: 대사</code> · <code>이름 | 대사</code> · <code>**이름 |** 대사</code> · <code>[이름] 대사</code> · <code>"대사"</code> 와 지문 · <code>*지문*</code> 을 읽습니다. 따옴표가 없어도 막대(|)는 한 줄이면 화자로 봅니다.</li>'+
+ '<li>등록한 캐릭터(프로필) 이름 뒤에 기호가 오면(<code>니힐 ⸾ 대사</code>) 무슨 기호든 대사로, 글에서 배운 기호는 다음 글에서도 기억합니다.</li>'+
+ '<li><b>즐겨찾기 프로필</b>: 설정 → 캐릭터 카드의 ✎ 옆 ★(또는 프로필 창의 즐겨찾기)를 노랗게 켜 두면, 화자를 고를 때 검색 칸 아래 작은 알약으로 먼저 떠서 바로 고릅니다.</li>'+
+ '<li>HTML 은 그대로, <code>&lt; 보낸사람 / 시간 / 받는사람 &gt;</code> + <code>[ 문자 ]</code> 는 채팅, <code>&lt; 날짜 / 제목 &gt;</code> 은 메모로 읽습니다.</li></ul>'+
+ '<h4>테마 · 꾸미기</h4><ul>'+
+ '<li>★ 로 즐겨찾기, <b>기본</b>으로 처음 쓸 테마를 정합니다. 즐겨찾기는 미리보기 위에 늘어섭니다.</li>'+
+ '<li><b>꾸미기</b>에서 바꾼 값은 그 테마 안에서만, 테마마다 기억됩니다. <b>테마 편집</b>을 켜면 글상자 위치 · 여백 · 배경 · 오버레이 · 정렬 · 가이드가 열립니다.</li>'+
+ '<li>강조 기호 <code>**굵게**</code> <code>*기울임*</code> <code>~~취소선~~</code> <code>__밑줄__</code> <code>~~~물결~~~</code> <code>==형광==</code> <code># 제목</code> — 모양 입히기 · 기호만 지우기 · 그대로 중 고릅니다.</li></ul>'],
+['content','내용',
+ '<h4>붙여넣은 글</h4><ul>'+
+ '<li><b>줄글로 간주</b>(칸 아래 맨 왼쪽): 켜면 대사 · 지문 · 화자를 나누지 않고 붙여넣은 그대로(줄바꿈 포함, 별표만 걷고) 들어갑니다.</li>'+
+ '<li><b>읽는 방법 → 예시로 배우기</b>: 대사 한 덩어리를 이름부터 붙여넣고 화자를 적으면 같은 꼴을 자동으로 잡습니다. 글에서 배워 기억한 이름 구분 기호는 그 아래 칩의 ✕ 로 잊습니다.</li></ul>'+
+ '<h4>문단 목록</h4><ul>'+
+ '<li>문단 앞 <b>대사 / 지문 / 속마음</b>을 누르면 종류가, 이름을 누르면 화자가 바뀝니다. ● 로 빼고, ✂ 로 그 뒤에서 이미지를 나눕니다.</li>'+
+ '<li><b>💬 화자 설정</b>: 화자 일괄 바꾸기 · 골라서 화자 지정(Shift 로 사이를 한꺼번에).</li>'+
+ '<li><b>≡ 지문 · 대사 설정</b> — 접힌 두 줄: <b>지문 · 대사 바꾸기</b>(종류마다 <b>일괄 바꾸기</b> · 문단을 <b>골라서 바꾸기</b>) · <b>지문 · 대사 합치기</b>(붙은 문단 <b>일괄 합치기</b> ↵ 줄바꿈 / ␣ 띄어쓰기 · <b>골라 합치기</b> — 바로 이어진 같은 종류끼리만, 대사는 같은 화자끼리 · <b>합친 문단 분리</b>). 원본 글은 그대로입니다.</li>'+
+ '<li><b>번역 연결</b>: 한국어가 아닌 대사에 아래 문단을 번역으로 잇거나 직접 씁니다. 같은 꼴(괄호 · 줄머리 기호)로 쓴 짝이 더 있으면 <b>모두 연결</b>.</li>'+
+ '<li><b>괄호 글 빼기</b>: [ ] · ( ) 같은 괄호 안 글을 모양마다 켜고 끕니다(별표 지문 · 대사 따옴표 · 줄 앞 [이름]은 그대로).</li></ul>'],
+['preview','미리보기',
+ '<ul>'+
+ '<li><b>가장자리 ＋</b>: 그 쪽에 사진 창을 더합니다. 사진을 <b>꾹(PC는 두 번)</b> 누르면 폭과 자르는 위치를 고칩니다.</li>'+
+ '<li><b>비율</b> 알약: 장 크기 손잡이와 1:1 · 4:5 · 9:16 같은 비율 단추.</li>'+
+ '<li><b>단 나누기</b>(2단 펼침 같은 여러 단 테마): 문단 사이 단추로 그 문단부터 다음 단으로 — 고르게 / 직접.</li>'+
+ '<li><b>흑백 판화</b>: 글을 <b>꾹(PC는 두 번)</b> 눌러 글 자리를 옮깁니다. 반대 명도로 옮기면 글자도 반전되고, ‘자동 자리’로 되돌립니다.</li>'+
+ '<li><b>이미지 나누기</b>: 문단 사이 ✂ 로 다음 장을 만들고, 다시 누르면 합칩니다. 나뉜 장은 ‹ › 나 밀어서 넘겨 봅니다.</li>'+
+ '<li><b>삭제 · 가리기 · 형광펜</b>: 도구를 고르고 글을 끌어 고르면 바로 칠합니다. 칠한 곳을 누르면 지워집니다.</li>'+
+ '<li><b>스티커</b>: 손잡이 상자로 옮기고 · 크기 · 각도를 바꿉니다. 화자 칩을 누르면 그 자리에서 프로필 사진을 바꿉니다.</li></ul>'],
+['text','텍스트 발췌',
+ '<ul>'+
+ '<li><b>입력</b>: 채팅방 통째를 서식째 붙여넣거나 MHT · HTML · Markdown · TXT 파일을 엽니다. 범위 자르기 · 파일 이름 · 글자 수.</li>'+
+ '<li><b>정리</b>: <b>지우기</b>(꾸밈 · 빈 줄 · 태그 · 표) · <b>삭제 키워드</b>(그 단어가 든 문단 — 화자 이름 · 이름표는 빼고 봄) · <b>보호 키워드</b>(어떤 정리에도 남김) · 중복 · OOC 찾기 · 따옴표 · 들여쓰기 · 프리셋.</li>'+
+ '<li><b>이름</b>: 대사마다 화자 이름 · 색. 이름 자리(위에 따로 / 대사 앞에), 이름 앞 기호, 대사 앞에일 때 <b>이름 뒤 기호</b>(<code>이름: 대사</code> · <code>이름 | 대사</code> …).</li>'+
+ '<li><b>검토</b>: 중복 답변 · OOC · 삭제 키워드가 든 문단을 남길지 지울지 고릅니다. 결과에서 문단을 누르면 화자를 바꿉니다.</li>'+
+ '<li><b>EPUB</b>: 책 정보 · 표지 · 장 나누기 · 모양을 정해 EPUB 으로. TXT · HTML · Markdown 은 결과 위 단추로.</li></ul>'],
+['ext','확장앱',
+ '<ul>'+
+ '<li>AI 채팅 사이트에서 글을 끌어 고르면 그 자리에 <b>동그란 단추</b>가 뜨고, 누르면 라벨이 펼쳐집니다 — <b>이미지 | 텍스트</b> 탭, 테마 ▼ · 프로필, <b>바로 내보내기 · 편집 · 사이트로</b>.</li>'+
+ '<li><b>범위</b>: <b>전체</b>(방 처음부터) · <b>응답 단위</b>(응답마다 <b>여기부터</b> · 그 아래 <b>여기까지</b> — 어느 쪽을 먼저 골라도 됨) · <b>직접 설정</b>(시작 · 끝 글을 드래그). 고른 범위는 <b>선택 취소</b> 전까지 라벨에 남습니다.</li>'+
+ '<li><b>스크린샷</b>: 라벨 아래 단추 → 막대에서 시작점 · 종료점, 삭제 · 가리기 · 형광펜, ⚙ 설정(배경 사진 · 위아래 · 좌우 여백 · 형광펜 색 · 자동 가림 키워드). 사이트 모습 · 글꼴 그대로 PNG 로 저장합니다.</li>'+
+ '<li><b>선택 범위 삭제</b>(wrtn 채팅 · 로판): 고른 응답을 아래(최신)부터 하나씩 지웁니다 — 멈추기 가능.</li>'+
+ '<li>라벨 ✕ 왼쪽 <b>⚙ 뷰어 설정</b>: 이 사이트의 채팅 글에만 글꼴 · 글자 크기 · 굵기.</li>'+
+ '<li>내 응답은 그 방의 유저 이름(대화 프로필)으로 넘어갑니다. 새 버전이 나오면 라벨에 <b>새 버전</b> 알림이 뜹니다.</li></ul>']
+];
 function showHelp(){
   const b=el('div','help-b');
-  b.innerHTML=
-  '<h4>기본</h4><ul>'+
-  '<li>왼쪽 <b>내용</b>에 AI 채팅에서 긁은 글을 붙여넣으면 <b>기본 테마</b>로 바로 그려집니다. <b>저장</b>으로 이미지가 됩니다(사진이 든 장은 JPG, 아니면 PNG).</li>'+
-  '<li><code>이름: 대사</code>, <code>"대사"</code> 와 지문, <code>*지문*</code>, <code>**이름 |** 대사</code> 를 읽습니다. 화자 이름이 등록한 캐릭터면 그 프로필 사진과 색이 들어갑니다.</li>'+
-  '<li>HTML 은 그대로 그립니다. <code>&lt; 보낸사람 / 시간 / 받는사람 &gt;</code> 와 <code>[ 문자 ]</code> 는 채팅, <code>&lt; 날짜 / 제목 &gt;</code> 은 메모로 읽습니다.</li>'+
-  '<li>문단 목록에서 대사/지문/속마음과 화자를 바꾸고, 문단을 빼거나 그 뒤에서 이미지를 나눌 수 있습니다.</li>'+
-  '<li>위쪽 <b>텍스트 발췌</b>: 채팅방 통째(서식째 붙여넣기 · MHT · HTML · Markdown · TXT)를 정리해 TXT · HTML · Markdown · EPUB 으로. 중복 답변 · OOC 검토, 대사마다 화자 이름 · 색, 결과에서 문단을 누르면 화자를 바꿉니다.</li></ul>'+
-  '<h4>미리보기에서</h4><ul>'+
-  '<li><b>가장자리 ＋</b>: 그 쪽에 사진 창을 더합니다. 여러 번 누르면 여러 장이 쌓입니다. 사진을 <b>꾹(PC는 두 번)</b> 누르면 폭과 자르는 위치를 고칩니다.</li>'+
-  '<li><b>비율</b>: 미리보기 위 <b>비율</b> 알약을 누르면 장 크기 손잡이와 1:1 · 4:5 · 9:16 같은 비율 단추가 뜹니다.</li>'+
-  '<li><b>흑백 판화</b>: 글을 <b>꾹(PC는 두 번)</b> 누르면 글 자리를 옮길 수 있습니다. 반대 명도로 옮기면 글자도 반전되고, ‘자동 자리’로 되돌립니다.</li>'+
-  '<li><b>이미지 나누기</b>: 문단 사이 ✂ 로 다음 장을 만들고, 다시 누르면 합칩니다. 나뉜 장은 ‹ › 나 밀어서 넘겨 봅니다.</li>'+
-  '<li><b>삭제 · 가리기 · 형광펜</b>: 도구를 고르고 글을 끌어 고르면 바로 칠합니다. 칠한 곳을 누르면 지워집니다.</li>'+
-  '<li><b>스티커</b>: 손잡이 상자로 옮기고 · 크기 · 각도를 바꿉니다. 외곽선 → 외부광선 · 그림자 순으로 깔립니다.</li>'+
-  '<li>화자 칩을 누르면 그 자리에서 프로필 사진을 바꿉니다.</li></ul>'+
-  '<h4>테마</h4><ul>'+
-  '<li>★ 로 즐겨찾기, <b>기본</b>으로 처음 쓸 테마를 정합니다. 즐겨찾기는 미리보기 위에 늘어섭니다.</li>'+
-  '<li><b>꾸미기</b>에서 바꾼 값은 그 테마 안에서만, 테마마다 기억됩니다.</li>'+
-  '<li><b>테마 편집</b>을 켜면 글상자 위치 · 여백 · 배경 · 오버레이 · 정렬(가로/세로/정가운데) · 가이드가 열립니다.</li></ul>'+
-  '<h4>강조 기호</h4><ul><li><code>**굵게**</code> <code>*기울임*</code> <code>~~취소선~~</code> <code>__밑줄__</code> <code>~~~물결~~~</code> <code>==형광==</code> <code># 제목</code> — 꾸미기에서 모양 입히기 · 기호만 지우기 · 그대로 중 고릅니다.</li></ul>';
+  /* 맨 위: 크롬 확장앱 받기 (설정 → 확장앱과 같은 zip) */
+  const ex=el('div','help-ext');
+  ex.appendChild(el('h4',null,'크롬 확장앱 <small>v'+esc(String(VERSION).split('-')[0])+'</small>'));
+  ex.appendChild(el('p',null,'AI 채팅 사이트에서 글을 끌어 고르면 라벨이 떠서 <b>바로 내보내기 · 편집 · 텍스트 발췌 · 스크린샷</b>을 그 자리에서 합니다.'));
+  const dl=el('a','btn primary sm',ico('save')+'확장앱 받기 (zip)');
+  dl.href=(/github\.io|localhost|127\.0\.0\.1/.test(location.host)?BASE:SITE_URL)+EXT_ZIP; dl.setAttribute('download','mongmongup-extension.zip');
+  const r=el('div','row wrap'); r.appendChild(dl); ex.appendChild(r);
+  ex.appendChild(el('ol',null,'<li>받은 zip 을 풉니다 (폴더는 지우지 말고 두세요).</li><li>크롬 주소창에 <code>chrome://extensions</code> → 오른쪽 위 <b>개발자 모드</b> 켜기.</li><li><b>압축해제된 확장 프로그램을 로드합니다</b> → 푼 <b>mongmongup-extension</b> 폴더를 고릅니다.</li><li>새 버전은 같은 폴더에 덮어 풀고 확장 관리 화면에서 <b>↻ 새로고침</b> — 설정 · 테마 · 사이트 규칙이 그대로 남아요.</li>'));
+  b.appendChild(ex);
+  /* 무리 탭 */
+  const ui=S.ui=S.ui||{};
+  let cur=HELP_TABS.some(t=>t[0]===ui.helpTab)?ui.helpTab:(typeof Mode!=='undefined'&&Mode.cur==='tx'?'text':'basic');
+  const tabs=el('div','help-tabs'), pane=el('div','help-pane');
+  const paint=function(){ const t=HELP_TABS.find(x=>x[0]===cur)||HELP_TABS[0]; pane.innerHTML=t[2]; };
+  tabs.appendChild(UI.seg(HELP_TABS.map(t=>[t[0],t[1]]),cur,v=>{ cur=v; ui.helpTab=v; paint(); pane.scrollTop=0; }));
+  b.appendChild(tabs); b.appendChild(pane);
+  paint();
   Modal.open({title:'먼백업 사용법',body:b,buttons:[{t:'글꼴 저작권',fn:()=>{ showLicenses(); return false; }},{t:'닫기',pri:true}]});
 }
 
