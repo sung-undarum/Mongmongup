@@ -206,8 +206,6 @@ const SEP_RE=new RegExp('^\\s*@?\\**\\s*([^\\s"“”\'‘’「」『』(\\[<#*
    기호는 글자 · 숫자 · 따옴표 · 괄호 · 흔한 문장부호가 아닌 것이면 무엇이든(이모지 포함). 지문과 헷갈리지 않게
    기호 바로 뒤에 따옴표가 와야 하고, 이름이 ‘~다’로 끝나면(문장) 이름으로 보지 않는다 */
 const SYM_SEP_RE=/^\s*([가-힣A-Za-z][^\s"“”'‘’「」『』()\[\]<>#*]{0,13}?(?:\s[가-힣A-Za-z][^\s"“”'‘’「」『』()\[\]<>#*]{0,9}?)?)\s*([^\p{L}\p{N}\s"“”'‘’「」『』«»()\[\]{}<>（）【】*#@_.,，。、!?！？…~\-–—])\uFE0F?\s*([“"「『‘'«][\s\S]*)$/u;
-/* [앱 v63 · 사용자: 이름과 대사 사이에 특수문자, 따옴표는 있을 수도 없을 수도] 같은 꼴이되 따옴표가 없어도 — 글에서 그 기호를 거듭 쓰거나 등록된 이름일 때만 인정(learnSeps) */
-const SYM_SEP_NOQ=/^\s*([가-힣A-Za-z][^\s"“”'‘’「」『』()\[\]<>#*]{0,13}?(?:\s[가-힣A-Za-z][^\s"“”'‘’「」『』()\[\]<>#*]{0,9}?)?)\s*([^\p{L}\p{N}\s"“”'‘’「」『』«»()\[\]{}<>（）【】*#@_.,，。、!?！？…~\-–—])\uFE0F?\s*(\S[\s\S]*)$/u;
 /* 막대 모양 글자는 모두 | 로 본다 (그리스 Ι · 세로줄 · 한글 ㅣ 등) */
 const BAR_LIKE=/^[|｜Ιǀ│┃∣¦ㅣ]$/;
 function okName(nm){
@@ -216,34 +214,32 @@ function okName(nm){
 }
 /* 글 전체에서 어떤 기호가 이름과 대사를 가르는지 읽는다:
    기호 바로 뒤에 따옴표가 온 적이 있거나, 같은 이름이 두 번 이상 / 이름 여럿이 그 기호를 쓰면 인정 */
-function learnSeps(lines,known){
-  const st={}, sym={};
-  known=known||[];
+const SEP_BARS=['|','｜','Ι','ǀ','│','┃','∣','¦','ㅣ'];
+function learnSeps(lines,keep){
+  const st={};
   lines.forEach(function(L){
-    const m=SEP_RE.exec(L);
-    if(m&&okName(m[1])){
-      const nm=m[1].trim(), s=st[m[2]]||(st[m[2]]={n:0,q:0,names:{},known:0});
-      s.n++; if(/^[“"「『‘'«]/.test(m[3])) s.q++; s.names[nm]=(s.names[nm]||0)+1; if(known.length&&matchName(nm,known,true)) s.known++;
-      return;
-    }
-    /* 이름 ⸾ 대사 — 따옴표 없이 쓴 특수 기호도 센다 */
-    const y=SYM_SEP_NOQ.exec(L);
-    if(y&&okName(y[1])&&!/[다요]$/.test(y[1].trim())){
-      const nm=y[1].trim(), s=sym[y[2]]||(sym[y[2]]={n:0,names:{},known:0});
-      s.n++; s.names[nm]=(s.names[nm]||0)+1; if(known.length&&matchName(nm,known,true)) s.known++;
-    }
+    let m=SEP_RE.exec(L);
+    /* 목록 밖 기호(⸾ ♡ ★ …)도 따옴표 대사가 뒤따르면 배운다 — 기억해 두면 다음엔 따옴표 없이도 */
+    if(!m||!okName(m[1])){ m=SYM_SEP_RE.exec(L); if(!m||!okName(m[1])||/[다요]$/.test(m[1].trim())) return; }
+    const nm=m[1].trim(), s=st[m[2]]||(st[m[2]]={n:0,q:0,names:{}});
+    s.n++; if(/^[“"「『‘'«]/.test(m[3])) s.q++; s.names[nm]=(s.names[nm]||0)+1;
   });
-  /* [앱 v63] 막대 꼴(| ｜ ㅣ …)은 콜론처럼 늘 이름 구분 — 따옴표가 없어도 · 한 번뿐이어도(사용자: 이름과 대사 사이 특수문자, 따옴표는 있을 수도 없을 수도).
-     칸이 여럿인 상태줄은 speakerOf 의 statusLine 이 거른다 */
-  const ok=new Set([':','：','|','｜','Ι','ǀ','│','┃','∣','¦','ㅣ']);
-  Object.keys(sym).forEach(function(k){ const s=sym[k], c=Object.keys(s.names).map(n=>s.names[n]); if(s.known||(s.n>=2&&(c.some(x=>x>=2)||c.length>=2))) ok.add(k); });
+  const ok=new Set([':','：']);
+  const kept=new Set((keep||[]).filter(s=>typeof s==='string'&&s)), fresh=[];
+  kept.forEach(s=>ok.add(s));
   /* 막대 모양끼리는 같은 기호로 센다 */
   const bar=Object.keys(st).filter(k=>BAR_LIKE.test(k));
   if(bar.length>1){ const B={n:0,q:0,names:{}}; bar.forEach(k=>{ const s=st[k]; B.n+=s.n; B.q+=s.q; Object.keys(s.names).forEach(nm=>{ B.names[nm]=(B.names[nm]||0)+s.names[nm]; }); }); bar.forEach(k=>{ st[k]=B; }); }
   Object.keys(st).forEach(function(sep){
     const s=st[sep], c=Object.keys(s.names).map(k=>s.names[k]);
-    if(s.q>=1||s.known||(s.n>=2&&(c.some(x=>x>=2)||c.length>=2))) ok.add(sep);
+    if(s.q>=1||(s.n>=2&&(c.some(x=>x>=2)||c.length>=2))) ok.add(sep);
+    /* 기억할 것: 따옴표 대사가 뒤따른 적이 있는 기호(이 글로 새로 배운 것) — 다음 글에서도 처음부터 이름 구분으로 */
+    if(s.q>=1&&sep!==':'&&sep!=='：'&&!kept.has(sep)) fresh.push(sep);
   });
+  ok.fresh=fresh;
+  /* 막대(| ｜ │ ㅣ …)는 따옴표 없이 한 번만 나와도 이름 구분 — 이 글에서 배우지 않은 막대는 ‘약하게’(speakerOf0 의 거르개를 거친다) */
+  ok.weak=new Set();
+  SEP_BARS.forEach(function(b){ if(!ok.has(b)){ ok.add(b); ok.weak.add(b); } });
   return ok;
 }
 /* 이름을 떼어 낸 대사 앞에 남은 구분 기호(| : 등)는 버린다 */
@@ -263,19 +259,24 @@ function statusLine(t){
 function speakerOf0(line,known,seps){
   let m;
   /* **이름 |** 대사   /  **이름:** 대사 */
-  m=/^\s*\*\*\s*([^*|:：\n]{1,20}?)\s*[|｜:：]?\s*\*\*\s*[|｜:：]?\s*(\S[\s\S]*)$/.exec(line);
+  m=/^\s*\*\*\s*([^*|:：\n]{1,20}?)\s*[|｜:：]?\s*\*\*\s*(?:[|｜:：]|[^\p{L}\p{N}\s"“”'‘’「」『』«»()\[\]{}<>（）【】*#@_.,，。、!?！？…~\-–—]\uFE0F?(?=\s))?\s*(\S[\s\S]*)$/u.exec(line);   /* **이름** ♡ 대사 — 굵은 이름 뒤 기호 하나도 구분 */
   if(m&&!NOT_A_NAME.test(m[1].trim())) return {who:m[1].trim(),rest:m[2]};
   m=SEP_RE.exec(line);
-  if(m&&okName(m[1])&&(seps||new Set([':','：'])).has(m[2])) return {who:m[1].trim(),rest:m[3]};
+  const sp=seps||learnSeps([]);
+  if(m&&okName(m[1])&&sp.has(m[2])){
+    /* 따옴표 없이 막대 하나뿐인 줄(이 글에서 배운 막대가 아님): 한 낱말 이름(또는 등록된 프로필)이고 ‘~다 · ~요’ 로 끝나지 않을 때만 — 지문 속 | 를 이름으로 읽지 않게 */
+    const nm=m[1].trim(), weak=sp.weak&&sp.weak.has(m[2])&&!/^[“"「『‘'«]/.test(m[3]);
+    if(!weak||((!/\s/.test(nm)||(known&&known.length&&matchName(nm,known,true)))&&!/[다요]$/.test(nm))) return {who:nm,rest:m[3]};
+  }
   /* 이름 I "대사" — 알파벳 I · l 을 막대 삼아 쓴 경우 (이름이 한글이고 바로 따옴표가 올 때만) */
   m=/^\s*([가-힣][^\s"“”'‘’「」『』]{0,13}(?:\s[가-힣][^\s"“”'‘’「」『』]{0,9})?)\s+[Il]\s+([“"「『][\s\S]*)$/.exec(line);
   if(m&&okName(m[1])) return {who:m[1].trim(),rest:m[2]};
   /* 이름 ⸾ "대사" — 이름과 대사 사이의 특수 기호 */
   m=SYM_SEP_RE.exec(line);
   if(m&&okName(m[1])&&!/[다요]$/.test(m[1].trim())) return {who:m[1].trim(),rest:m[3]};
-  /* 이름 ⸾ 대사(따옴표 없음) — 그 기호를 글에서 거듭 쓰거나 등록된 이름일 때(learnSeps 가 seps 에 넣는다) */
-  m=SYM_SEP_NOQ.exec(line);
-  if(m&&seps&&seps.has(m[2])&&okName(m[1])&&!/[다요]$/.test(m[1].trim())) return {who:m[1].trim(),rest:m[3]};
+  /* 배워 기억해 둔 목록 밖 기호(⸾ ♡ ★ …) — 따옴표가 없어도 */
+  m=/^\s*\**\s*([가-힣A-Za-z][^\s"“”'‘’「」『』()\[\]<>#*]{0,13}?(?:\s[가-힣A-Za-z][^\s"“”'‘’「」『』()\[\]<>#*]{0,9}?)?)\s*\**\s*([^\p{L}\p{N}\s"“”'‘’「」『』«»()\[\]{}<>（）【】*#@_.,，。、!?！？…])\uFE0F?\s*\**\s*(\S[\s\S]*)$/u.exec(line);
+  if(m&&sp.has(m[2])&&!(sp.weak&&sp.weak.has(m[2]))&&m[2]!==':'&&m[2]!=='：'&&okName(m[1])&&!/[다요]$/.test(m[1].trim())) return {who:m[1].trim(),rest:m[3]};
   /* [이름] 대사 */
   m=/^\s*[\[【]\s*([^\]】\n]{1,14}?)\s*[\]】]\s*(\S[\s\S]*)$/.exec(line);
   if(m&&!NOT_A_NAME.test(m[1])&&!/ooc/i.test(m[1])) return {who:m[1].trim(),rest:m[2]};
@@ -283,6 +284,9 @@ function speakerOf0(line,known,seps){
   if(known&&known.length){
     m=/^\s*(\S{1,14})\s+([“"「『][\s\S]*)$/.exec(line);
     if(m&&matchName(m[1],known)) return {who:m[1],rest:m[2]};
+    /* 등록된 프로필 이름 바로 뒤 기호 하나(무엇이든) — 따옴표가 없어도 대사 구분:  니힐 ⸾ 대사 · 니힐 ▷ 대사 · **니힐** ♡ 대사 */
+    m=/^\s*\**\s*([^\s"“”'‘’「」『』()\[\]<>#*]{1,14}(?:\s[^\s"“”'‘’「」『』()\[\]<>#*]{1,8})?)\s*\**\s*([^\p{L}\p{N}\s"“”'‘’「」『』«»()\[\]{}<>（）【】*#@_.,，。、!?！？…]{1,2})\uFE0F?\s*\**\s*(\S[\s\S]*)$/u.exec(line);
+    if(m&&matchName(m[1],known,true)) return {who:m[1].trim(),rest:m[3]};
   }
   return null;
 }
@@ -706,7 +710,7 @@ function parseTextDoc(src,opt,known){
   src=balanceStars(src);
   const mode=opt.mode&&opt.mode!=='auto'?opt.mode:detectMode(src);
   const lines=src.split('\n');
-  const seps=learnSeps(lines,known);
+  const seps=learnSeps(lines,opt.seps);
   const blocks=[];
   let gap=false,label='',once='',onceN='',onceL='';
   /* 예시로 배운 읽는 방법: rWho = 이름 줄 다음 대사가 이어지는 동안의 화자, rLast = 그 꼴로 읽은 마지막 대사(뒤 해석 줄을 붙일 자리) */
@@ -806,7 +810,7 @@ function parseTextDoc(src,opt,known){
   }
   const names=[];
   out.forEach(b=>{ if(b.who&&names.indexOf(b.who)<0) names.push(b.who); });
-  return {fmt:'text',mode:mode,blocks:makeKeys(out),names:names};
+  return {fmt:'text',mode:mode,blocks:makeKeys(out),names:names,newSeps:seps.fresh||[]};
 }
 function tagDepth(line){
   let d=0; const re=/<\s*(\/)?\s*([a-zA-Z][\w-]*)([^<>]*?)(\/)?\s*>/g; let m;

@@ -155,7 +155,7 @@ function txColor(name,role){
 function txSpeakers(items){
   const sp=TX.st.sp, known=txKnown(), story=sp.mode==='story';
   const lines=items.filter(i=>i.kind==='normal').map(i=>i.text.split('\n')[0]);
-  const seps=learnSeps(lines,known), found={};
+  const seps=learnSeps(lines,readSeps()), found={};
   /* 먼저 한 번 훑어 ‘이름: 대사’ · ■ 이름 줄 · 예시로 배운 꼴의 이름을 알아 둔다 */
   const rules=readRules();
   const offN=new Set((sp.names||[]).filter(n=>n.off).map(n=>n.name));
