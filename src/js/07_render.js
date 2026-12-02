@@ -235,6 +235,16 @@ function regionTh(f){
 
 /* 대사 따옴표 ‘자동’: 이름이나 프사가 보이는 테마는 빼고, 둘 다 안 보이면 넣는다 */
 function quoteAutoAdds(th){ return th.layout==='memo'||!(th.sp.name||th.sp.avatar); }
+/* 들여쓰기 ‘자동’: 따옴표가 저절로 붙는 테마(이름 · 프사가 안 보이는 테마)는 넣는다(정한 폭, 없으면 1em).
+   이름 · 프사가 보이는 테마는 테마 본래 폭(대개 0) — 꾸미기에서 넣기로 정했던 폭은 자동에서 쓰지 않는다.
+   넣기 = 정한 폭(없으면 1em), 빼기 = 0 */
+function indentEm(th){
+  const t=th.text||{}, m=t.indentMode||'auto', w=+t.indent||0;
+  if(m==='off') return 0;
+  if(m==='on') return w||1;
+  if(quoteAutoAdds(th)) return w||1;
+  return +(((Themes.base(th.id)||{}).text||{}).indent)||0;
+}
 function quoteStyle(th){
   if(th.dlg.quote!=='auto') return [th.dlg.quote,th.dlg.addq];
   return quoteAutoAdds(th)?['addkeep',true]:['none',false];
@@ -927,7 +937,7 @@ function setVars(page,th){
   v['--f-ui']=Fonts.stack('pretendard');
   v['--fs']=t.size+'px'; v['--lh']=t.lh; v['--ls']=(t.ls||0)+'em'; v['--fw']=t.weight||400;
   v['--c-text']=t.color;
-  v['--pgap']=t.pgap+'em'; v['--gap-blank']=t.blank+'em'; v['--indent']=(t.indent||0)+'em';
+  v['--pgap']=t.pgap+'em'; v['--gap-blank']=t.blank+'em'; v['--indent']=indentEm(th)+'em';
   /* 지문끼리 · 사진과 글 사이 여백: 행간을 늘리면 같은 비율로 늘고(테마 기본 행간 기준), 줄 사이(행간)보다 좁아지지 않는다 */
   const B0=(Themes.base(th.id)||{}).text||{}, lh0=+B0.lh||+T0.text.lh||+t.lh||1.8, lhN=+t.lh||lh0, f=lhN/lh0, lead=Math.max(0,lhN-1);
   const sc=g=>(+Math.max((+g||0)*f,lead).toFixed(4))+'em', pg=+t.pgap||0, pb=pg+(+t.blank||0);

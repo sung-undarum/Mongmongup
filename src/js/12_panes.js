@@ -523,10 +523,18 @@ async function applyTheme(id){
 /* ---------- 꾸미기 (테마 안에서 바꾸는 값 — 테마마다 기억) ---------- */
 /* '@qmode' = 대사 따옴표: 그대로 / 넣기 / 빼기 (넣기면 모양을 고른다) */
 function ovGet(p){
+  if(p==='@imode') return TH().text.indentMode||'auto';
   if(p==='@qmode'){ const q=TH().dlg.quote; return q==='auto'?'auto':q==='keep'?'keep':q==='none'?'none':'add'; }
   return getPath(TH(),p);
 }
 function ovSet(p,v,live){
+  /* '@imode' = 들여쓰기: 자동(따옴표가 붙는 테마는 넣기) / 넣기 / 빼기 — 넣기를 고르면 폭이 0 이면 1em 으로 */
+  if(p==='@imode'){
+    const id=S.doc.theme;
+    Themes.setOv(id,'text.indentMode',v);
+    if(v==='on'&&!(+TH().text.indent>0)) Themes.setOv(id,'text.indent',1);
+    Hist.commit(); scheduleRender(); refreshOvNote(); stySums(); return;
+  }
   if(p==='@qmode'){
     const id=S.doc.theme, q=TH().dlg.quote;
     if(v==='add'){ Themes.setOv(id,'dlg.quote',/^(curly|straight|corner|dcorner)$/.test(q)?q:'curly'); Themes.setOv(id,'dlg.addq',true); }
@@ -617,13 +625,15 @@ function paneStyle(){
 
   /* ── 글 ── */
   cat('글');
-  sec('text','txt','글자',t=>fontLabel(t.text.font)+' · '+t.text.size+'px · '+(ALIGN_NAMES[t.text.align]||'왼쪽'),function(b){
+  sec('text','txt','글자',t=>fontLabel(t.text.font)+' · '+t.text.size+'px · '+(ALIGN_NAMES[t.text.align]||'왼쪽')+(L==='prose'&&indentEm(t)>0?' · 들여쓰기':''),function(b){
     UI.form([
       {p:'text.font',l:'글꼴',t:'font'},
       {p:'text.size',l:'크기',t:'slider',min:10,max:80,step:1,u:'px'},
       {p:'text.lh',l:'행간',t:'slider',min:1,max:3,step:.05},
       {p:'text.pgap',l:'문단 간격',t:'slider',min:0,max:3,step:.05,u:'em'},
       {p:'text.align',l:'정렬',t:'seg',opts:[['left','왼쪽'],['center','가운데'],['right','오른쪽'],['justify','양쪽']]},
+      {p:'@imode',l:'들여쓰기',t:'seg',opts:[['auto','자동'],['on','넣기'],['off','빼기']],if:()=>L==='prose',hint:'자동: 이름 · 프사가 안 보이는(따옴표가 붙는) 테마는 넣습니다'},
+      {p:'text.indent',l:'들여쓰기 폭',t:'slider',min:.25,max:4,step:.25,u:'em',if:g=>L==='prose'&&g('@imode')==='on'},
       {p:'text.color',l:'글자 색',t:'color',extra:extra}
     ],ovGet,ovSet,b);
     more('text',b,[
