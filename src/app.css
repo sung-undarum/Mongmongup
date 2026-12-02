@@ -398,6 +398,21 @@ body.marking .pagehost .mm-page{cursor:text}
 body.marking .pagehost .mm-page *{-webkit-user-select:text;user-select:text}
 .pagehost .mm-page{-webkit-user-select:none;user-select:none}
 body.marking .pagehost .mm-hl,body.marking .pagehost .mm-mask,body.marking .pagehost .mm-del{cursor:pointer}
+/* PC: 글을 먼저 끌어 고르면 칠하기 막대 — 언제든 고를 수 있게 (스티커 · 사진은 빼고) */
+@media (hover:hover) and (pointer:fine){
+  .pagehost .mm-page .mm-box,.pagehost .mm-page .mm-box *{-webkit-user-select:text;user-select:text}
+  .pagehost .mm-page .mm-hl,.pagehost .mm-page .mm-mask,.pagehost .mm-page .mm-del{cursor:pointer}
+}
+.pagehost .mm-page img{-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
+.mkbar{position:fixed;z-index:70;display:flex;align-items:center;gap:6px;padding:6px 7px;border-radius:16px;background:var(--panel-solid);box-shadow:var(--shadow-2),0 0 0 .5px var(--fill-2);max-width:calc(100vw - 16px);flex-wrap:wrap;animation:mkin .12s ease-out}
+@keyframes mkin{from{opacity:0;transform:translateY(3px)}}
+.mkbar .dot{width:26px;height:26px;border-radius:99px;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.22);flex:0 0 26px}
+.mkbar .dot.on{box-shadow:0 0 0 2px var(--panel-solid),0 0 0 3.5px var(--ink)}
+.mkbar .dot.free{background:conic-gradient(#f66,#fc4,#6d6,#4cf,#86f,#f6c,#f66)}
+.mkbar .sep{width:1px;height:20px;background:var(--fill-2);margin:0 1px}
+.mkbar .tx{height:28px;padding:0 11px;border-radius:99px;background:var(--fill);font-size:12.5px;font-weight:600;color:var(--ink)}
+.mkbar .tx:hover{background:var(--fill-2)}
+.mkbar .tx.x{background:none;color:var(--label);padding:0 8px}
 
 /* ── 레일 안 목록 ── */
 .theme-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}

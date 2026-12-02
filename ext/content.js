@@ -38,7 +38,7 @@
   /* 라벨 색: 어둡게(기본) · 흰색 */
   function lookApply() { if (host) host.classList.toggle('light', cfg.look === 'light'); }
   loadCfg();
-  chrome.storage.onChanged.addListener((ch, area) => { if (area !== 'local') return; if (ch.settings) loadCfg(); if (ch.siterules || ch['local:ruleskip']) loadRule(); });
+  chrome.storage.onChanged.addListener((ch, area) => { if (area !== 'local') return; if (ch.settings || ch['local:update']) loadCfg(); if (ch.siterules || ch['local:ruleskip']) loadRule(); });
 
   function ui() {
     if (host) return;
@@ -83,6 +83,7 @@
       '.inp.guess{box-shadow:inset 0 0 0 1.5px #ffd43b}.r.guess{margin-top:-3px}.r.guess .dim2{line-height:1.4;padding:0 4px 0 calc(3.4em + 6px)}.dim2.warn{color:#ffd43b}' +
       ':host(.light) .inp.guess{box-shadow:inset 0 0 0 1.5px #e0a100}:host(.light) .dim2.warn{color:#b26a00}' +
       '.chip.upd{background:rgba(48,209,88,.22);color:#7ee2a0}:host(.light) .chip.upd{background:rgba(48,209,88,.16);color:#1f8a43}' +
+      '.chip.upd.ux{width:24px;padding:0;justify-content:center;margin-left:-2px;font-size:10.5px}' +
       '.r.ask{padding:2px 2px 4px;border-bottom:1px solid rgba(255,255,255,.1);margin-bottom:2px}.r.ask .dim2{flex:1 1 200px;line-height:1.4;padding:2px 4px}' +
       '.r.dimrow{margin-top:-2px}' +
       '.hint .tb{height:26px;padding:0 10px;border-radius:99px;background:rgba(255,255,255,.12);font-size:12px}.hint .tb:hover{background:rgba(255,255,255,.2)}.hint .tb.pri{background:#0a84ff}.hint .tb.x2{background:none;opacity:.7}' +
@@ -202,7 +203,11 @@
     [['img', '이미지'], ['txt', '텍스트']].forEach(t => tabs.appendChild(btn(t[1], () => { if (tabNow === t[0]) return; clipNow = clipNow || capture(); tabNow = t[0]; show(lastRect, lastRanged, true); }, tabNow === t[0] ? 'on' : '')));
     top.appendChild(tabs);
     top.appendChild(el2('span', 'sp'));
-    if (cfg.update) { const u = btn('새 버전 ' + cfg.update, () => { try { chrome.runtime.sendMessage({ type: 'open-update' }); } catch (e) { } hide(); }, 'chip upd'); u.title = '확장앱 새 버전이 있어요 — 눌러서 받는 법 보기'; top.appendChild(u); }
+    if (cfg.update) {
+      const u = btn('새 버전 ' + cfg.update, () => { try { chrome.runtime.sendMessage({ type: 'open-update' }); } catch (e) { } hide(); }, 'chip upd'); u.title = '확장앱 새 버전이 있어요 — 눌러서 받는 법 보기'; top.appendChild(u);
+      /* ✕: 이 판 알림은 그만 (더 새 판이 나오면 다시) */
+      const ux = btn('✕', async () => { cfg.update = ''; u.remove(); ux.remove(); try { await chrome.runtime.sendMessage({ type: 'update-dismiss' }); } catch (e) { } }, 'chip upd ux'); ux.title = '새 버전 알림 닫기'; top.appendChild(ux);
+    }
     top.appendChild(btn('✕', hide, 'x'));
     if (!isCrack && (!rule || rule.partial) && !ruleSkip) {   /* 처음 온 채팅 사이트: 응답 나뉨 · 방제 · 이름 받는 법을 알려 달라고 (한 번) */
       const o = row('ask');

@@ -102,7 +102,7 @@ const Picker={
   open:function(opts){
     const p=this.build();
     const c=parseColor(opts.value||'#000000');
-    this.st=Object.assign(rgbToHsv(c.r,c.g,c.b),{a:opts.alpha?c.a:1,alpha:!!opts.alpha,fn:opts.onInput,anchor:opts.anchor,start:opts.value});
+    this.st=Object.assign(rgbToHsv(c.r,c.g,c.b),{a:opts.alpha?c.a:1,alpha:!!opts.alpha,fn:opts.onInput,anchor:opts.anchor,start:opts.value,onClose:opts.onClose||null});   /* onClose: 닫을 때 (골라 닫은 색으로 칠하기 등) */
     $('.cp-alpha',p).hidden=!opts.alpha;
     const sw=$('.cp-sw',p); sw.innerHTML='';
     const self=this;
