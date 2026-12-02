@@ -451,6 +451,14 @@ body.marking .pagehost .mm-hl,body.marking .pagehost .mm-mask,body.marking .page
 .rule-l{display:grid;grid-template-columns:3.6em 1fr;gap:6px;line-height:1.5;color:var(--ink-2)}.rule-l>span:first-child{color:var(--label);font-weight:650}.rule-l i{font-style:normal;color:var(--label)}
 .rule-json{width:100%;min-height:300px;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre;resize:vertical}
 .blist-bar{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+/* 괄호 글 빼기 */
+.brk-list{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.brk-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:var(--fill)}
+.brk-row.on{box-shadow:inset 0 0 0 1.5px var(--accent)}
+.brk-row .bk{flex:0 0 auto;min-width:44px;font-size:15px;letter-spacing:.06em;text-align:center}
+.brk-row .tx2{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
+.brk-row .tx2 .n{font-size:12.5px;font-weight:650}
+.brk-row .tx2 small{font-size:11.5px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .blist-tip{margin:-2px 0 8px}
 .bitem.pickable .tx{cursor:pointer}
 .bitem.sel{background:var(--accent-soft);box-shadow:inset 0 0 0 1.5px var(--accent)}

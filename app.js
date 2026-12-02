@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.12.1-df989d3d (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.12.2-93c6fac4 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.12.1-df989d3d';
+const VERSION='1.12.2-93c6fac4';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -617,11 +617,63 @@ function stripNoise(src,opt){
   const MODE=/^\s*(?:[\[【(]?[^\s|｜:：\]】)]{1,14}[\]】)]?\s*)?[|｜:：]{1,2}\s*[:：]?\s*(대화|지문|상황|나레이션|행동|생각|독백|묘사|서술|대사)\s*$/;
   const drop=[MODE,/^\s*(ooc\s*원본|원본|채팅\s*내역|메모\s*내역|메모장\s*내역|출력\s*내용|실제\s*출력(\s*내용)?)\s*[:：]?\s*$/i,/^\s*\/?\s*박스\s*생성\s*금지\s*\]?\s*$/];
   s=s.replace(/(["”」』])[ \t]*[:：][ \t]*(대화|지문|상황|나레이션|행동|생각|독백|묘사|서술|대사)[ \t]*$/gm,'$1');
-  return s.split('\n').filter(function(L){
+  s=s.split('\n').filter(function(L){
     if(opt.status!==false && /[📆🕜🏙🚪⏰🗓]/.test(L)&&L.indexOf('|')>=0) return false;
     for(let i=0;i<drop.length;i++) if(drop[i].test(L)) return false;
     return true;
   }).join('\n');
+  if(Array.isArray(opt.brk)&&opt.brk.length) s=stripBrk(s,opt.brk);
+  return s;
+}
+/* ---------- 괄호 글 빼기 (문단 목록에서 고른 괄호 모양) ----------
+   [상태창] · (속삭이며) 처럼 괄호 안에 든 글을 문단에서 뺀다 — 원본 글은 그대로(다시 끄면 돌아온다).
+   별표 *지문* · 대사 따옴표는 해당 없음. 줄 앞의 [이름] 화자 표시와 마크다운 링크 [글](주소)는 남긴다.
+   ASCII < > 는 채팅 머리(<보낸 사람 / 시간>) 꼴이라 넣지 않는다 */
+const BRK={sq:['[',']'],paren:['(',')'],fparen:['（','）'],lent:['【','】'],tort:['〔','〕'],curly:['{','}'],dang:['《','》'],ang:['〈','〉'],fsq:['［','］']};
+const BRK_LABEL={sq:'[ ]',paren:'( )',fparen:'（ ）',lent:'【 】',tort:'〔 〕',curly:'{ }',dang:'《 》',ang:'〈 〉',fsq:'［ ］'};
+const reEsc=s=>s.replace(/[\\^$.*+?()[\]{}|]/g,'\\$&');
+function brkSpans(line,k){
+  const p=BRK[k]; if(!p) return [];
+  const o=reEsc(p[0]), c=reEsc(p[1]);
+  const re=new RegExp(o+'[^'+o+c+'\\n]{0,400}'+c,'g'), out=[];
+  let tagEnd=-1;
+  if(k==='sq'||k==='lent'){
+    const t=/^\s*[\[【]\s*([^\]】\n]{1,14}?)\s*[\]】]\s*\S/.exec(line);
+    if(t&&!NOT_A_NAME.test(t[1])&&!/ooc/i.test(t[1])) tagEnd=line.indexOf(p[1])+1;   /* [이름] 대사 — 화자 표시 */
+  }
+  let m;
+  while((m=re.exec(line))){
+    const a=m.index, z=a+m[0].length;
+    if(tagEnd>0&&z<=tagEnd) continue;
+    if(k==='sq'&&line[z]==='(') continue;                 /* [글](주소) */
+    if(k==='paren'&&a>0&&line[a-1]===']') continue;
+    out.push([a,z,m[0]]);
+  }
+  return out;
+}
+function stripBrk(s,kinds){
+  return s.split('\n').map(function(L){
+    if(!L.trim()) return L;
+    let x=L;
+    kinds.forEach(function(k){ const sp=brkSpans(x,k); for(let i=sp.length-1;i>=0;i--) x=x.slice(0,sp[i][0])+x.slice(sp[i][1]); });
+    if(x===L) return L;
+    x=x.replace(/[ \t]{2,}/g,' ').replace(/^[ \t]+|[ \t]+$/g,'').replace(/\*\*(\s*)\*\*/g,'$1').replace(/(^|[^*])\*\s*\*(?!\*)/g,'$1')
+      .replace(/(^|\s)(\*{1,2})\s+(?=\S)/g,'$1$2').replace(/(\S)\s+(\*{1,2})(?=\s|$)/g,'$1$2');   /* 빠진 자리 옆 별표 안쪽 빈칸 */
+    return /^[\s*_~]*$/.test(x)?null:x;   /* 괄호 글뿐이던 줄은 통째로 */
+  }).filter(L=>L!==null).join('\n');
+}
+/* 글에 든 괄호 모양마다 몇 곳 · 보기 */
+function brkCount(raw){
+  const out={};
+  String(raw||'').split('\n').forEach(function(L){
+    if(L.indexOf('<')>=0&&/<\/?[a-z][^>]*>/i.test(L)) L=L.replace(/<[^>]+>/g,' ');
+    Object.keys(BRK).forEach(function(k){
+      const sp=brkSpans(L,k); if(!sp.length) return;
+      const o=out[k]=out[k]||{n:0,ex:[]};
+      o.n+=sp.length; sp.forEach(s=>{ if(o.ex.length<3) o.ex.push(s[2].slice(0,40)); });
+    });
+  });
+  return out;
 }
 
 /* ---------- 대사 / 지문 / 속마음 나누기 ---------- */
@@ -2515,7 +2567,7 @@ function parseFor(doc){
   const rules=readRules();
   const k=doc.raw.length+'|'+hash(doc.raw)+'|'+JSON.stringify(p)+'|'+Chars.sig()+'|'+rulesSig(rules);
   if(PCache.k===k) return PCache.v;
-  const v=parseDoc(doc.raw,{fmt:p.fmt,mode:p.mode,split:p.lines,thought:p.thought,details:p.details,ooc:p.ooc,md:p.md,known:known,rules:rules});
+  const v=parseDoc(doc.raw,{fmt:p.fmt,mode:p.mode,split:p.lines,thought:p.thought,details:p.details,ooc:p.ooc,md:p.md,brk:p.brk,known:known,rules:rules});
   PCache={k:k,v:v};
   return v;
 }
@@ -6769,6 +6821,38 @@ function bulkSpeakers(){
   body.appendChild(list);
   M=Modal.open({title:'화자 일괄 바꾸기',body:body,cls:'small',buttons:[{t:'닫기'}]});
 }
+/* 괄호 글 빼기: 글에 든 괄호 모양마다 켜고 끈다 — 원본 글은 그대로 (doc.parse.brk) */
+function brkPick(){
+  const body=el('div','pp brk');
+  body.appendChild(el('div','hint bulk-sub','고른 괄호 안에 든 글을 문단에서 뺍니다. 원본 글은 그대로라 다시 끄면 돌아와요. 별표 <b>*지문*</b> · 대사 따옴표는 해당 없고, 줄 앞의 <b>[이름]</b> 화자 표시는 남깁니다.'));
+  const list=el('div','brk-list');
+  const paint=function(){
+    list.innerHTML='';
+    const bk=brkCount(S.doc.raw), onK=new Set((S.doc.parse&&S.doc.parse.brk)||[]);
+    const ks=Object.keys(BRK).filter(k=>bk[k]||onK.has(k));
+    if(!ks.length){ list.appendChild(el('div','hint','괄호 안에 든 글이 없습니다.')); return; }
+    ks.forEach(function(k){
+      const r=el('div','brk-row'+(onK.has(k)?' on':''));
+      r.appendChild(el('b','bk',esc(BRK_LABEL[k])));
+      const tx=el('div','tx2');
+      tx.appendChild(el('span','n',(bk[k]?bk[k].n:0)+'곳'));
+      tx.appendChild(el('small',null,((bk[k]&&bk[k].ex)||[]).map(esc).join(' · ')));
+      r.appendChild(tx);
+      r.appendChild(UI.toggle(onK.has(k),function(v){
+        change(function(d){
+          d.parse=d.parse||{};
+          const s=new Set(d.parse.brk||[]); if(v) s.add(k); else s.delete(k);
+          if(s.size) d.parse.brk=Object.keys(BRK).filter(x=>s.has(x)); else delete d.parse.brk;
+        },{panes:['content']});
+        r.classList.toggle('on',v);
+      }));
+      list.appendChild(r);
+    });
+  };
+  paint();
+  body.appendChild(list);
+  Modal.open({title:'괄호 글 빼기',body:body,cls:'small',buttons:[{t:'닫기'}]});
+}
 function paneContentList(){
   const g=$('#blockList'); if(!g) return;
   const b=$('.grp-b',g); b.innerHTML='';
@@ -6780,6 +6864,12 @@ function paneContentList(){
   const bar=el('div','blist-bar');
   bar.appendChild(UI.btn('화자 일괄 바꾸기',()=>bulkSpeakers(),'ghost sm'));
   bar.appendChild(UI.btn(BSel.on?'고르기 끝':'골라서 화자 지정',()=>{ BSel.on=!BSel.on; BSel.keys.clear(); BSel.last=null; paneContentList(); },'sm '+(BSel.on?'primary':'ghost')));
+  /* 괄호 글 빼기: 글에 괄호 안 글이 있을 때 — 고른 괄호 모양만 */
+  { const bk=brkCount(doc.raw), onK=(doc.parse&&doc.parse.brk)||[];
+    if(Object.keys(bk).length||onK.length){
+      const t=UI.btn(onK.length?'괄호 글 빼는 중 · '+onK.map(k=>BRK_LABEL[k]).join(' '):'괄호 글 빼기',()=>brkPick(),'sm '+(onK.length?'primary':'ghost'));
+      t.title='[ ] · ( ) 처럼 괄호 안에 든 글을 문단에서 빼기 (별표 지문 · 대사 따옴표는 해당 없음)'; bar.appendChild(t);
+    } }
   b.appendChild(bar);
   let selBar=null;
   const selPaint=function(){

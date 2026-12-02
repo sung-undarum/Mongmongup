@@ -219,6 +219,38 @@ function bulkSpeakers(){
   body.appendChild(list);
   M=Modal.open({title:'화자 일괄 바꾸기',body:body,cls:'small',buttons:[{t:'닫기'}]});
 }
+/* 괄호 글 빼기: 글에 든 괄호 모양마다 켜고 끈다 — 원본 글은 그대로 (doc.parse.brk) */
+function brkPick(){
+  const body=el('div','pp brk');
+  body.appendChild(el('div','hint bulk-sub','고른 괄호 안에 든 글을 문단에서 뺍니다. 원본 글은 그대로라 다시 끄면 돌아와요. 별표 <b>*지문*</b> · 대사 따옴표는 해당 없고, 줄 앞의 <b>[이름]</b> 화자 표시는 남깁니다.'));
+  const list=el('div','brk-list');
+  const paint=function(){
+    list.innerHTML='';
+    const bk=brkCount(S.doc.raw), onK=new Set((S.doc.parse&&S.doc.parse.brk)||[]);
+    const ks=Object.keys(BRK).filter(k=>bk[k]||onK.has(k));
+    if(!ks.length){ list.appendChild(el('div','hint','괄호 안에 든 글이 없습니다.')); return; }
+    ks.forEach(function(k){
+      const r=el('div','brk-row'+(onK.has(k)?' on':''));
+      r.appendChild(el('b','bk',esc(BRK_LABEL[k])));
+      const tx=el('div','tx2');
+      tx.appendChild(el('span','n',(bk[k]?bk[k].n:0)+'곳'));
+      tx.appendChild(el('small',null,((bk[k]&&bk[k].ex)||[]).map(esc).join(' · ')));
+      r.appendChild(tx);
+      r.appendChild(UI.toggle(onK.has(k),function(v){
+        change(function(d){
+          d.parse=d.parse||{};
+          const s=new Set(d.parse.brk||[]); if(v) s.add(k); else s.delete(k);
+          if(s.size) d.parse.brk=Object.keys(BRK).filter(x=>s.has(x)); else delete d.parse.brk;
+        },{panes:['content']});
+        r.classList.toggle('on',v);
+      }));
+      list.appendChild(r);
+    });
+  };
+  paint();
+  body.appendChild(list);
+  Modal.open({title:'괄호 글 빼기',body:body,cls:'small',buttons:[{t:'닫기'}]});
+}
 function paneContentList(){
   const g=$('#blockList'); if(!g) return;
   const b=$('.grp-b',g); b.innerHTML='';
@@ -230,6 +262,12 @@ function paneContentList(){
   const bar=el('div','blist-bar');
   bar.appendChild(UI.btn('화자 일괄 바꾸기',()=>bulkSpeakers(),'ghost sm'));
   bar.appendChild(UI.btn(BSel.on?'고르기 끝':'골라서 화자 지정',()=>{ BSel.on=!BSel.on; BSel.keys.clear(); BSel.last=null; paneContentList(); },'sm '+(BSel.on?'primary':'ghost')));
+  /* 괄호 글 빼기: 글에 괄호 안 글이 있을 때 — 고른 괄호 모양만 */
+  { const bk=brkCount(doc.raw), onK=(doc.parse&&doc.parse.brk)||[];
+    if(Object.keys(bk).length||onK.length){
+      const t=UI.btn(onK.length?'괄호 글 빼는 중 · '+onK.map(k=>BRK_LABEL[k]).join(' '):'괄호 글 빼기',()=>brkPick(),'sm '+(onK.length?'primary':'ghost'));
+      t.title='[ ] · ( ) 처럼 괄호 안에 든 글을 문단에서 빼기 (별표 지문 · 대사 따옴표는 해당 없음)'; bar.appendChild(t);
+    } }
   b.appendChild(bar);
   let selBar=null;
   const selPaint=function(){
