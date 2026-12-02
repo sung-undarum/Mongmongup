@@ -132,10 +132,24 @@ async function checkUpdate(force) {
   let latest = u.latest || '';
   try { const r = await fetch(UPD_URL + 'manifest.json?t=' + Date.now(), { cache: 'no-store' }); if (r.ok) latest = (await r.json()).version || latest; } catch (e) { /* 오프라인 */ }
   const mine = chrome.runtime.getManifest().version;
-  const v = { t: Date.now(), latest, mine, newer: !!latest && verNewer(latest, mine) };
+  /* seen: 팝업에서 본 판(아이콘의 NEW 를 지움) · hide: ✕ 로 닫은 판(알림을 다시 띄우지 않음) — 더 새 판이 나오면 다시 */
+  const v = { t: Date.now(), latest, mine, newer: !!latest && verNewer(latest, mine), seen: u.seen || '', hide: u.hide || '' };
   await chrome.storage.local.set({ 'local:update': v });
-  try { await chrome.action.setBadgeText({ text: v.newer ? 'NEW' : '' }); if (v.newer) await chrome.action.setBadgeBackgroundColor({ color: '#30d158' }); } catch (e) { }
+  await updBadge(v);
   return v;
+}
+async function updBadge(v) {
+  const on = !!(v && v.newer && v.seen !== v.latest && v.hide !== v.latest);
+  try { await chrome.action.setBadgeText({ text: on ? 'NEW' : '' }); if (on) await chrome.action.setBadgeBackgroundColor({ color: '#30d158' }); } catch (e) { }
+}
+/* 알림을 봤다(seen) · 닫았다(hide) */
+async function updMark(k) {
+  const o = await chrome.storage.local.get('local:update'), u = o['local:update'] || {};
+  if (!u.latest) return u;
+  u[k] = u.latest; if (k === 'hide') u.seen = u.latest;
+  await chrome.storage.local.set({ 'local:update': u });
+  await updBadge(u);
+  return u;
 }
 let analyzeFresh = 0;
 /* ---------- 메시지 ---------- */
@@ -149,10 +163,12 @@ async function handle(msg, sender) {
     case 'labels': {
       const X = await extSettings();
       let up = null; try { up = await checkUpdate(false); } catch (e) { up = null; }
-      return { enabled: X.enabled, labels: X.labels, pick: X.quickPick !== false, favs: X.favList || [], quickTheme: X.quickTheme || '', look: X.labelLook === 'light' ? 'light' : 'dark', update: up && up.newer ? up.latest : '' };
+      return { enabled: X.enabled, labels: X.labels, pick: X.quickPick !== false, favs: X.favList || [], quickTheme: X.quickTheme || '', look: X.labelLook === 'light' ? 'light' : 'dark', update: up && up.newer && up.hide !== up.latest ? up.latest : '' };
     }
     case 'update-check': return await checkUpdate(!!msg.force);
-    case 'open-update': await chrome.tabs.create({ url: chrome.runtime.getURL('index.html?mode=manage#update') }); return true;
+    case 'update-seen': return await updMark('seen');
+    case 'update-dismiss': return await updMark('hide');
+    case 'open-update': await updMark('seen'); await chrome.tabs.create({ url: chrome.runtime.getURL('index.html?mode=manage#update') }); return true;
     case 'plan': {   /* 긴 글이면 어디서 나눌지 미리 재 본다 */
       const X = await extSettings();
       const clip = Object.assign({}, msg.clip, { theme: msg.theme || X.quickTheme || '' });

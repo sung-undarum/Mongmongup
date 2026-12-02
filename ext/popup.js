@@ -35,11 +35,14 @@
   /* 새 판이 사이트에 올라와 있으면 */
   try {
     const u = await chrome.runtime.sendMessage({ type: 'update-check' });
-    if (u && u.newer) {
+    if (u && u.newer && u.hide !== u.latest) {
       const b = $('#upd'); b.hidden = false;
-      b.innerHTML = '<b>새 버전 ' + u.latest + '</b> 이 있어요 (지금 ' + u.mine + ')<br><a id="updZip">zip 받기</a><a id="updHow">받는 법</a>';
+      b.innerHTML = '<button class="x" id="updX" title="이 알림 닫기 (더 새 판이 나오면 다시 알려요)" aria-label="닫기">✕</button><b>새 버전 ' + u.latest + '</b> 이 있어요 (지금 ' + u.mine + ')<br><a id="updZip">zip 받기</a><a id="updHow">받는 법</a>';
       $('#updZip').onclick = () => chrome.tabs.create({ url: 'https://sung-undarum.github.io/Mongmongup/dist/mongmongup-extension.zip' });
       $('#updHow').onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL('index.html?mode=manage#update') });
+      $('#updX').onclick = async () => { b.hidden = true; try { await chrome.runtime.sendMessage({ type: 'update-dismiss' }); } catch (e) { } };
+      /* 팝업에서 봤으니 아이콘의 NEW 는 지운다 (알림은 ✕ 를 누를 때까지 여기 남음) */
+      chrome.runtime.sendMessage({ type: 'update-seen' }).catch(() => {});
     }
   } catch (e) { /* 오프라인 */ }
   $('#app').onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL('index.html') });
