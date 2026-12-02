@@ -51,6 +51,16 @@ function paneContent(){
   on(ta,'input',()=>{ srcTyping=true; upd(); });
   box.appendChild(ta);
   const acts=el('div','src-acts');
+  /* 맨 왼쪽: 줄글로 간주 — 켜면 대사 · 지문을 나누지 않고 글 그대로(줄바꿈 그대로, 별표만 걷기). 글마다 기억 */
+  { const pw=el('label','prose-tg');
+    pw.appendChild(UI.toggle(!!(doc.parse&&doc.parse.prose),function(v){
+      change(d=>{ d.parse=d.parse||{}; if(v) d.parse.prose=true; else delete d.parse.prose; });
+      paneContentList(); srcHead();
+      toast(v?'줄글로 읽습니다 — 대사 · 지문을 나누지 않고 글 그대로(별표만 걷음)':'대사 · 지문을 다시 나눠 읽습니다');
+    }));
+    pw.appendChild(el('span',null,'줄글로 간주'));
+    pw.title='켜면 대사 · 지문 · 화자를 나누지 않고 붙여넣은 글 그대로 — 줄바꿈은 그대로, 별표(*)만 걷습니다';
+    acts.appendChild(pw); }
   acts.appendChild(UI.btn(ico('paste')+'붙여넣기',()=>pasteFromClipboard(),'ghost sm'));
   acts.appendChild(UI.btn(ico('file')+'파일 열기',async()=>{ const f=await pickFile('.txt,.html,.htm,.md,text/*'); if(!f) return; const t=await readFile(f,'text'); loadText(t,f.name.replace(/\.[^.]+$/,'')); },'ghost sm'));
   acts.appendChild(UI.btn('새로 시작',async()=>{ if(S.doc.raw&&!(await Modal.confirm('새로 시작할까요?','지금 글과 표시 · 스티커 · 나누기를 비웁니다. (되돌리기로 살릴 수 있습니다)','비우기'))) return; srcSnap(); if(typeof XHist!=='undefined') await XHist.touchNow(); const t=S.doc.theme, ts=S.doc.themeSet; S.doc=newDoc(''); S.doc.theme=t; S.doc.themeSet=ts; S.page=0; saveDoc(); Hist.commit(); refreshAll(); },'ghost sm'));

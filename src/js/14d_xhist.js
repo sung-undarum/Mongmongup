@@ -22,7 +22,7 @@ const XHist={
   /* 지금 글을 모음에 (고칠 때마다 — 같은 발췌는 마지막 판으로 덮어씀) */
   touch:debounce(function(){ XHist.saveNow(); },1500),
   saveNow:async function(){
-    if(ENV.offscreen||ENV.popup) return;
+    if(ENV.offscreen) return;   /* 확장앱 편집 창에서 고친 발췌도 📁 모음에 (사이트와 같게) */
     const d=S.doc; if(!d||!d.id||!String(d.raw||'').trim()) return;
     /* 지금 판을 바로 찍어 둔다 — 기다리는 사이 글이 통째로 바뀌어도(새 글 붙여넣기) 앞 발췌는 앞 글 그대로 */
     const e=XHist.entry(d);

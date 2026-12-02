@@ -34,7 +34,7 @@
   };
   /* 새 판이 사이트에 올라와 있으면 */
   try {
-    const u = await chrome.runtime.sendMessage({ type: 'update-check' });
+    const u = await chrome.runtime.sendMessage({ type: 'update-check', force: true });   /* 팝업을 열 때는 늘 새로 */
     if (u && u.newer && u.hide !== u.latest) {
       const b = $('#upd'); b.hidden = false;
       b.innerHTML = '<button class="x" id="updX" title="이 알림 닫기 (더 새 판이 나오면 다시 알려요)" aria-label="닫기">✕</button><b>새 버전 ' + u.latest + '</b> 이 있어요 (지금 ' + u.mine + ')<br><a id="updZip">zip 받기</a><a id="updHow">받는 법</a>';

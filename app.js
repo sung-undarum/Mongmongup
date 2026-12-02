@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.1-a03d1dfb (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.3-7a5a1ae8 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.1-a03d1dfb';
+const VERSION='1.13.3-7a5a1ae8';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -1227,9 +1227,24 @@ function makeKeys(blocks){
 }
 
 /* opt: {fmt, split:'line'|'blank', mode:'auto'|'quote'|'asterisk'|'none', thought, details, ooc, known:[chars], rules:[예시로 배운 읽는 방법]} */
+/* 줄글로 간주(내용 칸의 켬/끔): 대사 · 지문 · 화자를 가르지 않고 글 그대로 — 줄마다 문단(빈 줄은 문단 사이),
+   별표(*)만 걷는다. 이름 · 따옴표 · 뜻풀이 · OOC 걷기 같은 읽기는 하지 않는다 */
+function parseProse(raw,opt){
+  let s=String(raw||'');
+  if(/data-rofan-export|class=["']rofan-block/.test(s)||(/^\s*</.test(s)&&/<\/(p|div|span|em|br)\b/i.test(s))) s=htmlToMarked(s);
+  s=s.replace(/\*+/g,'');
+  const blocks=[]; let gap=false;
+  s.split('\n').forEach(function(L){
+    const t=L.trim();
+    if(!t){ gap=blocks.length>0; return; }
+    blocks.push({type:'p',kind:'x',who:'',text:t,segs:[{k:'x',s:t}],gap:gap,explicit:false,lead:''}); gap=false;
+  });
+  return {fmt:'text',mode:'none',prose:true,blocks:makeKeys(blocks),names:[]};
+}
 function parseDoc(raw,opt){
   opt=opt||{};
   raw=String(raw||'').replace(/\r\n?/g,'\n').replace(/ /g,' ');
+  if(opt.prose) return parseProse(raw,opt);   /* 줄글로 간주 */
   if(opt.fmt!=='html') raw=splitHeads(raw);
   let fmt=opt.fmt&&opt.fmt!=='auto'?opt.fmt:detectFmt(raw);
   const known=opt.known||[];
@@ -2575,7 +2590,7 @@ function parseFor(doc){
   const rules=readRules();
   const k=doc.raw.length+'|'+hash(doc.raw)+'|'+JSON.stringify(p)+'|'+Chars.sig()+'|'+rulesSig(rules);
   if(PCache.k===k) return PCache.v;
-  const v=parseDoc(doc.raw,{fmt:p.fmt,mode:p.mode,split:p.lines,thought:p.thought,details:p.details,ooc:p.ooc,md:p.md,brk:p.brk,known:known,rules:rules});
+  const v=parseDoc(doc.raw,{fmt:p.fmt,mode:p.mode,split:p.lines,thought:p.thought,details:p.details,ooc:p.ooc,md:p.md,brk:p.brk,prose:p.prose,known:known,rules:rules});
   PCache={k:k,v:v};
   return v;
 }
@@ -6687,6 +6702,16 @@ function paneContent(){
   on(ta,'input',()=>{ srcTyping=true; upd(); });
   box.appendChild(ta);
   const acts=el('div','src-acts');
+  /* 맨 왼쪽: 줄글로 간주 — 켜면 대사 · 지문을 나누지 않고 글 그대로(줄바꿈 그대로, 별표만 걷기). 글마다 기억 */
+  { const pw=el('label','prose-tg');
+    pw.appendChild(UI.toggle(!!(doc.parse&&doc.parse.prose),function(v){
+      change(d=>{ d.parse=d.parse||{}; if(v) d.parse.prose=true; else delete d.parse.prose; });
+      paneContentList(); srcHead();
+      toast(v?'줄글로 읽습니다 — 대사 · 지문을 나누지 않고 글 그대로(별표만 걷음)':'대사 · 지문을 다시 나눠 읽습니다');
+    }));
+    pw.appendChild(el('span',null,'줄글로 간주'));
+    pw.title='켜면 대사 · 지문 · 화자를 나누지 않고 붙여넣은 글 그대로 — 줄바꿈은 그대로, 별표(*)만 걷습니다';
+    acts.appendChild(pw); }
   acts.appendChild(UI.btn(ico('paste')+'붙여넣기',()=>pasteFromClipboard(),'ghost sm'));
   acts.appendChild(UI.btn(ico('file')+'파일 열기',async()=>{ const f=await pickFile('.txt,.html,.htm,.md,text/*'); if(!f) return; const t=await readFile(f,'text'); loadText(t,f.name.replace(/\.[^.]+$/,'')); },'ghost sm'));
   acts.appendChild(UI.btn('새로 시작',async()=>{ if(S.doc.raw&&!(await Modal.confirm('새로 시작할까요?','지금 글과 표시 · 스티커 · 나누기를 비웁니다. (되돌리기로 살릴 수 있습니다)','비우기'))) return; srcSnap(); if(typeof XHist!=='undefined') await XHist.touchNow(); const t=S.doc.theme, ts=S.doc.themeSet; S.doc=newDoc(''); S.doc.theme=t; S.doc.themeSet=ts; S.page=0; saveDoc(); Hist.commit(); refreshAll(); },'ghost sm'));
@@ -12329,7 +12354,7 @@ const XHist={
   /* 지금 글을 모음에 (고칠 때마다 — 같은 발췌는 마지막 판으로 덮어씀) */
   touch:debounce(function(){ XHist.saveNow(); },1500),
   saveNow:async function(){
-    if(ENV.offscreen||ENV.popup) return;
+    if(ENV.offscreen) return;   /* 확장앱 편집 창에서 고친 발췌도 📁 모음에 (사이트와 같게) */
     const d=S.doc; if(!d||!d.id||!String(d.raw||'').trim()) return;
     /* 지금 판을 바로 찍어 둔다 — 기다리는 사이 글이 통째로 바뀌어도(새 글 붙여넣기) 앞 발췌는 앞 글 그대로 */
     const e=XHist.entry(d);
@@ -12818,7 +12843,6 @@ async function boot(){
   wire();
   let tab='content'; try{ tab=localStorage.getItem('mm.tab')||'content'; }catch(e){}
   if(ENV.manage) tab='settings';
-  if(ENV.popup&&tab==='settings') tab='style';
   setTab(tab);
   refreshAll();
   saveDoc();
@@ -12833,7 +12857,7 @@ async function boot(){
     if(lib.siterules&&!ENV.offscreen) Backup.auto();   /* 확장앱이 새로 배운 사이트 규칙도 깃헙에 */
   });
   Store.after=()=>Backup.auto();
-  if(!ENV.popup) setTimeout(()=>Backup.visit(),1200);
+  setTimeout(()=>Backup.visit(),1200);   /* 확장앱 편집 창도 사이트처럼 들어올 때 깃헙 확인 */
   if(ENV.manage){
     if(/save/.test(location.hash)){ const g=$$('.sv-row')[0]; if(g) g.scrollIntoView({block:'center'}); }
     else if(/rules/.test(location.hash)){ const g=$('#rulesGrp'); if(g){ g.classList.add('open'); g.scrollIntoView(); } }
@@ -12843,7 +12867,6 @@ async function boot(){
 }
 function wire(){
   $$('#tabs button').forEach(b=>on(b,'click',()=>setTab(b.getAttribute('data-tab'))));
-  if(ENV.popup){ const st=$('#tabs [data-tab="style"]'); if(st) st.textContent='간단 편집'; }
   on($('#btnRailL'),'click',()=>{ document.body.classList.toggle('rail-l-off'); requestAnimationFrame(()=>{ if(Preview.page){ Preview.fit(); Preview.overlays(); } }); });
   on($('#btnUndo'),'click',()=>Hist.undo()); on($('#btnRedo'),'click',()=>Hist.redo());
   /* 폰: 배율 줄 왼쪽 같은 줄의 되돌리기 · 다시 실행 (상단 줄에는 자리가 없다) */

@@ -642,9 +642,24 @@ function makeKeys(blocks){
 }
 
 /* opt: {fmt, split:'line'|'blank', mode:'auto'|'quote'|'asterisk'|'none', thought, details, ooc, known:[chars], rules:[예시로 배운 읽는 방법]} */
+/* 줄글로 간주(내용 칸의 켬/끔): 대사 · 지문 · 화자를 가르지 않고 글 그대로 — 줄마다 문단(빈 줄은 문단 사이),
+   별표(*)만 걷는다. 이름 · 따옴표 · 뜻풀이 · OOC 걷기 같은 읽기는 하지 않는다 */
+function parseProse(raw,opt){
+  let s=String(raw||'');
+  if(/data-rofan-export|class=["']rofan-block/.test(s)||(/^\s*</.test(s)&&/<\/(p|div|span|em|br)\b/i.test(s))) s=htmlToMarked(s);
+  s=s.replace(/\*+/g,'');
+  const blocks=[]; let gap=false;
+  s.split('\n').forEach(function(L){
+    const t=L.trim();
+    if(!t){ gap=blocks.length>0; return; }
+    blocks.push({type:'p',kind:'x',who:'',text:t,segs:[{k:'x',s:t}],gap:gap,explicit:false,lead:''}); gap=false;
+  });
+  return {fmt:'text',mode:'none',prose:true,blocks:makeKeys(blocks),names:[]};
+}
 function parseDoc(raw,opt){
   opt=opt||{};
   raw=String(raw||'').replace(/\r\n?/g,'\n').replace(/ /g,' ');
+  if(opt.prose) return parseProse(raw,opt);   /* 줄글로 간주 */
   if(opt.fmt!=='html') raw=splitHeads(raw);
   let fmt=opt.fmt&&opt.fmt!=='auto'?opt.fmt:detectFmt(raw);
   const known=opt.known||[];
