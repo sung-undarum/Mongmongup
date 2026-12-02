@@ -232,6 +232,41 @@ function joinPicked(keys,sep){
   toast(runs.length+'곳을 '+(sep==='sp'?'띄어쓰기로':'줄바꿈으로')+' 합쳤습니다'+(skip?' — 이어진 짝이 없는 '+skip+'개는 그대로':''));
   return true;
 }
+/* ── 지문 · 대사 바꾸기 (1.13.18) ── 문단 종류를 한꺼번에 — 원본 글은 그대로(bov.kind). 종류가 섞여 버린 합친 덩어리는 풀린다 */
+function setKindMany(keys,v){
+  const P=parseFor(S.doc), byK={}; P.blocks.forEach(x=>{ byK[x.key]=x; });
+  change(function(d){
+    d.bov=d.bov||{};
+    keys.forEach(function(k){ const b=byK[k]; if(!b||!blkPickable(b)) return; const x=d.bov[k]=d.bov[k]||{}; if(v===b.kind) delete x.kind; else x.kind=v; if(!Object.keys(x).length) delete d.bov[k]; });
+    const G=mrgGroups(d); if(G.length) d.mrg=G.filter(g=>g.keys.every((k,i)=>!i||canJoin(d,byK[g.keys[i-1]],byK[k])));
+  },{panes:['content']});
+}
+const KIND_TO=[['n','지문','지문으로'],['d','대사','대사로'],['t','속마음','속마음으로']];
+function bulkKinds(){
+  const body=el('div','pp bulk'), list=el('div','pp-list');
+  body.appendChild(el('div','hint bulk-sub','종류마다 몇 곳인지 보여요 — 누르면 그 문단을 모두 다른 종류로 바꿉니다. 원본 글은 그대로이고, 문단 목록에서 하나씩 되돌릴 수 있어요.'));
+  body.appendChild(list);
+  const paint=function(){
+    list.innerHTML='';
+    const doc=S.doc, P=parseFor(doc);
+    const xs=P.blocks.filter(x=>blkPickable(x)&&!((doc.bov||{})[x.key]||{}).hide);
+    const G=[['n','지문',x=>blkKind(doc,x)==='n'],['d','대사 (화자 있음)',x=>blkKind(doc,x)==='d'&&blkWho(doc,x)],['dn','이름 없는 대사',x=>blkKind(doc,x)==='d'&&!blkWho(doc,x)],['t','속마음',x=>blkKind(doc,x)==='t']];
+    let any=false;
+    G.forEach(function(g){
+      const keys=xs.filter(g[2]).map(x=>x.key); if(!keys.length) return; any=true;
+      const it=el('div','pp-it kd');
+      const tx=el('span','tx2'); tx.appendChild(el('b',null,esc(g[1]))); tx.appendChild(el('small',null,keys.length+'곳')); it.appendChild(tx);
+      const a=el('div','acts'), from=g[0]==='dn'?'d':g[0];
+      KIND_TO.filter(k=>k[0]!==from).forEach(function(k){
+        a.appendChild(UI.btn('→ '+k[1],()=>{ setKindMany(keys,k[0]); toast(keys.length+'곳을 '+k[2]+' 바꿨습니다'); paint(); },'ghost sm'));
+      });
+      it.appendChild(a); list.appendChild(it);
+    });
+    if(!any) list.appendChild(el('div','hint','바꿀 문단이 없습니다.'));
+  };
+  paint();
+  Modal.open({title:'지문 · 대사 일괄 바꾸기',body:body,cls:'small',buttons:[{t:'닫기'}]});
+}
 /* 합친 문단 분리: 덩어리마다 분리 · 줄바꿈 ↔ 띄어쓰기, 모두 분리 */
 function joinSplit(){
   const body=el('div','pp jn'), list=el('div','trn-list'); body.appendChild(list);
@@ -479,15 +514,36 @@ function paneContentList(){
     b.appendChild(sub);
   }
   if(menu==='join'){
-    const G=mrgGroups(doc), sub=el('div','blist-sub');
-    const r1=el('div','jrow'); r1.appendChild(el('span','lb','붙은 지문 · 대사 일괄 합치기'));
-    r1.appendChild(UI.btn('↵ 줄바꿈',()=>joinAll('nl'),'ghost sm')); r1.appendChild(UI.btn('␣ 띄어쓰기',()=>joinAll('sp'),'ghost sm'));
-    sub.appendChild(r1);
-    const r2=el('div','jrow');
-    r2.appendChild(UI.btn(selOn('join')?'고르기 끝':'골라 합치기',()=>selToggle('join'),'sm '+(selOn('join')?'primary':'ghost')));
-    const sp=UI.btn('합친 문단 분리'+(G.length?' · '+G.length:''),()=>joinSplit(),'ghost sm'); if(!G.length) sp.disabled=true; r2.appendChild(sp);
-    sub.appendChild(r2);
-    sub.appendChild(el('div','hint','바로 이어진 지문끼리 · 같은 화자의 대사끼리 한 문단으로 — 원본 글은 그대로, 분리하면 돌아옵니다'));
+    /* 바꾸기 · 합치기 — 한 줄씩 접혀 있다가 누르면 펼쳐진다(하나만) */
+    const G=mrgGroups(doc), sub=el('div','blist-sub acc');
+    const open=ui.kdSec||(selOn('kind')?'kind':selOn('join')?'join':'');
+    const head=function(key,title,sum){
+      const h=el('button','acc-h'+(open===key?' on':''),'<b>'+title+'</b><small>'+sum+'</small>');
+      on(h,'click',()=>{ ui.kdSec=open===key?'':key; if(BSel.on&&(BSel.mode==='kind'||BSel.mode==='join')&&ui.kdSec!==BSel.mode){ BSel.on=false; BSel.keys.clear(); } paneContentList(); });
+      sub.appendChild(h);
+    };
+    head('kind','지문 · 대사 바꾸기','일괄 바꾸기 · 골라서 바꾸기');
+    if(open==='kind'){
+      const bd=el('div','acc-b'), r=el('div','jrow');
+      r.appendChild(UI.btn('일괄 바꾸기',()=>bulkKinds(),'ghost sm'));
+      r.appendChild(UI.btn(selOn('kind')?'고르기 끝':'골라서 바꾸기',()=>selToggle('kind'),'sm '+(selOn('kind')?'primary':'ghost')));
+      bd.appendChild(r);
+      bd.appendChild(el('div','hint','지문 · 대사 · 속마음을 종류마다 한꺼번에, 또는 문단을 골라 바꿉니다'));
+      sub.appendChild(bd);
+    }
+    head('join','지문 · 대사 합치기',G.length?'합친 곳 '+G.length:'붙은 문단을 한 문단으로');
+    if(open==='join'){
+      const bd=el('div','acc-b');
+      const r1=el('div','jrow'); r1.appendChild(el('span','lb','붙은 지문 · 대사 일괄 합치기'));
+      r1.appendChild(UI.btn('↵ 줄바꿈',()=>joinAll('nl'),'ghost sm')); r1.appendChild(UI.btn('␣ 띄어쓰기',()=>joinAll('sp'),'ghost sm'));
+      bd.appendChild(r1);
+      const r2=el('div','jrow');
+      r2.appendChild(UI.btn(selOn('join')?'고르기 끝':'골라 합치기',()=>selToggle('join'),'sm '+(selOn('join')?'primary':'ghost')));
+      const sp=UI.btn('합친 문단 분리'+(G.length?' · '+G.length:''),()=>joinSplit(),'ghost sm'); if(!G.length) sp.disabled=true; r2.appendChild(sp);
+      bd.appendChild(r2);
+      bd.appendChild(el('div','hint','바로 이어진 지문끼리 · 같은 화자의 대사끼리 한 문단으로 — 원본 글은 그대로, 분리하면 돌아옵니다'));
+      sub.appendChild(bd);
+    }
     b.appendChild(sub);
   }
   let selBar=null;
@@ -497,7 +553,23 @@ function paneContentList(){
     $('.go',selBar).disabled=!BSel.keys.size;
     $$('.bitem',b).forEach(n=>n.classList.toggle('sel',BSel.keys.has(n.getAttribute('data-k'))));
   };
-  if(BSel.on&&BSel.mode==='join'){
+  if(BSel.on&&BSel.mode==='kind'){
+    b.appendChild(el('div','hint blist-tip','바꿀 문단을 눌러 고르세요 — Shift 를 누른 채 누르면 사이를 한꺼번에.'));
+    selBar=el('div','blist-sel');
+    selBar.appendChild(el('span','n',''));
+    const pickBy=function(fn){ BSel.keys.clear(); P.blocks.forEach(x=>{ if(blkPickable(x)&&fn(x)) BSel.keys.add(x.key); }); selPaint(); };
+    KIND_TO.forEach(function(k,i){
+      const t=UI.btn(k[2],()=>{ const keys=Array.from(BSel.keys); if(!keys.length) return; setKindMany(keys,k[0]); toast(keys.length+'개 문단을 '+k[2]+' 바꿨습니다'); BSel.on=false; BSel.keys.clear(); paneContentList(); },(i?'ghost':'primary')+' sm');
+      if(!i) t.classList.add('go'); selBar.appendChild(t);
+    });
+    const qr=el('div','q');
+    qr.appendChild(UI.btn('지문 모두',()=>pickBy(x=>blkKind(doc,x)==='n'),'ghost sm'));
+    qr.appendChild(UI.btn('대사 모두',()=>pickBy(x=>blkKind(doc,x)==='d'),'ghost sm'));
+    qr.appendChild(UI.btn('이름 없는 대사',()=>pickBy(x=>blkKind(doc,x)==='d'&&!blkWho(doc,x)),'ghost sm'));
+    qr.appendChild(UI.btn('풀기',()=>{ BSel.keys.clear(); selPaint(); },'ghost sm'));
+    selBar.appendChild(qr);
+  }
+  else if(BSel.on&&BSel.mode==='join'){
     b.appendChild(el('div','hint blist-tip','합칠 문단을 눌러 고르세요 — 고른 것 중 <b>바로 이어진 같은 종류</b>(대사는 같은 화자)끼리만 합칩니다. Shift 를 누른 채 누르면 사이를 한꺼번에.'));
     selBar=el('div','blist-sel');
     selBar.appendChild(el('span','n',''));
@@ -1519,7 +1591,21 @@ function pickSpeaker(sub,cur,docNames){
     foot.appendChild(nb); foot.appendChild(none);
     on(q,'input',draw);
     on(q,'keydown',e=>{ if(e.key==='Enter'){ const f=$('.pp-it',list); if(f) f.click(); } });
-    body.appendChild(q); body.appendChild(list); body.appendChild(foot);
+    /* 즐겨찾기 프로필: 검색 칸 아래 작은 알약 — 누르면 바로 그 화자 */
+    const favs=Chars.list().filter(c=>c.fav&&c.name);
+    let fw=null;
+    if(favs.length){
+      fw=el('div','pp-favs');
+      favs.forEach(function(c){
+        const f=el('button','pp-fav'+(cur&&norm(cur)===norm(c.name)?' on':''));
+        const av=el('span','av'); av.style.background=c.color||tintFor(c.name);
+        if(c.avatar&&Assets.url(c.avatar)) av.innerHTML='<img alt="" src="'+Assets.url(c.avatar)+'">'; else av.textContent=initials(c.name);
+        f.appendChild(av); f.appendChild(el('span','n',esc(c.name))); f.title=c.name+' (즐겨찾기)';
+        on(f,'click',()=>fin(c.name));
+        fw.appendChild(f);
+      });
+    }
+    body.appendChild(q); if(fw) body.appendChild(fw); body.appendChild(list); body.appendChild(foot);
     const M=Modal.open({title:'누구의 말인가요?',body:body,cls:'small',buttons:[{t:'취소'}],onClose:()=>{ if(!done){ done=true; res(null); } }});
     draw(); setTimeout(()=>{ try{ q.focus(); }catch(e){} },60);
   });
@@ -1549,6 +1635,9 @@ function paneSettings(){
       const nm=el('span','nm',esc(c.name||'이름 없음')); nm.style.color=c.color||tintFor(c.name);
       cd.appendChild(nm);
       if(c.role==='user') cd.appendChild(el('span','me','나'));
+      const fv=el('button','fv'+(c.fav?' on':''),'★'); fv.title=c.fav?'즐겨찾기 빼기':'즐겨찾기 — 화자 고를 때 맨 위에'; fv.setAttribute('aria-label',(c.name||'캐릭터')+' 즐겨찾기'); fv.setAttribute('aria-pressed',!!c.fav);
+      on(fv,'click',e=>{ e.stopPropagation(); c.fav=!c.fav; Chars.save(c); paneSettings(); });
+      cd.appendChild(fv);
       const ed=el('button','ed',ico('pen',15)); ed.title='수정'; ed.setAttribute('aria-label',(c.name||'캐릭터')+' 수정');
       cd.appendChild(ed);
       on(cd,'click',()=>{ charOpen=c.id; paneSettings(); const n=$('#paneSettings .citem.open'); if(n) n.scrollIntoView({block:'nearest',behavior:'smooth'}); });
@@ -1610,7 +1699,9 @@ function paneSettings(){
     on(fold,'click',()=>{ charOpen=null; paneSettings(); });
     const x=el('button','btn ico',gico('x','✕')); x.title='지우기';
     on(x,'click',async()=>{ if(await Modal.confirm('캐릭터 지우기',(c.name||'이 캐릭터')+'를 지웁니다.','지우기')){ await Chars.remove(c.id); if(charOpen===c.id) charOpen=null; paneSettings(); scheduleRender(); } });
-    side.appendChild(fold); side.appendChild(x);
+    const fv=el('button','btn ico fv'+(c.fav?' on':''),'★'); fv.title=c.fav?'즐겨찾기 빼기':'즐겨찾기 — 화자 고를 때 맨 위에'; fv.setAttribute('aria-pressed',!!c.fav);
+    on(fv,'click',()=>{ c.fav=!c.fav; Chars.save(c); paneSettings(); });
+    side.appendChild(fold); side.appendChild(fv); side.appendChild(x);
     it.appendChild(side);
     list.appendChild(it);
   });
