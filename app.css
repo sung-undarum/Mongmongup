@@ -1,4 +1,4 @@
-/* 먼백업 — 빌드 1.8.1-4d30c882 */
+/* 먼백업 — 빌드 1.8.2-c2f68593 */
 /* ══════════════════════════════════════════════════════════
    먼백업 — 앱 화면: 연회색 바탕 · 반투명 레일 · 12px 라운드.
    용지(발췌 이미지)는 render.css 가 따로 그린다.
@@ -418,13 +418,13 @@ body.marking .pagehost .mm-hl,body.marking .pagehost .mm-mask,body.marking .page
 .ccard:hover .ed{background:var(--fill)}
 .citem.open{grid-column:1/-1}
 /* 프사 모음: 눌러서 바꿔 쓰기 · ＋ 더 올리기 · ✕ 빼기 */
-.avg{display:flex;flex-wrap:wrap;align-items:center;gap:7px;min-width:0}
-.avg-it{position:relative;width:34px;height:34px;flex:0 0 34px;padding:0;border-radius:50%;background:none}
+.avg{display:flex;flex-wrap:wrap;align-items:center;gap:9px;min-width:0;padding:3px 0}
+.avg-it{position:relative;width:28px;height:28px;flex:0 0 28px;padding:0;border-radius:50%;background:none}
 .avg-it img{display:block;width:100%;height:100%;object-fit:cover;border-radius:50%;opacity:.72;transition:opacity .12s}
 .avg-it:hover img{opacity:1}
-.avg-it.on img{opacity:1;box-shadow:0 0 0 2px var(--panel-solid),0 0 0 4px var(--accent)}
+.avg-it.on img{opacity:1;box-shadow:0 0 0 1.5px var(--panel-solid),0 0 0 3px var(--accent)}
 .avg-it .x{position:absolute;top:-6px;right:-6px;width:17px;height:17px;border-radius:99px;display:grid;place-items:center;font-size:9.5px;line-height:1;background:var(--panel-solid);color:var(--ink-2);box-shadow:var(--shadow-1)}
-.avg-add{width:34px;height:34px;flex:0 0 34px;border-radius:50%;border:1.5px dashed var(--sep);color:var(--label);font-size:16px;display:grid;place-items:center}
+.avg-add{width:28px;height:28px;flex:0 0 28px;border-radius:50%;border:1.5px dashed var(--sep);color:var(--label);font-size:14px;display:grid;place-items:center}
 .avg-add:hover{border-color:var(--accent);color:var(--accent)}
 .avg-row{align-items:center;gap:8px}
 .prof-gal{margin:-2px 0 12px}
@@ -465,6 +465,24 @@ body.marking .pagehost .mm-hl,body.marking .pagehost .mm-mask,body.marking .page
 .citem .av-fix{width:26px;height:26px;margin-left:-14px;align-self:flex-end;border-radius:99px;background:var(--panel-solid);box-shadow:var(--shadow-1);font-size:12px;display:grid;place-items:center;flex:0 0 26px;color:var(--ink-2)}
 .citem .mid{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:4px}
 .citem .mid input{height:24px}
+/* 펼쳐 고치는 칸: 줄 사이를 넉넉히, 글 칸은 조금 높고 글자는 작게(사이트 다른 칸과 맞춤) */
+.citem.open{align-items:flex-start;gap:11px;padding:12px 10px 12px 12px}
+.citem.open .mid{gap:8px}
+.citem.open .mid input{height:30px;font-size:13.5px;padding:0 10px}
+.citem.open .colf .hex{font-size:12.5px;height:26px;width:76px;min-width:0;padding:0 7px}
+.citem.open .mid>.row{flex-wrap:wrap;row-gap:6px;min-width:0}
+.citem.open .colf{min-width:0;flex:0 1 auto}
+.citem.open .colf .ccz{width:24px;height:24px}
+.citem.open .seg button{height:24px;font-size:11.5px;padding:0 9px}
+.citem.open .av{width:40px;height:40px;flex-basis:40px;margin-top:2px}
+/* 프사 고치기(✂): 사진 오른쪽 아래에 붙은 작은 단추 */
+.citem.open .av-fix{width:20px;height:20px;flex:0 0 20px;font-size:10px;align-self:flex-start;margin:28px 0 0 -22px;position:relative;z-index:1}
+.citem.open .cside button{width:26px;height:26px;min-width:26px;padding:0}
+.citem.open .cside svg{width:14px;height:14px}
+.citem.open .chk{font-size:11.5px}
+.citem.open .avg-it .x{width:15px;height:15px;font-size:8.5px;top:-5px;right:-5px}
+/* 아이폰은 16px 보다 작은 글 칸을 누르면 화면을 키우므로 그대로 둔다 */
+@supports (-webkit-touch-callout:none){ .citem.open .mid input,.citem.open .colf .hex{font-size:16px} }
 .citem .seg{flex-wrap:nowrap}
 .citem .seg button{white-space:nowrap}
 .citem .colf .hex{width:68px}
