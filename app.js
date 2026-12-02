@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.9-a9278505 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.10-7f72dc57 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.9-a9278505';
+const VERSION='1.13.10-7f72dc57';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -12956,6 +12956,21 @@ function clipPics(d,c,keep){
     d.inl.push({id:'i'+uid(5),asset:id,at:at,pos:pos,w:100});
   });
 }
+/* 확장 스크린샷이 넘긴 사이트 글꼴 — @font-face 중 data: 글꼴(woff2 · woff · ttf · otf)만 골라 다시 쓴다(그 밖의 CSS 는 버림) */
+function shotFontCss(css){
+  const faces=[]; let out='';
+  String(css||'').replace(/@font-face\s*\{([^}]*)\}/gi,function(_,b){
+    const fam=/font-family\s*:\s*"([^"<>{};\\]{1,80})"/i.exec(b);
+    const src=/src\s*:\s*url\((data:(?:font\/(?:woff2|woff|ttf|otf|sfnt)|application\/(?:font-woff2?|x-font-(?:ttf|otf|woff)|octet-stream|font-sfnt|vnd\.ms-opentype));base64,[A-Za-z0-9+/=]+)\)/i.exec(b);
+    if(!fam||!src) return '';
+    const w=/font-weight\s*:\s*(\d{1,4}(?:\s+\d{1,4})?)/i.exec(b), st=/font-style\s*:\s*(normal|italic)/i.exec(b), ur=/unicode-range\s*:\s*([Uu+0-9A-Fa-f?,\s-]{1,6000})/.exec(b);
+    out+='@font-face{font-family:"'+fam[1]+'";src:url('+src[1]+');font-weight:'+(w?w[1]:'400')+';font-style:'+(st?st[1]:'normal')+';'+(ur?'unicode-range:'+ur[1].trim()+';':'')+'font-display:block}';
+    const f={fam:fam[1],w:w?w[1].split(/\s+/)[0]:'400',st:st?st[1]:'normal'};
+    if(!faces.some(x=>x.fam===f.fam&&x.w===f.w&&x.st===f.st)) faces.push(f);
+    return '';
+  });
+  return {css:out,faces:faces};
+}
 /* 바로 내보내기(확장 오프스크린처럼 편집 중인 글이 없을 때도): 저장해 둔 직전 글 */
 async function lastDoc(){
   if(S.doc) return S.doc;
@@ -13302,9 +13317,18 @@ window.MM={
     const rs=document.createElement('style');
     rs.textContent='[data-mmshot] *{margin:0;padding:0;border:0 none;border-radius:0;background:none;opacity:1;letter-spacing:normal;word-spacing:0;text-indent:0;text-transform:none;text-decoration:none;text-shadow:none;vertical-align:baseline;box-shadow:none;filter:none;min-width:auto;max-width:none;outline:0}';
     box.appendChild(rs);
+    /* 사이트 글꼴(확장이 받아 data: 로 넘긴 @font-face 만) — 재기 전에 불러 둔다(글자 폭 · 줄바꿈이 그림과 같게) */
+    const sf=shotFontCss(o.fontCss);
+    if(sf.css){ const fs=document.createElement('style'); fs.textContent=sf.css; box.appendChild(fs); }
     Array.from(dp.body.childNodes).forEach(n=>box.appendChild(document.importNode(n,true)));
     const host=exportHost(); host.appendChild(box);
     await raf(); await raf();
+    if(sf.faces.length){
+      const tx=(box.textContent||'').slice(0,4000)||'가';
+      await Promise.race([Promise.all(sf.faces.map(f=>document.fonts.load((f.st==='italic'?'italic ':'')+f.w+' 16px "'+f.fam+'"',tx).catch(()=>{}))),new Promise(r=>setTimeout(r,4000))]);
+      try{ await document.fonts.ready; }catch(e){}
+      await raf(); await raf();
+    }
     const w=Math.max(1,Math.ceil(box.getBoundingClientRect().width)), h=Math.max(1,Math.ceil(box.getBoundingClientRect().height));
     const fontCss=await Fonts.embed(['pretendard'],box.textContent||'');
     const s=fitScale(w,h,+o.scale||2), W=Math.round(w*s), H=Math.round(h*s);
