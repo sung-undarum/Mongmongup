@@ -37,7 +37,10 @@ function paneContent(){
     on(del,'click',()=>{ if(!S.doc.raw.trim()) return; srcSnap(); change(d=>{ d.raw=''; d.marks=[]; d.breaks=[]; d.bov={}; d.boxBreaks=[]; }); S.page=0; refreshPanes(['content']); toast('글을 지웠습니다 — ↶ 로 되돌립니다'); });
     const und=el('button','src-ic',ico('reset')); und.id='srcUndo'; und.title='지우기 · 붙여넣기 전 글로 되돌리기'; und.setAttribute('aria-label','글 되돌리기'); und.disabled=!SrcUndo.length;
     on(und,'click',()=>srcRestore());
-    gt.appendChild(del); gt.appendChild(und); }
+    /* 글 복사 */
+    const cp=el('button','src-ic',ico('copy')); cp.id='srcCopy'; cp.title='글 복사'; cp.setAttribute('aria-label','글 복사'); cp.disabled=!doc.raw.trim();
+    on(cp,'click',async()=>{ const t=String(S.doc.raw||''); if(!t.trim()) return; const ok=await copyText(t); if(ok) toast('글을 복사했습니다'); else toast('복사하지 못했습니다','warn'); });
+    gt.appendChild(cp); gt.appendChild(del); gt.appendChild(und); }
   const box=el('div','src-box');
   const ta=el('textarea','tx'); ta.id='srcText'; ta.value=doc.raw; ta.placeholder='AI 채팅에서 긁어 온 글을 붙여넣으세요.\n\n· 이름: 대사  /  "대사" 와 지문  /  *지문* 모두 읽습니다\n· HTML 은 그대로 그립니다\n· < 보낸사람 / 시간 / 받는사람 > [ 문자 ] 는 채팅으로\n· < 12/04 23:58 / 제목 > 은 메모로';
   ta.spellcheck=false;
@@ -125,6 +128,7 @@ function srcSnap(){
 function srcHead(){
   const m=$('#paneContent .src-meta'); if(m){ const P=parseFor(S.doc); m.textContent=S.doc.raw?FMT_LABEL[P.fmt]+' · '+P.blocks.length+'문단':''; }
   const d=$('#srcDel'); if(d) d.disabled=!String(S.doc.raw||'').trim();
+  const c=$('#srcCopy'); if(c) c.disabled=!String(S.doc.raw||'').trim();
   const u=$('#srcUndo'); if(u) u.disabled=!SrcUndo.length;
 }
 function srcRestore(){

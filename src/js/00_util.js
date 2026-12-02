@@ -37,6 +37,15 @@ function prune(o){ if(!isObj(o)) return o; Object.keys(o).forEach(function(k){ i
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 /* 한 프레임 기다리기 — 화면이 없는 곳(확장 오프스크린 · 숨은 탭)에서는 rAF 가 안 오므로 타이머로도 끝낸다 */
 const raf=()=>new Promise(function(r){ let d=false; const f=()=>{ if(!d){ d=true; r(); } }; requestAnimationFrame(f); setTimeout(f,60); });
+/* 글을 클립보드로 — 클립보드 API 가 막힌 곳(앱 웹뷰 등)은 숨긴 글 칸을 골라 복사. -> true/false */
+async function copyText(t){
+  try{ if(navigator.clipboard&&navigator.clipboard.writeText){ await navigator.clipboard.writeText(t); return true; } }catch(e){}
+  try{
+    const a=document.createElement('textarea'); a.value=t; a.setAttribute('readonly','');
+    a.style.cssText='position:fixed;left:-9999px;top:0;opacity:0'; document.body.appendChild(a);
+    a.select(); a.setSelectionRange(0,t.length); const ok=document.execCommand('copy'); a.remove(); return !!ok;
+  }catch(e){ return false; }
+}
 const IS_TOUCH=('ontouchstart' in window)||navigator.maxTouchPoints>0;
 const IS_WEBKIT=/AppleWebKit/.test(navigator.userAgent)&&!/Chrome|Chromium|Edg|OPR/.test(navigator.userAgent);
 const ENV=(function(){

@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.8.3-efad1e69 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.8.4-b167d8b4 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.8.3-efad1e69';
+const VERSION='1.8.4-b167d8b4';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -39,6 +39,15 @@ function prune(o){ if(!isObj(o)) return o; Object.keys(o).forEach(function(k){ i
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 /* 한 프레임 기다리기 — 화면이 없는 곳(확장 오프스크린 · 숨은 탭)에서는 rAF 가 안 오므로 타이머로도 끝낸다 */
 const raf=()=>new Promise(function(r){ let d=false; const f=()=>{ if(!d){ d=true; r(); } }; requestAnimationFrame(f); setTimeout(f,60); });
+/* 글을 클립보드로 — 클립보드 API 가 막힌 곳(앱 웹뷰 등)은 숨긴 글 칸을 골라 복사. -> true/false */
+async function copyText(t){
+  try{ if(navigator.clipboard&&navigator.clipboard.writeText){ await navigator.clipboard.writeText(t); return true; } }catch(e){}
+  try{
+    const a=document.createElement('textarea'); a.value=t; a.setAttribute('readonly','');
+    a.style.cssText='position:fixed;left:-9999px;top:0;opacity:0'; document.body.appendChild(a);
+    a.select(); a.setSelectionRange(0,t.length); const ok=document.execCommand('copy'); a.remove(); return !!ok;
+  }catch(e){ return false; }
+}
 const IS_TOUCH=('ontouchstart' in window)||navigator.maxTouchPoints>0;
 const IS_WEBKIT=/AppleWebKit/.test(navigator.userAgent)&&!/Chrome|Chromium|Edg|OPR/.test(navigator.userAgent);
 const ENV=(function(){
@@ -5972,7 +5981,10 @@ function paneContent(){
     on(del,'click',()=>{ if(!S.doc.raw.trim()) return; srcSnap(); change(d=>{ d.raw=''; d.marks=[]; d.breaks=[]; d.bov={}; d.boxBreaks=[]; }); S.page=0; refreshPanes(['content']); toast('글을 지웠습니다 — ↶ 로 되돌립니다'); });
     const und=el('button','src-ic',ico('reset')); und.id='srcUndo'; und.title='지우기 · 붙여넣기 전 글로 되돌리기'; und.setAttribute('aria-label','글 되돌리기'); und.disabled=!SrcUndo.length;
     on(und,'click',()=>srcRestore());
-    gt.appendChild(del); gt.appendChild(und); }
+    /* 글 복사 */
+    const cp=el('button','src-ic',ico('copy')); cp.id='srcCopy'; cp.title='글 복사'; cp.setAttribute('aria-label','글 복사'); cp.disabled=!doc.raw.trim();
+    on(cp,'click',async()=>{ const t=String(S.doc.raw||''); if(!t.trim()) return; const ok=await copyText(t); if(ok) toast('글을 복사했습니다'); else toast('복사하지 못했습니다','warn'); });
+    gt.appendChild(cp); gt.appendChild(del); gt.appendChild(und); }
   const box=el('div','src-box');
   const ta=el('textarea','tx'); ta.id='srcText'; ta.value=doc.raw; ta.placeholder='AI 채팅에서 긁어 온 글을 붙여넣으세요.\n\n· 이름: 대사  /  "대사" 와 지문  /  *지문* 모두 읽습니다\n· HTML 은 그대로 그립니다\n· < 보낸사람 / 시간 / 받는사람 > [ 문자 ] 는 채팅으로\n· < 12/04 23:58 / 제목 > 은 메모로';
   ta.spellcheck=false;
@@ -6060,6 +6072,7 @@ function srcSnap(){
 function srcHead(){
   const m=$('#paneContent .src-meta'); if(m){ const P=parseFor(S.doc); m.textContent=S.doc.raw?FMT_LABEL[P.fmt]+' · '+P.blocks.length+'문단':''; }
   const d=$('#srcDel'); if(d) d.disabled=!String(S.doc.raw||'').trim();
+  const c=$('#srcCopy'); if(c) c.disabled=!String(S.doc.raw||'').trim();
   const u=$('#srcUndo'); if(u) u.disabled=!SrcUndo.length;
 }
 function srcRestore(){
