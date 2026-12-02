@@ -311,12 +311,21 @@ function offIn(n,root){ let x=0,y=0; while(n&&n!==root){ x+=n.offsetLeft; y+=n.o
 function placeManual(page){
   if(typeof Preview!=='undefined'&&Preview._rgnSt&&Preview.page===page) return;
   const box=page.querySelector('.mm-box[data-mv]'), M=page._boxMan, P=page._boxP; if(!box||!M||!P) return;
+  if(P.flow){ flowPlace(box,page,P,M.x!=null?(+M.x||0)*P.w:null,+M.w?clamp(Math.round(M.w*P.w),120,P.w):0); return; }
   const host=box.offsetParent||page, co=offIn(host,page);
   if(+M.w) box.style.width=clamp(Math.round(M.w*P.w),120,P.w)+'px';
   const bw=box.offsetWidth, bh=box.offsetHeight;
   const L=clamp((+M.x||0)*P.w,0,Math.max(0,P.w-bw)), T=clamp((+M.y||0)*P.h,0,Math.max(0,P.h-bh));
   box.style.right='auto'; box.style.bottom='auto'; box.style.transform='none';
   box.style.left=(L-co.x)+'px'; box.style.top=(T-co.y)+'px';
+}
+/* 높이가 글에 맞춰지는 장의 글상자: 폭(W)과 장 안 가로 자리(L, 왼쪽 끝)만 — 세로는 글 흐름 그대로 */
+function flowPlace(box,page,P,L,W){
+  if(W) box.style.width=W+'px';
+  if(L==null) return;
+  box.style.alignSelf='flex-start'; box.style.transform='none'; box.style.marginLeft='0px';
+  const base=offIn(box,page).x, bw=box.offsetWidth;
+  box.style.marginLeft=Math.round(clamp(L,0,Math.max(0,P.w-bw))-base)+'px';
 }
 function placeRegion(page,noTwin){
   placeRegion0(page);

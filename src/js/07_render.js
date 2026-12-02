@@ -837,6 +837,9 @@ function buildPage(blocks,ctx,pi,total){
       if(+bx.x) box.style.transform='translateX('+(+bx.x)+'px)';
       if(+bx.y) box.style.marginTop=(+bx.y)+'px';
       if(bi===1) box.style.marginTop=((+bx.y||0)+40)+'px';
+      /* 높이가 글에 맞춰지는 장(웹소설 등 자동 높이)도 꾹(두 번) 눌러 폭 · 가로 자리를 — 세로는 글 흐름 그대로.
+         손으로 정한 것은 doc.rgnT[테마][장] 의 x · w (높이가 정해진 장과 같은 자리) */
+      if(bi===0&&!canvasFill&&th.layout!=='chat'&&th.layout!=='memo'){ box.setAttribute('data-mv','1'); box.setAttribute('data-flow','1'); page._boxP={w:P.w,h:0,pad:P.pad,flow:true}; page._boxMan=rgnOf(doc,th.id)[pi]||null; }
     }
     /* 줄마다 나누기(기본): 빈 줄이 있든 없든 줄 하나가 한 문단 — 문단 사이를 고르게 */
     const flow=el('div','mm-flow'+((ctx.doc.parse||{}).lines!=='blank'?' ln':''));

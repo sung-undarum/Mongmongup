@@ -519,9 +519,10 @@ const Preview={
     const n=$('.mm-box[data-rgn]',page)||$('.mm-box[data-mv]',page);
     const isR=!!(n&&n.hasAttribute('data-rgn')), P=n&&(isR?page._rgnP:page._boxP);
     if(!n||!P){ S.ui.rgn=false; this.rgnDrag=null; this._rgnSt=null; return; }
-    const manual=isR?P.manual:page._boxMan;
-    /* 테마 자리(가운데 맞춤 · 오른쪽 붙임 등)를 픽셀 자리로 바꿔 둔다 — 끌 수 있게 */
-    if(!isR&&n.style.transform!=='none'){
+    const manual=isR?P.manual:page._boxMan, flow=!isR&&!!P.flow;
+    /* 테마 자리(가운데 맞춤 · 오른쪽 붙임 등)를 픽셀 자리로 바꿔 둔다 — 끌 수 있게 (자동 높이 장은 왼쪽 여백으로) */
+    if(flow){ const q0=this.rectOf(n); flowPlace(n,page,P,q0.x,n.offsetWidth); }
+    else if(!isR&&n.style.transform!=='none'){
       const q0=this.rectOf(n), co=offIn(n.offsetParent||page,page);
       n.style.width=n.offsetWidth+'px'; n.style.right='auto'; n.style.bottom='auto'; n.style.transform='none';
       n.style.left=(q0.x-co.x)+'px'; n.style.top=(q0.y-co.y)+'px';
@@ -537,34 +538,37 @@ const Preview={
       /* 그새 장이 다시 그려졌으면 옛 상자는 크기가 0 — 그대로 저장하면 왼쪽 위 좁은 칸이 된다 */
       if(!n.isConnected||self.page!==page) return;
       const q=self.rectOf(n); if(!(q.w>1&&q.h>1)) return;
-      change(d=>{ d.rgnT=d.rgnT||{}; const rr=d.rgnT[d.theme]=d.rgnT[d.theme]||{}; rr[S.page]={x:round(clamp(q.x/P.w,0,1),4),y:round(clamp(q.y/P.h,0,1),4),w:round(clamp(q.w/P.w,.1,1),4)}; });
+      change(d=>{ d.rgnT=d.rgnT||{}; const rr=d.rgnT[d.theme]=d.rgnT[d.theme]||{};
+        rr[S.page]=flow?{x:round(clamp(q.x/P.w,0,1),4),w:round(clamp(q.w/P.w,.1,1),4)}:{x:round(clamp(q.x/P.w,0,1),4),y:round(clamp(q.y/P.h,0,1),4),w:round(clamp(q.w/P.w,.1,1),4)}; });
     };
     /* 끄는 중인 상태는 Preview 에 둔다 — 그리는 도중 이 막대가 다시 만들어져도 이어지게 */
     const D=this.rgnDrag={
-      start:function(cx,cy,e){ if(self._rgnSt) return; const q=self.rectOf(n); const g=slopNew(e); g.x0=cx; g.y0=cy; self._rgnSt={x:cx,y:cy,l:q.x,t:q.y,bl:parseFloat(n.style.left)||0,bt:parseFloat(n.style.top)||0,moved:false,g:g,kx:null,ky:null}; },
+      start:function(cx,cy,e){ if(self._rgnSt) return; const q=self.rectOf(n); const g=slopNew(e); g.x0=cx; g.y0=cy; self._rgnSt={x:cx,y:cy,l:q.x,t:q.y,bl:parseFloat(flow?n.style.marginLeft:n.style.left)||0,bt:parseFloat(n.style.top)||0,moved:false,g:g,kx:null,ky:null}; },
       move:function(cx,cy,e){
         const st=self._rgnSt; if(!st) return;
         if(!slopOk(st.g,e||{pointerId:st.g.pid,clientX:cx,clientY:cy})) return;
         /* 장 안에서만 — 장보다 큰 상자는 위 · 왼쪽 끝에 붙인 채로 (예전엔 범위가 뒤집혀 아래로 끌면 위로 튀었다) */
         const w=n.offsetWidth, h=n.offsetHeight;
         const lo=v=>Math.min(0,v), hi=v=>Math.max(0,v);
-        let dx=clamp((cx-st.x)/s,lo(0)-st.l,hi(P.w-w)-st.l), dy=clamp((cy-st.y)/s,lo(0)-st.t,hi(P.h-h)-st.t);
+        let dx=clamp((cx-st.x)/s,lo(0)-st.l,hi(P.w-w)-st.l), dy=flow?0:clamp((cy-st.y)/s,lo(0)-st.t,hi(P.h-h)-st.t);
         /* 가장자리(여백 안쪽) · 가운데에 가까우면 붙인다 (화면에서 8px 안) */
         const tol=8/s, L=st.l+dx, T=st.t+dy;
         const XS=[[pd.l,pd.l],[(P.w-w)/2,P.w/2],[P.w-pd.r-w,P.w-pd.r]], YS=[[pd.t,pd.t],[(P.h-h)/2,P.h/2],[P.h-pd.b-h,P.h-pd.b]];
         let gx=null, gy=null;
-        st.kx=snapPick(XS,L,tol,st.kx); st.ky=snapPick(YS,T,tol,st.ky);
+        st.kx=snapPick(XS,L,tol,st.kx); st.ky=flow?null:snapPick(YS,T,tol,st.ky);
         if(st.kx!=null){ dx=XS[st.kx][0]-st.l; gx=XS[st.kx][1]; }
         if(st.ky!=null){ dy=YS[st.ky][0]-st.t; gy=YS[st.ky][1]; }
         guide(gx,gy);
         if(Math.abs(dx)+Math.abs(dy)>.5) st.moved=true;
-        n.style.left=(st.bl+dx)+'px'; n.style.top=(st.bt+dy)+'px'; inkRegion(page); sync();
+        if(flow) n.style.marginLeft=(st.bl+dx)+'px';
+        else { n.style.left=(st.bl+dx)+'px'; n.style.top=(st.bt+dy)+'px'; }
+        inkRegion(page); sync();
       },
       /* 움직였을 때만 저장 — 꾹 눌러 열기만 해도 ‘옮긴 자리’가 생기지 않게 */
       end:function(cancel){
         const st=self._rgnSt; if(!st) return; self._rgnSt=null; guide(null,null);
         /* 브라우저가 끌기를 가져갔으면 처음 자리로 (그 순간의 어중간한 자리를 남기지 않게) */
-        if(cancel){ if(st.moved){ n.style.left=st.bl+'px'; n.style.top=st.bt+'px'; inkRegion(page); sync(); } return; }
+        if(cancel){ if(st.moved){ if(flow) n.style.marginLeft=st.bl+'px'; else { n.style.left=st.bl+'px'; n.style.top=st.bt+'px'; } inkRegion(page); sync(); } return; }
         if(st.moved) save();
       },
       live:function(){ return !!self._rgnSt; }
@@ -586,18 +590,20 @@ const Preview={
     on(rz,'pointerup',rend); on(rz,'pointercancel',rend);
     /* 막대: 가로 · 세로 맞추기, 원래 자리 */
     const bar=el('div','pnl-bar rgn-bar');
-    bar.appendChild(el('span','pnl-hint','끌어서 옮기기 · 오른쪽 끝으로 폭'));
+    bar.appendChild(el('span','pnl-hint',flow?'좌우로 끌어 옮기기 · 오른쪽 끝으로 폭':'끌어서 옮기기 · 오른쪽 끝으로 폭'));
     const at=(v,a,b,size,full)=>Math.abs(v-a)<1.5?0:Math.abs(v-(full-size)/2)<1.5?50:Math.abs(v-(full-b-size))<1.5?100:null;
     const putAt=(kx,ky)=>{
-      const q=self.rectOf(n), w=n.offsetWidth, h=n.offsetHeight, co={l:parseFloat(n.style.left)||0,t:parseFloat(n.style.top)||0};
+      const q=self.rectOf(n), w=n.offsetWidth, h=n.offsetHeight, co={l:parseFloat(flow?n.style.marginLeft:n.style.left)||0,t:parseFloat(n.style.top)||0};
       let L=q.x, T=q.y;
       if(kx!=null) L=kx===0?pd.l:kx===50?(P.w-w)/2:P.w-pd.r-w;
-      if(ky!=null) T=ky===0?pd.t:ky===50?(P.h-h)/2:P.h-pd.b-h;
-      L=clamp(L,0,Math.max(0,P.w-w)); T=clamp(T,0,Math.max(0,P.h-h));
-      n.style.left=(co.l+L-q.x)+'px'; n.style.top=(co.t+T-q.y)+'px'; inkRegion(page); sync(); save();
+      if(ky!=null&&!flow) T=ky===0?pd.t:ky===50?(P.h-h)/2:P.h-pd.b-h;
+      L=clamp(L,0,Math.max(0,P.w-w)); if(!flow) T=clamp(T,0,Math.max(0,P.h-h));
+      if(flow) n.style.marginLeft=(co.l+L-q.x)+'px';
+      else { n.style.left=(co.l+L-q.x)+'px'; n.style.top=(co.t+T-q.y)+'px'; }
+      inkRegion(page); sync(); save();
     };
     const sx=UI.seg(ART_X,at(r.x,pd.l,pd.r,r.w,P.w),v=>putAt(+v,null)); sx.title='가로 맞추기'; bar.appendChild(sx);
-    const sy=UI.seg(ART_Y,at(r.y,pd.t,pd.b,r.h,P.h),v=>putAt(null,+v)); sy.title='세로 맞추기'; bar.appendChild(sy);
+    if(!flow){ const sy=UI.seg(ART_Y,at(r.y,pd.t,pd.b,r.h,P.h),v=>putAt(null,+v)); sy.title='세로 맞추기'; bar.appendChild(sy); }
     if(manual){ const a=el('button',null,isR?'자동 자리':'원래 자리'); a.title=isR?'사진에 맞춰 자동으로':'테마가 정한 자리로'; on(a,'click',()=>change(d=>{ const rr=(d.rgnT||{})[d.theme]; if(rr) delete rr[S.page]; })); bar.appendChild(a); }
     const done=el('button','pri','완료'); on(done,'click',()=>{ S.ui.rgn=false; self.rgnDrag=null; self._rgnSt=null; scheduleRender(); }); bar.appendChild(done);
     o.appendChild(bar);
@@ -1388,6 +1394,7 @@ function wireStage(){
       clearTimeout(hold); hold=setTimeout(()=>{ hold=0;
         if(ip){ holdWho=Date.now(); openInlEdit(ip.getAttribute('data-inl')); }
         else if(tt){ holdWho=Date.now(); openTtlEdit(); }
+        else if(wh&&rg&&rg.hasAttribute('data-flow')){ holdWho=Date.now(); openProfile(wh.getAttribute('data-who')); }
         else if(rg){ holdWho=Date.now(); openRgnEdit(); if(Preview.rgnDrag){ Preview.rgnDrag.start(hx,hy); if(Preview._rgnSt) Preview._rgnSt.g.pid=hpid; } }
         else if(wh){ holdWho=Date.now(); openProfile(wh.getAttribute('data-who')); }
         else if(holdTarget) openPanelEdit(holdTarget); },480);
@@ -1415,7 +1422,9 @@ function wireStage(){
     const onOvl=!Preview.page.contains(e.target);
     const ip=t.closest('[data-inl]');
     if(ip){ clearTimeout(whoTap); openInlEdit(ip.getAttribute('data-inl')); return; }
-    if(t.closest(MV_BOX)){ clearTimeout(whoTap); openRgnEdit(); return; }
+    const mvb=t.closest(MV_BOX), wh0=t.closest('[data-who]');
+    if(mvb&&wh0&&mvb.hasAttribute('data-flow')&&Preview.page.contains(e.target)){ clearTimeout(whoTap); openProfile(wh0.getAttribute('data-who')); return; }   /* 자동 높이 장: 이름은 프로필이 먼저 */
+    if(mvb){ clearTimeout(whoTap); openRgnEdit(); return; }
     if(onOvl) return;
     const wh=t.closest('[data-who]');
     if(wh){ clearTimeout(whoTap); openProfile(wh.getAttribute('data-who')); return; }
