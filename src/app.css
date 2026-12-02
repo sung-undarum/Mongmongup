@@ -589,6 +589,7 @@ body.marking .pagehost .mm-hl,body.marking .pagehost .mm-mask,body.marking .page
 .src-box{position:relative}
 .src-box textarea{min-height:150px;max-height:46vh;font-size:12.5px}
 .src-acts{display:flex;gap:5px;margin-top:6px;flex-wrap:wrap}
+.src-acts .prose-tg{display:inline-flex;align-items:center;gap:6px;margin-right:auto;padding-right:6px;font-size:12.5px;font-weight:600;color:var(--ink-2);cursor:pointer;white-space:nowrap;user-select:none}
 /* 읽는 방법 → 예시로 배우기 */
 .learn{margin-top:10px;padding-top:10px;border-top:1px solid var(--sep,rgba(0,0,0,.08));display:flex;flex-direction:column;gap:6px}
 .learn .src-acts{margin-top:0}
@@ -930,7 +931,7 @@ textarea.art-in{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace
   .doc-title{max-width:none}
 }
 /* 확장앱 팝업 편집기: 간단 편집 · 테마 · 스티커만 */
-body.popup #tabs [data-tab="settings"],body.popup #btnEditTheme,body.popup #btnHelp{display:none!important}
+/* 확장앱 편집 창도 사이트와 같은 화면 (예전에는 설정 탭 · 테마 편집 · 도움말을 숨겼다) */
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
 /* ══ 발췌 이미지 | 텍스트 발췌 ══ */

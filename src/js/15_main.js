@@ -250,7 +250,6 @@ async function boot(){
   wire();
   let tab='content'; try{ tab=localStorage.getItem('mm.tab')||'content'; }catch(e){}
   if(ENV.manage) tab='settings';
-  if(ENV.popup&&tab==='settings') tab='style';
   setTab(tab);
   refreshAll();
   saveDoc();
@@ -265,7 +264,7 @@ async function boot(){
     if(lib.siterules&&!ENV.offscreen) Backup.auto();   /* 확장앱이 새로 배운 사이트 규칙도 깃헙에 */
   });
   Store.after=()=>Backup.auto();
-  if(!ENV.popup) setTimeout(()=>Backup.visit(),1200);
+  setTimeout(()=>Backup.visit(),1200);   /* 확장앱 편집 창도 사이트처럼 들어올 때 깃헙 확인 */
   if(ENV.manage){
     if(/save/.test(location.hash)){ const g=$$('.sv-row')[0]; if(g) g.scrollIntoView({block:'center'}); }
     else if(/rules/.test(location.hash)){ const g=$('#rulesGrp'); if(g){ g.classList.add('open'); g.scrollIntoView(); } }
@@ -275,7 +274,6 @@ async function boot(){
 }
 function wire(){
   $$('#tabs button').forEach(b=>on(b,'click',()=>setTab(b.getAttribute('data-tab'))));
-  if(ENV.popup){ const st=$('#tabs [data-tab="style"]'); if(st) st.textContent='간단 편집'; }
   on($('#btnRailL'),'click',()=>{ document.body.classList.toggle('rail-l-off'); requestAnimationFrame(()=>{ if(Preview.page){ Preview.fit(); Preview.overlays(); } }); });
   on($('#btnUndo'),'click',()=>Hist.undo()); on($('#btnRedo'),'click',()=>Hist.redo());
   /* 폰: 배율 줄 왼쪽 같은 줄의 되돌리기 · 다시 실행 (상단 줄에는 자리가 없다) */
