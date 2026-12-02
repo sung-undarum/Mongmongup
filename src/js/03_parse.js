@@ -267,13 +267,20 @@ function scriptMix(t){
   const fo=(t.match(/[A-Za-zÀ-ÖØ-öø-ÿĀ-ž\u0400-\u04FF\u3040-\u30FF\u4E00-\u9FFF]/g)||[]).length;
   return {ko:ko,fo:fo,foreign:fo>=3&&ko/(ko+fo)<.15,korean:ko>=2&&ko/(ko+fo)>.5};
 }
+/* 괄호 · 따옴표로 감싼 해석 줄 — 이 꼴이면 짧은 외국어(嗯…… · Hm.) · 짧은 해석(응……)도 뜻풀이로 본다 */
+const GLOSS_WRAP=/^[(（\[『「"“'‘]([\s\S]+)[)）\]』」"”'’]$/;
+function foreignFor(prev,line){
+  const k=scriptMix(prev); if(k.foreign) return true;
+  return k.fo>=1&&k.ko===0&&GLOSS_WRAP.test(String(line||'').trim());
+}
 /* 외국어 대사 바로 뒤의 한국어 줄이 그 뜻인가: 괄호 · 따옴표로 감쌌거나, 짧고 지문처럼 ‘~다.’로 끝나지 않을 때 */
-function glossOf(prevText,line){
+function glossOf(prevText,line,loose){
   const t=String(line||'').trim(); if(!t) return null;
-  const m=/^[(（\[『「"“'‘]([\s\S]+)[)）\]』」"”'’]$/.exec(t);
+  const m=GLOSS_WRAP.exec(t);
   const inner=m?m[1].trim():t;
-  const k=scriptMix(inner); if(!k.korean) return null;
-  if(m) return inner;
+  const k=scriptMix(inner); if(!(k.korean||(m&&k.ko>=1&&k.fo===0))) return null;
+  /* 짧은 외국어(OK. · 嗯) 뒤 괄호 줄이 ‘~다’ 로 끝나면 해석이 아니라 행동 지문 — (고개를 끄덕인다) */
+  if(m) return loose&&/다[.。…!?]*$/.test(inner)?null:inner;
   const plen=String(prevText||'').replace(/<[^>]+>/g,'').length;
   if(/다[.。…]*["”]?\s*$/.test(inner)) return null;
   /* 지문 문장(‘~다.’)이 들어 있거나 따옴표 대사를 품은 줄은 뜻풀이가 아니다 */
@@ -722,14 +729,15 @@ function parseTextDoc(src,opt,known){
     }
     /* 외국어 대사 바로 뒤 한국어 뜻풀이는 그 대사에 붙인다 */
     const pb=blocks[blocks.length-1];
-    if(pb&&pb.type==='p'&&pb.kind==='d'&&!pb.gloss&&!explicit&&scriptMix(pb.text).foreign){
-      const g=glossOf(pb.text,L);
+    if(pb&&pb.type==='p'&&pb.kind==='d'&&!pb.gloss&&!explicit&&foreignFor(pb.text,L)){
+      const g=glossOf(pb.text,L,!scriptMix(pb.text).foreign);
       if(g){ pb.gloss=g; gap=false; continue; }
     }
     /* 외국어 대사 바로 뒤 같은 줄 괄호 속 한국어 뜻풀이:  "English…" (한국어…) → 대사 + 뜻풀이(다음 줄 뜻풀이와 같게) */
     let gl0=null;
     { const gm=/^(\s*[“"「『‘'«][\s\S]*[”"」』’'»])\s*[(（]([^()（）]+)[)）]\s*$/.exec(text);
-      if(gm&&scriptMix(gm[1]).foreign&&scriptMix(gm[2]).korean){ text=gm[1].trim(); gl0=gm[2].trim(); } }
+      if(gm){ const a=scriptMix(gm[1]), b=scriptMix(gm[2]);
+        if((a.foreign||(a.fo>=1&&a.ko===0))&&(b.korean||(b.ko>=1&&b.fo===0))){ text=gm[1].trim(); gl0=gm[2].trim(); } } }
     let segs=segment(text,mode,opt);
     /* '이름: 대사' 처럼 화자가 분명한데 따옴표가 없으면 그 줄은 대사다 */
     if(explicit&&mode!=='none'&&!segs.some(g=>g.k==='d'||g.k==='t')&&!/^\s*\*[^*]/.test(text)) segs=segs.map(g=>({k:'d',s:g.s}));

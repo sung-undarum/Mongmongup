@@ -27,7 +27,7 @@ async function registerScripts() {
     try { if (await chrome.permissions.contains({ origins: [m] })) ok.push(m); } catch (e) { /* bad pattern */ }
   }
   const scripts = [];
-  if (ok.length) scripts.push({ id: 'mm-ai', matches: ok, js: ['ext/content.js'], runAt: 'document_idle', persistAcrossSessions: true });
+  if (ok.length) scripts.push({ id: 'mm-ai', matches: ok, js: ['ext/tools.js', 'ext/content.js'], runAt: 'document_idle', persistAcrossSessions: true });
   if (X.siteUrl && !STATIC_BRIDGE.test(X.siteUrl)) {
     try {
       const u = new URL(X.siteUrl);
@@ -52,7 +52,7 @@ async function injectOpenTabs() {
   try { tabs = await chrome.tabs.query({ url: pats }); } catch (e) { return; }
   for (const t of tabs) {
     if (!t.id || t.discarded) continue;
-    try { await chrome.scripting.executeScript({ target: { tabId: t.id }, files: ['ext/content.js'] }); } catch (e) { /* 막힌 탭 */ }
+    try { await chrome.scripting.executeScript({ target: { tabId: t.id }, files: ['ext/tools.js', 'ext/content.js'] }); } catch (e) { /* 막힌 탭 */ }
   }
 }
 
@@ -202,6 +202,28 @@ async function handle(msg, sender) {
       let thumb = '';
       try { thumb = (await toOffscreen({ type: 'mm-thumb', url: (files && files[0] && files[0].url) || '', max: 260 })) || ''; } catch (e) { thumb = ''; }
       return { ok: true, n: (files || []).length, where, dirPerm, thumb, w: files && files[0] && files[0].w, h: files && files[0] && files[0].h };
+    }
+    /* 스크린샷: 라벨 · 도구 막대가 만든 복제본을 오프스크린에서 그림으로(먼백업 글꼴을 심어) → 바로 내보내기와 같은 곳에 저장 */
+    case 'shot': {
+      const X = await extSettings();
+      const files = await toOffscreen({ type: 'mm-shot', html: msg.html, width: msg.width, bg: msg.bg, photo: msg.photo || '', vis: +msg.vis || 0, vpad: +msg.vpad || 0, name: msg.name, scale: X.quickScale || 2 });
+      if (!Array.isArray(files) || !files.length) return { ok: false, error: '그리지 못했습니다' };
+      let where = null, dirPerm = '';
+      try { const r = await toOffscreen({ type: 'mm-savedir', kind: 'img', files }); if (r && r.ok) where = r.label; else if (r && r.reason === 'perm') dirPerm = r.name || '고른 폴더'; } catch (e) { where = null; }
+      if (!where) { let i = 0; for (const f of files) await saveDownload(f, ++i, 'img'); where = '다운로드/' + DIRS.img; }
+      let thumb = '';
+      try { thumb = (await toOffscreen({ type: 'mm-thumb', url: files[0].url, max: 260 })) || ''; } catch (e) { thumb = ''; }
+      return { ok: true, where, dirPerm, thumb, w: files[0].w, h: files[0].h };
+    }
+    /* 선택 범위 삭제 동안: 사이트의 기본 확인창(confirm)에 미리 ‘예’ — 페이지 쪽(MAIN)에서만 바꿀 수 있다. 끝나면 되돌린다 */
+    case 'main-confirm': {
+      const tabId = sender && sender.tab && sender.tab.id;
+      if (tabId == null) return false;
+      await chrome.scripting.executeScript({
+        target: { tabId, frameIds: [sender.frameId || 0] }, world: 'MAIN', args: [!!msg.on],
+        func: on => { try { if (on) { if (!window.__mmConfirm0) window.__mmConfirm0 = window.confirm; window.confirm = () => true; } else if (window.__mmConfirm0) { window.confirm = window.__mmConfirm0; delete window.__mmConfirm0; } } catch (e) { } }
+      });
+      return true;
     }
     case 'open-manage': await chrome.tabs.create({ url: chrome.runtime.getURL('index.html?mode=manage#' + (msg.hash === 'rules' ? 'rules' : 'save')) }); return true;
     /* 텍스트 탭의 바로 내보내기: 바로 내보내기 설정으로 파일을 만들어 고른 폴더 / 다운로드/먼백업_텍스트 */

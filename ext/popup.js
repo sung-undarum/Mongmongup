@@ -26,7 +26,7 @@
       const ok = await chrome.permissions.request({ origins: [pat] }).catch(() => false);
       if (!ok) { $('#hint').textContent = '권한을 받지 못했습니다.'; return; }
       S.ext.sites.push(pat);
-      try { await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['ext/content.js'] }); } catch (e) { /* reload will do */ }
+      try { await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['ext/tools.js', 'ext/content.js'] }); } catch (e) { /* reload will do */ }
     }
     tg($('#here'), covered());
     await save();

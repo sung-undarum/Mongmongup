@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.12.2-93c6fac4 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.0-30d4ac7d (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.12.2-93c6fac4';
+const VERSION='1.13.0-30d4ac7d';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -852,13 +852,20 @@ function scriptMix(t){
   const fo=(t.match(/[A-Za-zÀ-ÖØ-öø-ÿĀ-ž\u0400-\u04FF\u3040-\u30FF\u4E00-\u9FFF]/g)||[]).length;
   return {ko:ko,fo:fo,foreign:fo>=3&&ko/(ko+fo)<.15,korean:ko>=2&&ko/(ko+fo)>.5};
 }
+/* 괄호 · 따옴표로 감싼 해석 줄 — 이 꼴이면 짧은 외국어(嗯…… · Hm.) · 짧은 해석(응……)도 뜻풀이로 본다 */
+const GLOSS_WRAP=/^[(（\[『「"“'‘]([\s\S]+)[)）\]』」"”'’]$/;
+function foreignFor(prev,line){
+  const k=scriptMix(prev); if(k.foreign) return true;
+  return k.fo>=1&&k.ko===0&&GLOSS_WRAP.test(String(line||'').trim());
+}
 /* 외국어 대사 바로 뒤의 한국어 줄이 그 뜻인가: 괄호 · 따옴표로 감쌌거나, 짧고 지문처럼 ‘~다.’로 끝나지 않을 때 */
-function glossOf(prevText,line){
+function glossOf(prevText,line,loose){
   const t=String(line||'').trim(); if(!t) return null;
-  const m=/^[(（\[『「"“'‘]([\s\S]+)[)）\]』」"”'’]$/.exec(t);
+  const m=GLOSS_WRAP.exec(t);
   const inner=m?m[1].trim():t;
-  const k=scriptMix(inner); if(!k.korean) return null;
-  if(m) return inner;
+  const k=scriptMix(inner); if(!(k.korean||(m&&k.ko>=1&&k.fo===0))) return null;
+  /* 짧은 외국어(OK. · 嗯) 뒤 괄호 줄이 ‘~다’ 로 끝나면 해석이 아니라 행동 지문 — (고개를 끄덕인다) */
+  if(m) return loose&&/다[.。…!?]*$/.test(inner)?null:inner;
   const plen=String(prevText||'').replace(/<[^>]+>/g,'').length;
   if(/다[.。…]*["”]?\s*$/.test(inner)) return null;
   /* 지문 문장(‘~다.’)이 들어 있거나 따옴표 대사를 품은 줄은 뜻풀이가 아니다 */
@@ -1307,14 +1314,15 @@ function parseTextDoc(src,opt,known){
     }
     /* 외국어 대사 바로 뒤 한국어 뜻풀이는 그 대사에 붙인다 */
     const pb=blocks[blocks.length-1];
-    if(pb&&pb.type==='p'&&pb.kind==='d'&&!pb.gloss&&!explicit&&scriptMix(pb.text).foreign){
-      const g=glossOf(pb.text,L);
+    if(pb&&pb.type==='p'&&pb.kind==='d'&&!pb.gloss&&!explicit&&foreignFor(pb.text,L)){
+      const g=glossOf(pb.text,L,!scriptMix(pb.text).foreign);
       if(g){ pb.gloss=g; gap=false; continue; }
     }
     /* 외국어 대사 바로 뒤 같은 줄 괄호 속 한국어 뜻풀이:  "English…" (한국어…) → 대사 + 뜻풀이(다음 줄 뜻풀이와 같게) */
     let gl0=null;
     { const gm=/^(\s*[“"「『‘'«][\s\S]*[”"」』’'»])\s*[(（]([^()（）]+)[)）]\s*$/.exec(text);
-      if(gm&&scriptMix(gm[1]).foreign&&scriptMix(gm[2]).korean){ text=gm[1].trim(); gl0=gm[2].trim(); } }
+      if(gm){ const a=scriptMix(gm[1]), b=scriptMix(gm[2]);
+        if((a.foreign||(a.fo>=1&&a.ko===0))&&(b.korean||(b.ko>=1&&b.fo===0))){ text=gm[1].trim(); gl0=gm[2].trim(); } } }
     let segs=segment(text,mode,opt);
     /* '이름: 대사' 처럼 화자가 분명한데 따옴표가 없으면 그 줄은 대사다 */
     if(explicit&&mode!=='none'&&!segs.some(g=>g.k==='d'||g.k==='t')&&!/^\s*\*[^*]/.test(text)) segs=segs.map(g=>({k:'d',s:g.s}));
@@ -12964,6 +12972,44 @@ window.MM={
     return out;
   },
   reload:async function(){ await loadLibrary(); },
+  /* 확장 스크린샷: 사이트 글의 복제본(모양을 글자 그대로 옮긴 것) → 먼백업 프리텐다드를 심은 SVG → 캔버스 → PNG.
+     바탕색 · 배경 사진(vis: 0 사진 없음 ~ 1 사진 그대로) · 위아래 여백 */
+  shot:async function(o){
+    await this.ready;
+    o=o||{};
+    const dp=new DOMParser().parseFromString('<!doctype html><html><body>'+String(o.html||'')+'</body></html>','text/html');
+    dp.querySelectorAll('script,iframe,object,embed,link,meta,style,base,form,frame,frameset').forEach(n=>n.remove());
+    dp.querySelectorAll('*').forEach(function(n){ Array.from(n.attributes).forEach(function(a){ const k=a.name.toLowerCase(); if(/^on/.test(k)||((k==='src'||k==='href'||k==='xlink:href')&&!/^data:image\//i.test(a.value))) n.removeAttribute(a.name); }); });
+    const pad=Math.max(0,Math.min(150,+o.vpad||0));
+    const box=document.createElement('div'); box.style.cssText='display:inline-block;padding:'+pad+'px 0;margin:0;background:transparent;line-height:normal';
+    Array.from(dp.body.childNodes).forEach(n=>box.appendChild(document.importNode(n,true)));
+    const host=exportHost(); host.appendChild(box);
+    await raf(); await raf();
+    const w=Math.max(1,Math.ceil(box.getBoundingClientRect().width)), h=Math.max(1,Math.ceil(box.getBoundingClientRect().height));
+    const fontCss=await Fonts.embed(['pretendard'],box.textContent||'');
+    const s=fitScale(w,h,+o.scale||2), W=Math.round(w*s), H=Math.round(h*s);
+    const xml=new XMLSerializer().serializeToString(box);
+    const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'"><foreignObject x="0" y="0" width="'+W+'" height="'+H+'">'+
+      '<div xmlns="http://www.w3.org/1999/xhtml" style="width:'+w+'px;height:'+h+'px;transform:scale('+s+');transform-origin:0 0;-webkit-text-size-adjust:100%">'+
+      '<style>'+xmlText(fontCss)+'</style>'+xml+'</div></foreignObject></svg>';
+    const im=new Image(); im.decoding='sync';
+    try{ await new Promise((res,rej)=>{ im.onload=res; im.onerror=()=>rej(new Error('svg')); im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg); }); try{ await im.decode(); }catch(e){} }
+    finally{ box.remove(); try{ host.remove(); }catch(e){} }
+    const c=document.createElement('canvas'); c.width=W; c.height=H;
+    const g=c.getContext('2d');
+    g.fillStyle=o.bg||'#ffffff'; g.fillRect(0,0,W,H);
+    const vis=Math.max(0,Math.min(1,+o.vis||0));
+    if(o.photo&&vis>0){
+      try{
+        const p=await loadImage(o.photo), k=Math.max(W/p.naturalWidth,H/p.naturalHeight), pw=p.naturalWidth*k, ph=p.naturalHeight*k;
+        g.drawImage(p,(W-pw)/2,(H-ph)/2,pw,ph);
+        g.globalAlpha=1-vis; g.fillStyle=o.bg||'#ffffff'; g.fillRect(0,0,W,H); g.globalAlpha=1;
+      }catch(e){}
+    }
+    g.drawImage(im,0,0,W,H);
+    const blob=await canvasToBlob(c,'image/png');
+    return [{name:safeFile(o.name||'스크린샷.png'),url:await blobToDataUrl(blob),w:W,h:H}];
+  },
   /* 확장 바로 내보내기: 관리 화면에서 고른 폴더가 있고 권한이 살아 있으면 거기에 (묻지 않는다 — 안 되면 확장이 다운로드 폴더로) */
   saveToDir:async function(files,kind){
     await this.ready;
