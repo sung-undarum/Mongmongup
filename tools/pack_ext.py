@@ -28,16 +28,25 @@ def main():
     out = os.path.join(ROOT, 'dist', 'mongmongup-extension%s.zip' % ('-full' if FULL else ''))
     man = json.load(open(os.path.join(ROOT, 'manifest.json'), encoding='utf-8'))
     n = 0
+    # 파일 시각 · 순서 · 권한을 고정해, 같은 파일이면 어디서 만들어도 같은 zip (브랜치를 합칠 때 부딪치지 않게)
+    def put(z, arc, data):
+        zi = zipfile.ZipInfo(arc, date_time=(2020, 1, 1, 0, 0, 0))
+        zi.compress_type = zipfile.ZIP_DEFLATED
+        zi.external_attr = 0o644 << 16
+        z.writestr(zi, data, compresslevel=9)
+    paths = [(os.path.join(ROOT, f), TOP + '/' + f) for f in FILES]
+    for d in DIRS:
+        for base, dirs, names in os.walk(os.path.join(ROOT, d)):
+            dirs.sort()
+            for name in sorted(names):
+                if name.startswith('.'): continue
+                p = os.path.join(base, name)
+                paths.append((p, TOP + '/' + os.path.relpath(p, ROOT).replace(os.sep, '/')))
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
-        for f in FILES:
-            z.write(os.path.join(ROOT, f), TOP + '/' + f); n += 1
-        for d in DIRS:
-            for base, _, names in os.walk(os.path.join(ROOT, d)):
-                for name in sorted(names):
-                    if name.startswith('.'): continue
-                    p = os.path.join(base, name)
-                    z.write(p, TOP + '/' + os.path.relpath(p, ROOT).replace(os.sep, '/')); n += 1
-        z.writestr(TOP + '/설치 방법.txt', INSTALL)
+        for p, arc in paths:
+            with open(p, 'rb') as f: put(z, arc, f.read())
+            n += 1
+        put(z, TOP + '/설치 방법.txt', INSTALL.encode('utf-8'))
     print('%s — v%s, %d files, %.1f MB' % (os.path.relpath(out, ROOT), man.get('version'), n, os.path.getsize(out) / 1048576))
 
 main()
