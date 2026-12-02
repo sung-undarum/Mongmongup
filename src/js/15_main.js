@@ -116,12 +116,28 @@ function showHelp(){
 /* ---------- 부팅 ---------- */
 /* 받은 글이 지금 글과 같은가 (앱이 같은 발췌로 페이지를 다시 띄운 경우) */
 function sameClip(doc,c){ return !!(doc&&doc.raw&&c&&String(c.text||'').trim()&&String(doc.raw).trim()===String(c.text).trim()); }
-function docFromClip(c){
-  const d=newDoc(c.text||'');
+/* 넘겨받은 새 글도 직전 글의 사진 꾸밈을 그대로 — 테마 사진 · 사진 손질(위치 · 배율 · 효과) · 판화 글 자리 · 가장자리 사진 창은
+   글(문서)마다 저장돼, 앱 · 확장이 새 발췌를 넘기면(편집기로 · 바로 내보내기) 사진이 비고 무늬로 돌아갔다 */
+const LOOK_KEYS=['mainPhoto','photoT','photoAdj','rgnT','panels'];
+function carryLook(d,prev){
+  if(!prev||typeof prev!=='object') return d;
+  let p=null;
+  try{ p=migrateDoc(merge(newDoc(),clone(prev))); }catch(e){ p=null; }
+  if(!p) return d;
+  LOOK_KEYS.forEach(k=>{ if(p[k]!=null) d[k]=clone(p[k]); });
+  return d;
+}
+function docFromClip(c,prev){
+  const d=carryLook(newDoc(c.text||''),prev);
   d.title=safeName(c.title||'');
   /* 테마를 정해 보낸 발췌는 그 테마 그대로 — 새 글이라도 기본 테마로 바꾸지 않는다 */
   if(c.theme&&Themes.exists(c.theme)){ d.theme=c.theme; d.themeSet=true; }
   return d;
+}
+/* 바로 내보내기(확장 오프스크린처럼 편집 중인 글이 없을 때도): 저장해 둔 직전 글 */
+async function lastDoc(){
+  if(S.doc) return S.doc;
+  try{ return (await Promise.race([Store.get(DOC_KEY),new Promise(r=>setTimeout(()=>r(null),1500))]))||null; }catch(e){ return null; }   /* 저장소가 대답이 없어도 그리기는 그대로 */
 }
 async function loadLibrary(){
   const items=await Store.all()||{};
@@ -188,7 +204,7 @@ async function boot(){
   if(ENV.clip){
     const c=ENV.ext?await Store.get('clip:'+ENV.clip):await Bridge.clip(ENV.clip);
     if(c&&(ENV.tx||c.mode==='text')){ ENV.tx=true; TX.pendingClip=c; }   /* 텍스트 발췌로 온 것 */
-    else if(c&&!sameClip(doc,c)){ doc=docFromClip(c); freshClip=true; }
+    else if(c&&!sameClip(doc,c)){ doc=docFromClip(c,doc); freshClip=true; }
     /* 주소에서 clip 을 지워, 새로고침해도 같은 글로 다시 덮어쓰지 않게 */
     if(c&&!ENV.ext){ try{ const u=new URL(location.href); u.searchParams.delete('clip'); u.hash=u.hash.replace(/clip=[\w-]+&?/,'').replace(/^#$/,''); history.replaceState(null,'',u.pathname+u.search+u.hash); }catch(e){ history.replaceState(null,'',location.pathname+location.search); } }
   }
@@ -356,7 +372,7 @@ window.MM={
     /* 지금 편집 중인 것과 같은 글이면 그대로 (쓰던 테마 · 표시 · 스티커를 지키고) */
     if(sameClip(S.doc,clip)){ setTab('content'); return true; }
     if(typeof XHist!=='undefined') await XHist.touchNow();   /* 앞 발췌의 마지막 판을 📁 모음에 */
-    let d=docFromClip(clip);
+    let d=docFromClip(clip,S.doc);
     S.doc=migrateDoc(d&&d.v?merge(newDoc(),d):newDoc());
     if(!Themes.exists(S.doc.theme)) S.doc.theme=Settings.defaultTheme;
     S.page=0; Hist.reset(); setTab('content'); refreshAll(); saveDoc();
@@ -377,7 +393,7 @@ window.MM={
   analyze:async function(clip,o){
     await this.ready;
     o=o||{};
-    const doc=docFromClip(clip), id=clip.theme||Settings.ext.quickTheme||Settings.defaultTheme;
+    const doc=docFromClip(clip,await lastDoc()), id=clip.theme||Settings.ext.quickTheme||Settings.defaultTheme;
     doc.theme=Themes.exists(id)?id:'novel';
     const th=Themes.eff(doc.theme);
     const sp=docSpeakers(doc,th);
@@ -396,7 +412,7 @@ window.MM={
   render:async function(clip,o){
     await this.ready;
     o=o||{};
-    const doc=docFromClip(clip), id=clip.theme||Settings.ext.quickTheme||Settings.defaultTheme;
+    const doc=docFromClip(clip,await lastDoc()), id=clip.theme||Settings.ext.quickTheme||Settings.defaultTheme;
     doc.theme=Themes.exists(id)?id:'novel';
     if(o.doc) Object.assign(doc,o.doc);
     let th=Themes.eff(doc.theme);
@@ -440,7 +456,7 @@ window.MM={
   },
   plan:async function(clip){
     await this.ready;
-    const doc=docFromClip(clip), id=clip.theme||Settings.ext.quickTheme||Settings.defaultTheme;
+    const doc=docFromClip(clip,await lastDoc()), id=clip.theme||Settings.ext.quickTheme||Settings.defaultTheme;
     doc.theme=Themes.exists(id)?id:'novel';
     const th=Themes.eff(doc.theme), fixed=th.page.h>0;
     const r=renderDoc(doc,merge(JSON.parse(JSON.stringify(th)),{page:{h:0}}),{one:true,markEdit:true,noMissing:true});
