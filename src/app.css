@@ -451,6 +451,20 @@ body.marking .pagehost .mm-hl,body.marking .pagehost .mm-mask,body.marking .page
 .rule-l{display:grid;grid-template-columns:3.6em 1fr;gap:6px;line-height:1.5;color:var(--ink-2)}.rule-l>span:first-child{color:var(--label);font-weight:650}.rule-l i{font-style:normal;color:var(--label)}
 .rule-json{width:100%;min-height:300px;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre;resize:vertical}
 .blist-bar{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+/* 번역 연결 */
+.bitem .tx .gl{color:var(--ink-2);font-size:11.5px}.bitem .tx .gl.lk{color:var(--accent)}
+.bitem .act button.tr{width:auto;padding:0 5px;font-size:10.5px;font-weight:700}
+.trn-list{display:flex;flex-direction:column;gap:8px;margin-top:10px;max-height:60vh;overflow:auto}
+.trn-it{padding:10px 12px;border-radius:12px;background:var(--fill)}
+.trn-it.has{box-shadow:inset 3px 0 0 var(--accent)}
+.trn-it.off{opacity:.55}
+.trn-it .fx{font-size:13.5px;font-weight:600;line-height:1.45;word-break:break-all}
+.trn-it .fx b{color:var(--ink-2);font-weight:700;margin-right:2px}
+.trn-it .gl{margin-top:3px;font-size:12.5px;line-height:1.45;color:var(--ink-2);word-break:break-all}
+.trn-it .gl.none{color:var(--label)}
+.trn-it .gl small{margin-left:4px;font-size:10.5px;color:var(--label)}
+.trn-it .acts{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;align-items:center}
+.trn-it .acts input.tx{flex:1 1 180px;min-width:0}
 /* 괄호 글 빼기 */
 .brk-list{display:flex;flex-direction:column;gap:6px;margin-top:10px}
 .brk-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:var(--fill)}
