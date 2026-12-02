@@ -160,7 +160,7 @@ AI 채팅에서 긁어 온 대화를 **PNG 발췌 이미지**로 만들거나, �
 
 ## 크롬 확장앱
 
-**설치 꾸러미 받기**: [mongmongup-extension.zip](https://sung-undarum.github.io/Mongmongup/dist/mongmongup-extension.zip) (사이트 설정 → 확장앱의 **확장앱 받기** 단추와 같음) 사이트 오른쪽 위 **?(사용법)** 맨 위 *크롬 확장앱* 칸과 설정 → 확장앱에서도 받을 수 있습니다(1.13.16).
+**설치 꾸러미 받기**: [mongmongup-extension.zip](https://sung-undarum.github.io/Mongmongup/dist/mongmongup-extension.zip) (사이트 설정 → 확장앱의 **확장앱 받기** 단추와 같음) 사이트 오른쪽 위 **?(사용법)** 맨 위 *크롬 확장앱* 칸과 설정 → 확장앱에서도 받을 수 있습니다(1.13.16). 사용법 창은 **기본 · 내용 · 미리보기 · 텍스트 발췌 · 확장앱** 탭으로 나뉘어 지금 기능을 짧게 안내합니다(마지막에 본 탭을 기억, 1.13.17).
 
 1. zip 을 풀면 `mongmongup-extension` 폴더가 생깁니다 (설치한 뒤에도 지우지 말고 두세요).
 2. 크롬 `chrome://extensions` → 오른쪽 위 **개발자 모드** 켜기 → **압축해제된 확장 프로그램을 로드합니다** → 그 폴더.
