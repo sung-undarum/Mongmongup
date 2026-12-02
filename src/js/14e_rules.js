@@ -43,13 +43,13 @@ const SiteRules={
 function rulesPane(){
   const g=UI.grp('사이트 규칙',{fold:true,key:'rules',open:ENV.manage&&/rules/.test(location.hash)});
   g.id='rulesGrp';
-  g.body.appendChild(el('p','grp-d','확장앱 라벨이 처음 온 채팅 사이트에서 <b>알려 주기</b>로 배운 규칙입니다 — 내 메시지 · 캐릭터 메시지 · 캐릭터 이름 · 방 제목 · 내 이름 자리를 한 번씩 누르면, 다음부터 묻지 않고 그대로 방제 · 이름을 채우고 메시지마다 나눠 담습니다. 깃헙 백업이 켜져 있으면 <code>site-rules.json</code> 으로도 올라갑니다.'));
+  g.body.appendChild(el('p','grp-d','확장앱 라벨이 처음 온 채팅 사이트에서 <b>알려 주기</b>로 배운 규칙입니다 — 내 메시지 · 캐릭터 메시지를 한 번씩 누르고 찾은 응답이 맞는지 확인한 뒤, 캐릭터 이름 · 방 제목 · 내 이름 자리를 누르면, 다음부터 묻지 않고 그대로 방제 · 이름을 채우고 메시지마다 나눠 담습니다. 범위의 <b>응답 단위</b>(응답 옆 여기부터 · 여기까지)도 이 응답 나뉨을 씁니다. 깃헙 백업이 켜져 있으면 <code>site-rules.json</code> 으로도 올라갑니다.'));
   const L=SiteRules.list();
   if(!L.length) g.body.appendChild(el('div','hint','아직 배운 사이트가 없습니다.'));
   L.forEach(function(x){
     const r=x.rule||{}, sn=r.seen||{};
     const c=el('div','rule-card');
-    const h=el('div','rule-h','<b>'+esc(x.host)+'</b><small>'+(r.made?esc(new Date(r.made).toLocaleDateString('ko-KR')):'')+'</small>');
+    const h=el('div','rule-h','<b>'+esc(x.host)+'</b><small>'+(r.partial?'응답 나뉨만 · ':'')+(r.made?esc(new Date(r.made).toLocaleDateString('ko-KR')):'')+'</small>');   /* 응답 단위로 고르려고 응답 나뉨만 알려 준 규칙 (이름 자리는 라벨에서 물음) */
     c.appendChild(h);
     const line=(k,v,ex)=>c.appendChild(el('div','rule-l','<span>'+k+'</span><span>'+esc(v)+(ex?' <i>예: '+esc(ex)+'</i>':'')+'</span>'));
     line('메시지',r.messages&&r.messages.sel?SiteRules.who(r.messages.user):'—');

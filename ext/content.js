@@ -1,9 +1,16 @@
-/* 먼백업 확장 — AI 사이트에서: 글을 긁으면 [바로 내보내기 · 텍스트 발췌 · 편집 · 사이트로 · 범위 지정] 라벨이 뜬다
-   · 범위 지정: 시작점 · 끝점을 따로 드래그(또는 클릭)해서, 화면을 넘는 긴 글도 한 번에 고른다
+/* 먼백업 확장 — AI 사이트에서: 글을 긁으면 고른 글 옆에 [바로 내보내기 · 텍스트 발췌 · 편집 · 사이트로] 라벨이 뜬다
+   · 범위 — 응답 단위: 응답마다 옆에 뜨는 (여기부터) → (여기까지) 알약으로. 사이트에서 응답이 어떻게 나뉘는지 읽는다
+     (wrtn 채팅은 그대로, 다른 사이트는 처음에 허락을 받아 내 메시지 · 캐릭터 메시지를 한 번 눌러 알려 주고 확인한 뒤 등록)
+   · 범위 — 직접 설정: 시작 위치 · 끝 위치를 따로 드래그(또는 눌러 그 문단)해서, 화면을 넘는 긴 글도 원하는 곳만
    · 긴 글을 바로 내보내면: 한 장 / 응답마다 / N장 / 장 높이에 맞춰 — 어디서 잘리는지 보고 고친다 */
 (function () {
-  if (window.__mmContent) return;
-  window.__mmContent = true;
+  /* 확장앱을 새로 깔거나 다시 읽으면 전에 걸린 스크립트는 연결이 끊긴 채 남는다 — 같은 판이 살아 있으면 그대로 두고,
+     끊긴 것만 있으면 그 라벨을 치우고 새로 건다 (끊긴 쪽은 다음 움직임에 스스로 물러난다) */
+  const alive = () => { try { return !!(chrome.runtime && chrome.runtime.id); } catch (e) { return false; } };
+  const prev = window.__mmContent;
+  if (typeof prev === 'function') { let ok = false; try { ok = prev(); } catch (e) { ok = false; } if (ok) return; }
+  try { document.querySelectorAll('mm-mongmongup').forEach(x => x.remove()); } catch (e) { }
+  window.__mmContent = alive;
   let host = null, root = null, box = null, hintEl = null, panel = null;
   let cfg = { enabled: true, labels: { quick: true, text: true, edit: true, site: true, range: true }, pick: true, favs: [], quickTheme: '' };
   let clipNow = null, hideT = 0, themeNow = '', breaksNow = null, rng = null;
@@ -12,6 +19,18 @@
   const meta = { title: '', user: '', char: '', typed: {} };
   /* 사이트 규칙: 처음 들어간 채팅에서 사용자가 알려 준 대로 (메시지 · 유저/캐릭터 구분 · 방제 · 이름 자리) */
   let rule = null, ruleSkip = false, teach = null;
+  let shownSig = '', gone = false;
+  /* 연결이 끊겼으면(확장앱을 다시 읽음) 화면에서 물러난다 — 새로 걸린 스크립트가 맡는다 */
+  function dead() {
+    if (gone) return true;
+    if (alive()) return false;
+    gone = true;
+    try { if (host) host.remove(); } catch (e) { }
+    try { clearHL(); } catch (e) { }
+    return true;
+  }
+  const isCoarse = () => { try { return matchMedia('(pointer:coarse)').matches; } catch (e) { return false; } };
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const loadRule = () => chrome.runtime.sendMessage({ type: 'rule-get', host: location.hostname }).then(r => { rule = (r && r.rule) || null; ruleSkip = !!(r && r.skip); }).catch(() => {});
   loadRule();
 
@@ -75,6 +94,14 @@
       ':host(.light) .r.ask{border-color:rgba(0,0,0,.08)}:host(.light) .hint .tb{background:rgba(0,0,0,.06)}:host(.light) .hint .tb.pri{background:#0a84ff;color:#fff}:host(.light) .hint .warn{color:#b26a00}:host(.light) .msg small{color:#6e6e73}' +
       '.sep{width:1px;height:18px;background:rgba(255,255,255,.2);margin:0 2px}' +
       /* 범위 지정 안내 */
+      /* 응답 옆 알약: (여기부터) · (여기까지) · 시작 표시 */
+      '.pills{position:fixed;left:0;top:0;width:0;height:0}' +
+      'button.pill{position:fixed;height:24px;padding:0 11px;border-radius:99px;background:#0a84ff;color:#fff;font:700 11.5px/24px -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.28),0 0 0 1.5px rgba(255,255,255,.9);z-index:2}' +
+      'button.pill:hover{background:#2a94ff}button.pill.to{background:#ff9f0a;color:#1c1c1e}button.pill.to:hover{background:#ffb340}' +
+      'button.pill.st{background:#ffd43b;color:#1c1c1e;font-weight:700}button.pill.st:hover{background:#ffe066}' +
+      '.hint .tb.on{background:rgba(10,132,255,.3);box-shadow:inset 0 0 0 1.5px #0a84ff}' +
+      /* 좁은 화면: 범위 안내는 아래쪽 카드 (글자가 세로로 쪼개지지 않게 · 위쪽 응답을 가리지 않게) */
+      '@media (max-width:600px){.hint:not(.teach){top:auto;bottom:14px;left:8px;right:8px;transform:none;max-width:none;border-radius:16px;flex-wrap:wrap;justify-content:flex-end;gap:6px;padding:10px 10px 8px 14px}.hint:not(.teach)>span{flex:1 1 100%;font-size:13px}}' +
       '.hint{position:fixed;left:50%;top:14px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:5px 5px 5px 14px;border-radius:99px;' +
       'background:rgba(30,30,34,.95);box-shadow:0 8px 28px rgba(0,0,0,.3);font-weight:500;max-width:calc(100vw - 20px)}' +
       '.hint b{font-weight:700;color:#7cc0ff}.hint i{font-style:normal;opacity:.6;font-size:11.5px}' +
@@ -122,14 +149,38 @@
     lookApply();
     (document.documentElement || document.body).appendChild(host);
     box.addEventListener('mousedown', e => { const t = e.composedPath()[0]; if (t && t.tagName === 'INPUT') return; e.preventDefault(); });   /* 라벨을 눌러도 선택이 풀리지 않게 (입력 칸만 빼고) */
+    try { new ResizeObserver(() => { if (!box.hidden && box.classList.contains('lb') && lastRect) place(lastRect); }).observe(box); } catch (e) { }
   }
-  function hide() { if (box) { box.hidden = true; box.className = 'bar'; } clipNow = null; themeNow = ''; breaksNow = null; rangeNow = null; clearHL(); }
+  function hide() { if (box) { box.hidden = true; box.className = 'bar'; } clipNow = null; themeNow = ''; breaksNow = null; rangeNow = null; shownSig = ''; clearHL(); }
+  /* 글상자 가로 자리: 고른 곳을 감싼 응답(없으면 문단 상자)의 글자 폭 — 짧게 고른 한 줄 가운데여도 그 글 옆으로 */
+  function colOf(rect, node) {
+    let n = node || null;
+    if (!n) { try { const s = getSelection(); if (s && s.rangeCount) n = s.getRangeAt(0).endContainer; } catch (e) { n = null; } }
+    if (n && n.nodeType !== 1) n = n.parentElement;
+    let L = rect.left, R = rect.right;
+    const m = n && msgOf(n);
+    const e = m || (n && n.closest && n.closest('p,li,blockquote,pre,article,section,div'));
+    if (e && e !== document.body && e !== document.documentElement) { const r = textRect(e); if (r && r.width && r.width < innerWidth) { L = Math.min(L, r.left); R = Math.max(R, r.right); } }
+    return { L, R };
+  }
   function place(rect) {
-    const bw = box.offsetWidth || 300, bh = box.offsetHeight || 40;
-    let x = Math.min(Math.max(8, rect.right - bw), innerWidth - bw - 8);
-    let y = rect.bottom + 8;
-    if (y + bh > innerHeight - 8) y = Math.max(8, rect.top - bh - 8);
-    box.style.left = x + 'px'; box.style.top = y + 'px';
+    const bw = box.offsetWidth || 300, bh = box.offsetHeight || 40, vw = innerWidth, vh = innerHeight;
+    const col = rect.col || (rect.col = colOf(rect));
+    let x = null, y;
+    /* 넓은 화면: 글상자 오른쪽(자리가 없으면 왼쪽) — 고른 곳 높이에 맞춰 */
+    if (vw >= 720) {
+      if (col.R + 14 + bw <= vw - 8) x = col.R + 14;
+      else if (col.L - 14 - bw >= 8) x = col.L - 14 - bw;
+    }
+    if (x != null) y = clamp(Math.max(rect.top, rect.bottom - bh), 8, Math.max(8, vh - bh - 8));
+    else {
+      /* 좁은 화면(폰) · 옆자리가 없으면: 고른 곳 아래, 안 되면 위 (폰은 선택 손잡이만큼 더 띄움) */
+      const gap = isCoarse() ? 30 : 10;
+      x = clamp(rect.left + rect.width / 2 - bw / 2, 8, Math.max(8, vw - bw - 8));
+      y = rect.bottom + gap;
+      if (y + bh > vh - 8) { y = rect.top - bh - gap; if (y < 8) y = Math.max(8, vh - bh - 8); }
+    }
+    box.style.left = Math.round(x) + 'px'; box.style.top = Math.round(y) + 'px';
   }
   function btn(label, fn, cls) {
     const b = document.createElement('button'); if (cls) b.className = cls; b.textContent = label;
@@ -153,15 +204,27 @@
     top.appendChild(el2('span', 'sp'));
     if (cfg.update) { const u = btn('새 버전 ' + cfg.update, () => { try { chrome.runtime.sendMessage({ type: 'open-update' }); } catch (e) { } hide(); }, 'chip upd'); u.title = '확장앱 새 버전이 있어요 — 눌러서 받는 법 보기'; top.appendChild(u); }
     top.appendChild(btn('✕', hide, 'x'));
-    if (!isCrack && !rule && !ruleSkip) {   /* 처음 온 채팅 사이트: 방제 · 이름 받는 법을 알려 달라고 (한 번) */
+    if (!isCrack && (!rule || rule.partial) && !ruleSkip) {   /* 처음 온 채팅 사이트: 응답 나뉨 · 방제 · 이름 받는 법을 알려 달라고 (한 번) */
       const o = row('ask');
-      o.appendChild(el2('span', 'dim2', '처음 온 사이트예요 — 방제 · 이름 자리를 알려 주면 다음부터 알아서 받아요'));
-      o.appendChild(btn('알려 주기', teachStart, 'chip on'));
+      o.appendChild(el2('span', 'dim2', rule ? '방제 · 이름 자리도 알려 주면 텍스트 발췌에 알아서 채워요' : '처음 온 사이트예요 — 응답이 어떻게 나뉘는지 · 방제 · 이름 자리를 알려 주면 다음부터 알아서 받아요'));
+      o.appendChild(btn('알려 주기', () => teachStart(rule ? 'names' : 'full'), 'chip on'));
       o.appendChild(btn('괜찮아요', async () => { ruleSkip = true; try { await chrome.runtime.sendMessage({ type: 'rule-skip', host: location.hostname }); } catch (e) { } show(lastRect, lastRanged, true); }, 'chip'));
     }
     if (tabNow === 'img') imgRows(ranged); else txtRows(ranged);
+    rangeRow(ranged);
     box.hidden = false;
     place(rect);
+  }
+  /* 범위: 지금은 드래그한 곳(또는 고른 범위) — 응답 단위로 다시 고르기 · 직접 설정 */
+  function rangeRow(ranged) {
+    if ((cfg.labels || {}).range === false) return;
+    const r = row('rg');
+    r.appendChild(el2('span', 'lab', '범위'));
+    let n = 0; try { n = clipNow ? clipNow.text.length : String(getSelection() || '').trim().length; } catch (e) { n = 0; }
+    r.appendChild(el2('span', 'dim2', (ranged ? '고른 범위' : '드래그한 곳') + (n ? ' · ' + n.toLocaleString() + '자' : '')));
+    r.appendChild(el2('span', 'sp'));
+    const a = btn('응답 단위', () => rangeBegin('msg'), 'chip'); a.title = '응답 옆 (여기부터) → (여기까지) 로 고르기'; r.appendChild(a);
+    const b = btn('직접 설정', () => rangeBegin('free'), 'chip'); b.title = '시작 위치 · 끝 위치를 드래그해서 원하는 곳만'; r.appendChild(b);
   }
   /* 이미지: ★ 테마 고르기 · 글에서 찾은 프로필(누르면 고치기) · 내보내기 */
   function imgRows(ranged) {
@@ -177,7 +240,6 @@
     if (L.quick !== false) a.appendChild(btn('바로 내보내기', () => { themeNow = themeSel; breaksNow = null; quick(); }, 'pri'));
     if (L.edit !== false) a.appendChild(btn('편집', () => send('edit', { theme: themeSel })));
     if (L.site !== false) a.appendChild(btn('사이트로', () => send('open-site', { theme: themeSel })));
-    if (L.range !== false) { a.appendChild(el2('span', 'sep')); a.appendChild(btn(ranged ? '다시 지정' : '범위 지정', rangeBegin)); }
   }
   async function loadProfiles(r) {
     const seq = ++profSeq, clip = clipNow || capture();
@@ -218,8 +280,7 @@
       a.appendChild(btn('편집', () => sendText('tx-edit')));
       a.appendChild(btn('발췌기로', () => sendText('text')));
     }
-    if (L.range !== false) { a.appendChild(el2('span', 'sep')); a.appendChild(btn(ranged ? '다시 지정' : '범위 지정', rangeBegin)); }
-    if (!isCrack && rule) { const rr = row('dimrow'); rr.appendChild(el2('span', 'dim2', '이 사이트 규칙으로 채웠어요')); rr.appendChild(btn('다시 알려 주기', teachStart, 'chip')); }
+    if (!isCrack && rule && !rule.partial) { const rr = row('dimrow'); rr.appendChild(el2('span', 'dim2', '이 사이트 규칙으로 채웠어요')); rr.appendChild(btn('다시 알려 주기', () => teachStart('full'), 'chip')); }
     loadMeta();
   }
   function fillMeta() {
@@ -445,11 +506,26 @@
   }
   /* wrtn 채팅: 고른 범위에 걸친 메시지마다 한 덩어리(유저 / 캐릭터) — 메시지끼리 붙지 않고, 처음 · 끝 메시지는 고른 곳까지만.
      텍스트 발췌기가 덩어리마다 화자를 나눈다 */
+  function crackNodes() {
+    try { return Array.from(document.querySelectorAll('[data-search-message-id]')).filter(n => { const id = n.getAttribute('data-search-message-id') || ''; return id && !/^(temp|error-message)/.test(id) && !(n.parentElement && n.parentElement.closest('[data-search-message-id]')); }); } catch (e) { return []; }
+  }
   function crackHtml(range, title) {
     if (!isCrack || !range) return '';
-    let nodes = [];
-    try { nodes = Array.from(document.querySelectorAll('[data-search-message-id]')).filter(n => { const id = n.getAttribute('data-search-message-id') || ''; return id && !/^(temp|error-message)/.test(id) && !(n.parentElement && n.parentElement.closest('[data-search-message-id]')); }); } catch (e) { return ''; }
+    const nodes = crackNodes();
+    if (!nodes.length) return '';
     return blocksHtml(range, title, nodes, n => /(^|\s)items-end(\s|$)/.test(String(n.className || '')) ? 'user' : 'character', []);
+  }
+  /* 이 화면의 응답(메시지) 상자들 — 문서 순서 */
+  function msgNodes() {
+    if (isCrack) return crackNodes();
+    if (rule && rule.messages && rule.messages.sel) return ruleMsgs(rule);
+    return [];
+  }
+  function msgOf(n) { if (!n) return null; const ms = msgNodes(); for (const m of ms) if (m === n || m.contains(n)) return m; return null; }
+  /* 상자 안 글자가 차지한 자리 (넓은 줄 상자여도 말풍선 · 글 폭만) */
+  function textRect(e) {
+    try { const r = document.createRange(); r.selectNodeContents(e); const b = r.getBoundingClientRect(); if (b && (b.width || b.height)) return b; } catch (x) { }
+    try { return e.getBoundingClientRect(); } catch (x) { return null; }
   }
   /* 알려 준 규칙이 있는 사이트: 같은 방식으로 메시지마다 (이름표 자리는 빼고) */
   function ruleHtml(range, title) {
@@ -608,22 +684,148 @@
   }
   function setHL(name, r) { try { if (window.CSS && CSS.highlights && window.Highlight) { hlStyle(); CSS.highlights.set(name, new Highlight(r)); } } catch (e) { } }
   function clearHL() { try { if (window.CSS && CSS.highlights) { CSS.highlights.delete('mm-pick'); CSS.highlights.delete('mm-start'); } } catch (e) { } }
-  function hint(html) {
+  function hint(html, buttons) {
     ui();
     if (!hintEl) { hintEl = document.createElement('div'); root.appendChild(hintEl); }
     hintEl.className = 'hint';
     hintEl.innerHTML = '<span>' + html + '</span>';
+    (buttons || []).forEach(b => hintEl.appendChild(btn(b[0], b[1], b[2] || 'tb')));
     hintEl.appendChild(btn('그만두기', rangeEnd, 'x'));
     hintEl.lastChild.style.width = 'auto'; hintEl.lastChild.style.padding = '0 10px'; hintEl.lastChild.style.opacity = '.8';
     hintEl.hidden = false;
   }
-  function rangeBegin() {
+  /* 범위 고르기 — mode 'msg': 응답 옆 알약(여기부터 → 여기까지) + 드래그 / 'free': 드래그(또는 눌러 그 문단)로 위치를 직접 */
+  function rangeBegin(mode) {
+    mode = mode === 'free' ? 'free' : 'msg';
+    if (mode === 'msg' && !msgNodes().length) {
+      if (!isCrack && (!rule || !rule.messages)) { askLearn(); return; }
+      note('이 화면에서 응답을 찾지 못했어요' + (isCrack ? '' : ' <small>— 사이트 모양이 바뀌었으면 다시 알려 주세요</small>'),
+        (isCrack ? [] : [btn('다시 알려 주기', () => teachStart('msgs', () => rangeBegin('msg')), 'pri')]).concat([btn('직접 설정', () => rangeBegin('free')), btn('✕', hide, 'x')]), 9000);
+      return;
+    }
     const sel = getSelection(); if (sel) sel.removeAllRanges(); rangeNow = null;
-    box && (box.hidden = true); clipNow = null; clearHL();
-    rng = { step: 1, start: null };
-    hint('<b>시작할 곳</b>을 드래그하거나 누르세요 <i>· 스크롤해도 됩니다 · Esc 그만두기</i>');
+    if (box) box.hidden = true; clipNow = null; clearHL(); shownSig = '';
+    rng = { step: 1, start: null, startMsg: null, pills: mode === 'msg' };
+    rangeHint();
+    if (rng.pills) pillsOn(); else pillsOff();
   }
-  function rangeEnd() { rng = null; if (hintEl) hintEl.hidden = true; clearHL(); }
+  function rangeHint() {
+    if (!rng) return;
+    const other = rng.pills ? ['직접 설정', () => rangeMode('free')] : (msgNodes().length || (!isCrack && !(rule && rule.messages)) ? ['응답 단위', () => rangeMode('msg')] : null);
+    const bs = [];
+    if (rng.step === 2) bs.push(['← 시작 다시', () => { rng.step = 1; rng.start = null; rng.startMsg = null; clearHL(); rangeHint(); pillsDraw(); }]);
+    if (other) bs.push(other);
+    const tail = isCoarse() ? ' <i>· 스크롤해도 돼요 · 폰은 길게 눌러 고르기</i>' : ' <i>· 스크롤해도 돼요 · Esc 그만두기</i>';
+    if (rng.pills) hint((rng.step === 1 ? '<b>시작</b> — 응답 옆 <b>여기부터</b>를 누르거나, 시작할 글을 드래그하세요' : '<b>끝</b> — 끝낼 응답의 <b>여기까지</b>를 누르거나, 끝낼 글을 드래그하세요') + tail, bs);
+    else hint((rng.step === 1 ? '<b>시작 위치</b> — 시작할 글을 드래그하세요 <i>(누르면 그 문단 처음부터)</i>' : '시작을 잡았어요. <b>끝 위치</b>까지 내려가 드래그하세요 <i>(누르면 그 문단 끝까지)</i>') + tail, bs);
+  }
+  /* 고르는 중에 방식만 바꾸기 (잡아 둔 시작은 그대로) */
+  function rangeMode(mode) {
+    if (!rng) return;
+    if (mode === 'msg' && !msgNodes().length) { const keep = rng; rangeEnd(); if (!isCrack && (!rule || !rule.messages)) askLearn(); else { rng = keep; rng.pills = false; rangeHint(); } return; }
+    rng.pills = mode === 'msg'; rangeHint();
+    if (rng.pills) pillsOn(); else pillsOff();
+  }
+  function rangeEnd() { rng = null; if (hintEl) hintEl.hidden = true; clearHL(); pillsOff(); }
+  /* 처음 온 사이트에서 응답 단위로 고르려면: 응답이 어떻게 나뉘는지 먼저 (허락을 받고) */
+  function askLearn() {
+    ui();
+    note('<b>이 사이트는 응답이 어떻게 나뉘는지 아직 몰라요</b><br><small>내 메시지 하나 · 캐릭터 메시지 하나를 눌러 알려 주면, 찾은 응답을 보여 드리고 맞으면 이 사이트 규칙으로 등록해요 (관리 화면에서 보고 고칠 수 있어요)</small>',
+      [btn('알려 주기', () => teachStart('msgs', () => rangeBegin('msg')), 'pri'), btn('직접 설정', () => rangeBegin('free')), btn('✕', hide, 'x')]);
+    if (lastRect) place(lastRect); else { box.style.left = Math.max(8, innerWidth / 2 - box.offsetWidth / 2) + 'px'; box.style.top = '64px'; }
+  }
+
+  /* ---------- 응답 옆 알약 ---------- */
+  let pillWrap = null, pillMap = new Map(), pillRaf = 0, pillTick = 0;
+  function pillsOn() {
+    ui();
+    if (!pillWrap) { pillWrap = el2('div', 'pills'); root.appendChild(pillWrap); }
+    pillWrap.hidden = false;
+    clearInterval(pillTick); pillTick = setInterval(pillsSoon, 700);   /* 새 응답이 들어오거나 사이트가 지난 응답을 다시 그려도 따라가게 */
+    pillsDraw();
+  }
+  function pillsOff() { clearInterval(pillTick); pillTick = 0; if (pillWrap) { pillWrap.innerHTML = ''; pillWrap.hidden = true; } pillMap = new Map(); }
+  function pillsSoon() { if (pillRaf || !pillWrap || pillWrap.hidden) return; pillRaf = requestAnimationFrame(() => { pillRaf = 0; pillsDraw(); }); }
+  function pillFor(m, k) {
+    let o = pillMap.get(m); if (!o) { o = {}; pillMap.set(m, o); }
+    if (o[k]) return o[k];
+    const lab = k === 'from' ? '여기부터' : k === 'to' ? '여기까지' : '시작 ✓';
+    const p = btn(lab, () => pillClick(m, k), 'pill' + (k === 'to' ? ' to' : k === 'st' ? ' st' : ''));
+    p.title = k === 'from' ? '이 응답부터' : k === 'to' ? '이 응답까지' : '누르면 시작을 다시 골라요';
+    p.addEventListener('mousedown', e => e.preventDefault());
+    pillWrap.appendChild(p);
+    return (o[k] = p);
+  }
+  function pillsDraw() {
+    if (!pillWrap) return;
+    if (!rng || !rng.pills) { pillsOff(); return; }
+    const ms = msgNodes(), vw = innerWidth, vh = innerHeight, used = new Set();
+    /* 안내 막대(위 · 폰은 아래)에 가리지 않는 높이만 */
+    let minY = 4, maxY = vh - 4;
+    if (hintEl && !hintEl.hidden) { const hb = hintEl.getBoundingClientRect(); if (hb.height) { if (hb.top < vh / 2) minY = hb.bottom + 6; else maxY = hb.top - 6; } }
+    let si = rng.startMsg ? ms.indexOf(rng.startMsg) : -1;
+    if (rng.step === 2 && si < 0 && rng.start) { const m = msgOf(rng.start.node); si = m ? ms.indexOf(m) : -1; }
+    ms.forEach((m, i) => {
+      const r = textRect(m);
+      if (!r || (!r.width && !r.height) || r.bottom < minY || r.top > maxY) return;
+      const kinds = rng.step === 1 ? ['from'] : (i === si && rng.startMsg === m ? ['st', 'to'] : i >= si ? ['to'] : ['from']);
+      const vt = Math.max(r.top, minY), vb = Math.min(r.bottom, maxY);
+      const ps = kinds.map(k => { const p = pillFor(m, k); used.add(p); return { k, p, w: p.offsetWidth || 72, h: p.offsetHeight || 24 }; });
+      const W = ps.reduce((s, q) => s + q.w, 0) + (ps.length - 1) * 6, H = ps[0].h;
+      /* 응답 옆(오른쪽, 자리가 없으면 왼쪽) — 시작 알약은 응답 위쪽, 끝 알약은 아래쪽. 둘 다면 나란히 */
+      let x, side = true;
+      if (r.right + 10 + W <= vw - 6) x = r.right + 10;
+      else if (r.left - 10 - W >= 6) x = r.left - 10 - W;
+      else { side = false; x = clamp(r.right - W, 6, vw - W - 6); }
+      const lone = ps.length === 1 && ps[0].k === 'to';
+      let y;
+      if (side) y = lone ? clamp(vb - H, vt, maxY - H) : clamp(vt, minY, maxY - H);
+      else y = lone ? clamp(r.bottom + 3, minY, maxY - H) : clamp(r.top - H - 3, minY, maxY - H);   /* 좁은 화면: 응답 위 · 아래 틈에 */
+      ps.forEach(q => { q.p.style.left = Math.round(x) + 'px'; q.p.style.top = Math.round(y) + 'px'; x += q.w + 6; });
+    });
+    pillWrap.querySelectorAll('button.pill').forEach(p => { if (!used.has(p)) { p.remove(); pillMap.forEach(o => { Object.keys(o).forEach(k => { if (o[k] === p) delete o[k]; }); }); } });
+  }
+  function pillClick(m, k) {
+    if (!rng) return;
+    if (!m.isConnected) { pillsDraw(); return; }
+    if (k === 'st') { rng.step = 1; rng.start = null; rng.startMsg = null; clearHL(); rangeHint(); pillsDraw(); return; }
+    if (k === 'from') { rangeStart({ node: m, offset: 0 }, m); return; }
+    const r = textRect(m);
+    rangeFinish(rng.start, { node: m, offset: m.childNodes.length }, r);
+  }
+  function rangeStart(pos, msg) {
+    rng.start = pos; rng.step = 2; rng.startMsg = msg || null;
+    try {
+      const r = document.createRange(); r.setStart(pos.node, pos.offset);
+      if (msg) r.setEnd(msg, msg.childNodes.length);
+      else if (pos.node.nodeType === 3) r.setEnd(pos.node, Math.min(pos.node.nodeValue.length, pos.offset + 24)); else r.setEnd(pos.node, pos.offset);
+      setHL('mm-start', r);
+    } catch (e2) { }
+    const sel = getSelection(); if (sel) sel.removeAllRanges();
+    rangeHint(); pillsDraw();
+  }
+  /* 시작 · 끝으로 범위를 만들어 라벨을 끝 쪽 옆에 */
+  function rangeFinish(a, b, near) {
+    const sel = getSelection();
+    try {
+      if (!a || !a.node || !a.node.isConnected) { rangeEnd(); note('시작한 곳이 화면에서 사라졌어요 (사이트가 지난 응답을 치웠어요) — 다시 해 주세요', [btn('✕', hide, 'x')], 5000); return; }
+      const t = document.createRange(); t.setStart(a.node, a.offset); t.collapse(true);
+      if (t.comparePoint(b.node, b.offset) < 0) { const x = a; a = b; b = x; }
+      const r = document.createRange(); r.setStart(a.node, a.offset); r.setEnd(b.node, b.offset);
+      sel.removeAllRanges(); sel.addRange(r);
+      rangeEnd();
+      setHL('mm-pick', r);
+      clipNow = capture();
+      shownSig = selSig();
+      if (!clipNow) { note('고른 곳에 글이 없습니다', [], 2400); return; }
+      const rc = r.getClientRects(), last = near || rc[rc.length - 1] || { left: innerWidth / 2, right: innerWidth / 2, top: innerHeight / 2, bottom: innerHeight / 2 };
+      const top = Math.max(0, Math.min(innerHeight - 60, near ? Math.max(near.top, near.bottom - 120) : last.top)), bottom = Math.max(40, Math.min(innerHeight - 50, last.bottom));
+      const saved = clipNow;
+      show({ left: last.left, right: Math.min(innerWidth - 8, last.right), top, bottom, width: Math.max(0, Math.min(innerWidth - 8, last.right) - last.left), col: colOf(last, b.node) }, true, true);   /* 고르던 탭 그대로 */
+      clipNow = saved;
+      const mk = box.querySelector('.mark'); if (mk) mk.title = clipNow.text.length.toLocaleString() + '자';
+    } catch (e3) { rangeEnd(); note('범위를 잡지 못했습니다 — 다시 해 주세요', [], 2600); }
+  }
   function caretAt(x, y) {
     try {
       if (document.caretRangeFromPoint) { const r = document.caretRangeFromPoint(x, y); return r ? { node: r.startContainer, offset: r.startOffset } : null; }
@@ -632,11 +834,13 @@
     return null;
   }
   function rangeUp(e) {
+    if (!rng) return;
     const sel = getSelection(); let pos = null;
     if (sel && !sel.isCollapsed && sel.rangeCount) {
       const r = sel.getRangeAt(0);
       pos = rng.step === 1 ? { node: r.startContainer, offset: r.startOffset } : { node: r.endContainer, offset: r.endOffset };
     } else {
+      if (rng.pills || !e || !(e.clientX || e.clientY)) return;   /* 응답 단위: 그냥 누르기는 넘긴다 (알약 · 드래그만) */
       /* 그냥 누르면 그 문단의 처음(시작점) · 끝(끝점)으로 */
       pos = caretAt(e.clientX, e.clientY);
       const n = pos && (pos.node.nodeType === 3 ? pos.node.parentElement : pos.node);
@@ -644,34 +848,11 @@
       if (blk && blk !== document.body) pos = rng.step === 1 ? { node: blk, offset: 0 } : { node: blk, offset: blk.childNodes.length };
     }
     if (!pos || (host && host.contains(pos.node))) return;
-    if (rng.step === 1) {
-      rng.start = pos; rng.step = 2;
-      try {
-        const r = document.createRange(); r.setStart(pos.node, pos.offset);
-        if (pos.node.nodeType === 3) r.setEnd(pos.node, Math.min(pos.node.nodeValue.length, pos.offset + 24)); else r.setEnd(pos.node, pos.offset);
-        setHL('mm-start', r);
-      } catch (e2) { }
-      if (sel) sel.removeAllRanges();
-      hint('시작점을 잡았습니다. <b>끝낼 곳</b>까지 내려가 드래그하거나 누르세요 <i>· Esc 그만두기</i>');
-      return;
-    }
-    let a = rng.start, b = pos;
-    try {
-      const t = document.createRange(); t.setStart(a.node, a.offset); t.setEnd(a.node, a.offset);
-      if (t.comparePoint(b.node, b.offset) < 0) { const x = a; a = b; b = x; }
-      const r = document.createRange(); r.setStart(a.node, a.offset); r.setEnd(b.node, b.offset);
-      sel.removeAllRanges(); sel.addRange(r);
-      rng = null; if (hintEl) hintEl.hidden = true;
-      clearHL(); setHL('mm-pick', r);
-      clipNow = capture();
-      if (!clipNow) { note('고른 곳에 글이 없습니다', [], 2400); return; }
-      const rc = r.getClientRects(), last = rc[rc.length - 1] || { left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY };
-      const saved = clipNow;
-      show({ left: last.left, right: Math.min(innerWidth - 8, last.right), top: Math.max(0, Math.min(innerHeight - 60, last.top)), bottom: Math.max(40, Math.min(innerHeight - 50, last.bottom)) }, true, true);   /* 고르던 탭 그대로 */
-      clipNow = saved;
-      const m = box.querySelector('.mark'); if (m) m.title = clipNow.text.length.toLocaleString() + '자';
-    } catch (e3) { rangeEnd(); note('범위를 잡지 못했습니다 — 다시 해 주세요', [], 2600); }
+    if (rng.step === 1) { rangeStart(pos, null); return; }
+    rangeFinish(rng.start, pos, null);
   }
+  /* 폰: 길게 눌러 고른 글 — 손을 떼고 선택이 멈추면 */
+  function rangeSel() { const s = getSelection(); if (!rng || !s || s.isCollapsed || !s.rangeCount) return; rangeUp(null); }
 
 
   /* ================= 사이트 규칙 =================
@@ -796,16 +977,20 @@
 
   /* ---------- 알려 주기 (누르며 고르기) ---------- */
   let hovBox = null;
-  function teachStart() {
+  /* mode — 'full': 응답 나뉨 → 확인 → 캐릭터 · 방 제목 · 내 이름 / 'msgs': 응답 나뉨 → 확인 → 등록(then 으로 이어서) / 'names': 이미 아는 응답 나뉨으로 이름 자리만 */
+  function teachStart(mode, then) {
+    mode = mode === 'msgs' || mode === 'names' ? mode : 'full';
     hide(); rangeEnd(); if (panel) { panel.remove(); panel = null; }
     const sel = getSelection(); if (sel) sel.removeAllRanges();
-    teach = { step: 'user', u: null, msg: null, char: null, title: null, user: null, seen: {} };
+    teach = { mode, then: then || null, step: 'user', u: null, msg: null, char: null, title: null, user: null, seen: {} };
+    if (mode === 'names' && rule && rule.messages) { teach.msg = rule.messages; teach.step = 'char'; }
     teachStep();
   }
   function teachEnd() { teach = null; if (hintEl) hintEl.hidden = true; if (hovBox) hovBox.hidden = true; flashClear(); }
   const TEACH_TXT = {
     user: '1/5 · <b>내(유저) 메시지</b> 하나를 누르세요',
     ai: '2/5 · 이제 <b>캐릭터(AI) 메시지</b> 하나를 누르세요',
+    confirm: '응답이 이렇게 나뉘었나요? <i>(파랑 = 내 메시지 · 주황 = 캐릭터 — 스크롤해서 더 봐도 돼요)</i>',
     char: '3/5 · <b>캐릭터 이름</b>이 보이는 곳을 누르세요 <i>(채팅 머리 · 메시지 이름표)</i>',
     title: '4/5 · <b>방 제목</b>이 보이는 곳을 누르세요',
     uname: '5/5 · <b>내 이름(유저)</b>이 보이는 곳을 누르세요'
@@ -823,11 +1008,31 @@
   }
   function teachStep(msg) {
     const s = teach.step, bs = [];
+    if (s === 'confirm') { bs.push(['맞아요' + (teach.mode === 'msgs' ? ', 등록' : ''), teachConfirm, 'tb pri']); bs.push(['아니요, 다시 고르기', () => teachStart(teach.mode, teach.then)]); }
+    let txt = TEACH_TXT[s];
+    if (teach.mode === 'msgs') txt = txt.replace(/^1\/5 · /, '1/2 · ').replace(/^2\/5 · /, '2/2 · ');
     if (s === 'char') { bs.push(['직접 적기', () => teachType('char')]); bs.push(['스토리챗이라 없음', () => { teach.char = { story: true }; teach.seen.char = ''; teach.step = 'title'; teachStep(); }]); }
     if (s === 'title') { const dt = docTitle(); if (dt) bs.push(['문서 제목 「' + dt.slice(0, 14) + (dt.length > 14 ? '…' : '') + '」', () => { teach.title = { doc: true }; teach.seen.title = dt; teach.step = 'uname'; teachStep(); }]); bs.push(['직접 적기', () => teachType('title')]); }
     if (s === 'uname') { bs.push(['직접 적기', () => teachType('uname')]); bs.push(['방마다 달라서 건너뛰기', () => { teach.user = { ask: true }; teachDone(); }]); }
-    if (s === 'ai' || s === 'char' || s === 'title' || s === 'uname') bs.unshift(['← 처음부터', teachStart]);
-    teachHint((msg ? msg + '<br>' : '') + TEACH_TXT[s] + ' <i>· Esc 그만두기</i>', bs);
+    if (s === 'ai' || s === 'char' || s === 'title' || s === 'uname') bs.unshift(['← 처음부터', () => teachStart(teach.mode === 'names' ? 'full' : teach.mode, teach.then)]);
+    teachHint((msg ? msg + '<br>' : '') + txt + ' <i>· Esc 그만두기</i>', bs);
+  }
+  /* 응답 나뉨이 맞다 — 응답만 알려 주는 길이면 바로 등록, 아니면 이름 자리로 */
+  function teachConfirm() {
+    if (!teach) return;
+    flashClear(); teach.sticky = false;
+    if (teach.mode === 'msgs') { teachSaveMsgs(); return; }
+    teach.step = 'char'; teachStep();
+  }
+  async function teachSaveMsgs() {
+    const T = teach; teachEnd();
+    /* 이미 이름 자리까지 아는 규칙이면 그대로 두고 응답 나뉨만 바꾼다 */
+    const R = Object.assign({ v: 1, host: location.hostname, made: new Date().toISOString(), example: location.pathname, title: { doc: true }, char: { ask: true }, user: { ask: true }, seen: {}, partial: true },
+      rule && !rule.partial ? { title: rule.title, char: rule.char, user: rule.user, seen: rule.seen, partial: false } : {}, { messages: T.msg });
+    try { await chrome.runtime.sendMessage({ type: 'rule-set', host: location.hostname, rule: R }); } catch (e) { note('확장앱과 연결이 끊겼습니다. 페이지를 새로 고쳐 주세요.', [], 3500); return; }
+    rule = R;
+    if (T.then) { T.then(); return; }
+    note('<b>응답 나뉨을 이 사이트 규칙으로 등록했어요</b><br><small>관리 화면 → 사이트 규칙에서 보고 고칠 수 있어요</small>', [btn('✕', hide, 'x')], 5000);
   }
   function teachType(k) {
     const inp = document.createElement('input'); inp.className = 'inp'; inp.style.flex = '0 1 160px';
@@ -852,11 +1057,13 @@
       if (!m) { teach.step = 'user'; teachStep('<span class="warn">두 메시지를 따로 찾지 못했어요 — 말풍선 글자 위를 눌러 다시 해 주세요</span>'); return; }
       teach.msg = m;
       const ms = ruleMsgs({ messages: m }), nu = ms.filter(n => isUserMsg(n, m.user)).length;
-      flashMsgs({ messages: m });
-      teach.step = 'char';
-      teachStep('메시지를 찾았어요 — 내 것 ' + nu + ' · 캐릭터 ' + (ms.length - nu) + ' <i>(파랑 · 주황으로 잠깐 보여요)</i>');
+      /* 등록하기 전에 찾은 응답을 칠해 보이고 맞는지 묻는다 (확인할 동안 칠한 것이 남아 스크롤을 따라감) */
+      teach.step = 'confirm'; teach.sticky = true;
+      flashMsgs({ messages: m }, true);
+      teachStep('응답 ' + ms.length + '개를 찾았어요 — <b style="color:#7cc0ff">내 것 ' + nu + '</b> · <b style="color:#ffb340">캐릭터 ' + (ms.length - nu) + '</b>');
       return;
     }
+    if (s === 'confirm') return;   /* 확인은 아래 단추로 */
     const name = firstLine(t);
     if (!name) { teachStep('<span class="warn">글자가 없는 곳이에요 — 이름 글자 위를 눌러 주세요</span>'); return; }
     let spec = null;
@@ -873,7 +1080,7 @@
     const T = teach; teachEnd();
     const R = {
       v: 1, host: location.hostname, made: new Date().toISOString(), example: location.pathname,
-      messages: T.msg, title: T.title || { doc: true }, char: T.char || { ask: true }, user: T.user || { ask: true }, seen: T.seen
+      messages: T.msg, title: T.title || { doc: true }, char: T.char || { ask: true }, user: T.user || { ask: true }, seen: T.seen, partial: false
     };
     try { await chrome.runtime.sendMessage({ type: 'rule-set', host: location.hostname, rule: R }); } catch (e) { note('확장앱과 연결이 끊겼습니다. 페이지를 새로 고쳐 주세요.', [], 3500); return; }
     rule = R;
@@ -888,10 +1095,10 @@
   function flashClear() { if (root) root.querySelectorAll('.fl').forEach(x => x.remove()); clearTimeout(flashT); }
   function flashBox(r, color) { const d = document.createElement('div'); d.className = 'fl'; d.style.cssText = 'left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px;border-color:' + color; root.appendChild(d); }
   function flashEl(e, color) { ui(); flashClear(); flashBox(e.getBoundingClientRect(), color); flashT = setTimeout(flashClear, 1400); }
-  function flashMsgs(R) {
+  function flashMsgs(R, sticky) {
     ui(); flashClear();
-    ruleMsgs(R).slice(0, 80).forEach(n => { const r = n.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight || !r.width) return; flashBox(r, isUserMsg(n, R.messages.user) ? '#0a84ff' : '#ff9f0a'); });
-    flashT = setTimeout(flashClear, 2600);
+    ruleMsgs(R).slice(0, 200).forEach(n => { const r = n.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight || !r.width) return; flashBox(r, isUserMsg(n, R.messages.user) ? '#0a84ff' : '#ff9f0a'); });
+    if (!sticky) flashT = setTimeout(flashClear, 2600);
   }
   function hov(e) {
     if (!teach) return;
@@ -906,30 +1113,61 @@
   document.addEventListener('click', e => { if (!teach || ours(e)) return; e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); teachClick(e.target); }, true);
   ['mousedown', 'pointerdown', 'mouseup', 'pointerup'].forEach(ev => document.addEventListener(ev, e => { if (!teach || ours(e)) return; e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); }, true));
 
+  /* 글을 쓰는 칸(입력 칸 · 지금 쓰고 있는 편집 칸) 안이면 띄우지 않는다 — 메시지를 편집 칸 모양으로 보여 주는 사이트도 있어서, 편집 칸은 초점이 있을 때만 */
   function editable(n) {
+    const a = document.activeElement;
     for (let e = n && (n.nodeType === 1 ? n : n.parentElement); e; e = e.parentElement) {
-      if (e.isContentEditable || /^(INPUT|TEXTAREA)$/.test(e.tagName)) return true;
+      if (/^(INPUT|TEXTAREA)$/.test(e.tagName)) return true;
+      if (e.isContentEditable && a && a !== document.body && (a === e || a.contains(e) || e.contains(a))) return true;
     }
     return false;
   }
+  function selSig() {
+    try { const s = getSelection(); if (!s || s.isCollapsed || !s.rangeCount) return ''; const r = s.getRangeAt(0); return s.toString().length + '|' + String(r.startContainer.nodeValue || r.startContainer.nodeName).slice(0, 24) + '|' + r.startOffset + '|' + String(r.endContainer.nodeValue || r.endContainer.nodeName).slice(-24) + '|' + r.endOffset; } catch (e) { return ''; }
+  }
   function check() {
-    if (!cfg.enabled || rng || panel || teach) return;
+    if (dead() || !cfg.enabled || rng || panel || teach) return;
+    if (host && document.activeElement === host) return;   /* 라벨의 입력 칸에 쓰는 중 */
     const sel = getSelection();
     if (!sel || sel.isCollapsed || !sel.rangeCount) { if (box && !box.hidden && !box.querySelector('.msg')) hide(); return; }
     const txt = sel.toString().trim();
     if (txt.length < 2 || editable(sel.anchorNode)) return;
+    const sig = selSig();
+    if (box && !box.hidden && sig && sig === shownSig) return;   /* 이미 이 선택으로 떠 있다 (mouseup · 선택 멈춤이 둘 다 부를 때) */
     const r = sel.getRangeAt(0).getBoundingClientRect();
     if (!r.width && !r.height) return;
     clipNow = null; clearHL();
+    shownSig = sig;
     show(r);
   }
   const ours = e => host && e.composedPath().includes(host);
-  document.addEventListener('mouseup', e => { if (ours(e) || teach) return; if (rng) { setTimeout(() => rangeUp(e), 10); return; } setTimeout(check, 10); }, true);
+  /* 누르고 있는지 — 창 단계에서 먼저 본다 (사이트가 문서의 mouseup 을 막아도) */
+  let down = false, touching = false;
+  window.addEventListener('pointerdown', e => { if (!ours(e)) down = true; }, true);
+  ['pointerup', 'pointercancel', 'mouseup', 'dragend'].forEach(ev => window.addEventListener(ev, () => { down = false; }, true));
+  window.addEventListener('touchstart', () => { touching = true; }, { capture: true, passive: true });
+  ['touchend', 'touchcancel'].forEach(ev => window.addEventListener(ev, () => { touching = false; }, { capture: true, passive: true }));
+  window.addEventListener('mouseup', e => { if (dead() || ours(e) || teach) return; if (rng) { setTimeout(() => rangeUp(e), 10); return; } setTimeout(check, 10); }, true);
   document.addEventListener('click', e => { if (rng && !ours(e)) { e.preventDefault(); e.stopPropagation(); } }, true);   /* 범위를 잡는 동안 링크 · 단추가 눌리지 않게 */
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (teach) teachEnd(); else if (rng) rangeEnd(); else if (panel) { panel.remove(); panel = null; hide(); } } }, true);
   document.addEventListener('keyup', e => { if (e.shiftKey || e.key === 'Shift') setTimeout(check, 10); }, true);
+  /* 선택이 멈추면 — 폰(길게 눌러 고르기)과, mouseup 이 오지 않는 사이트를 위해 PC 에서도 */
   let selT = 0;
-  document.addEventListener('selectionchange', () => { clearTimeout(selT); selT = setTimeout(() => { if (matchMedia('(pointer:coarse)').matches) check(); }, 450); });
+  document.addEventListener('selectionchange', () => {
+    clearTimeout(selT);
+    selT = setTimeout(() => {
+      if (dead()) return;
+      if (rng) { if (isCoarse() && !touching) rangeSel(); return; }
+      if (down || touching) return;   /* 아직 끄는 중 — 손을 떼면 다시 */
+      check();
+    }, isCoarse() ? 450 : 320);
+  });
   document.addEventListener('mousedown', e => { if (ours(e) || rng || panel || teach) return; if (box && !box.hidden && !box.querySelector('.msg')) hide(); }, true);
   window.addEventListener('scroll', () => { if (hovBox && teach) hovBox.hidden = true; if (rng || panel || teach) return; if (box && !box.hidden && !box.querySelector('.msg')) hide(); }, { passive: true });
+  /* 채팅 목록이 안쪽 상자에서 스크롤돼도: 알약 · 확인 칠을 따라 옮긴다 */
+  document.addEventListener('scroll', () => {
+    if (rng && rng.pills) pillsSoon();
+    if (teach && teach.sticky && teach.msg) { clearTimeout(teach._fl); teach._fl = setTimeout(() => { if (teach && teach.sticky) flashMsgs({ messages: teach.msg }, true); }, 60); }
+  }, { capture: true, passive: true });
+  window.addEventListener('resize', () => { if (rng && rng.pills) pillsSoon(); }, { passive: true });
 })();
