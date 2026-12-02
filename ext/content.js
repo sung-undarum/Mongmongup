@@ -311,6 +311,7 @@
     const r1 = row(); r1.appendChild(el2('span', 'lab', '방제')); r1.appendChild(mk('title', '방 제목'));
     const r2 = row(); r2.appendChild(el2('span', 'lab', '유저')); r2.appendChild(mk('user', '이 방의 내 이름 (유저)'));
     const rg = row('guess'); rg.hidden = true; rg.appendChild(el2('span', 'dim2 warn', '다른 방에서 쓴 이름이에요 — 이 방 이름이 다르면 고쳐 주세요 (고친 이름은 이 방에 기억)'));
+    const rn = row('guess unote'); rn.hidden = true; rn.appendChild(el2('span', 'dim2 warn', ''));
     /* 1:1 대화의 상대 — 이름 없이 들어간 캐릭터 대사가 이 이름으로. 비우면 여러 캐릭터(스토리챗) */
     const r3 = row(); r3.appendChild(el2('span', 'lab', '캐릭터')); r3.appendChild(mk('char', '1:1 상대 (비우면 여러 캐릭터)'));
     const a = row();
@@ -324,17 +325,21 @@
   }
   function fillMeta() {
     if (!box) return;
-    box.querySelectorAll('input.inp').forEach(i => { const k = i.dataset.k; if (!meta.typed[k] && document.activeElement !== host) i.value = meta[k] || ''; });
+    box.querySelectorAll('input.inp').forEach(i => { const k = i.dataset.k; if (!meta.typed[k] && root.activeElement !== i) i.value = meta[k] || ''; });
     /* 다른 방에서 쓴 이름을 빌려 왔으면: 이 방 이름이 맞는지 확인해 달라고 */
     const u = box.querySelector('input.inp[data-k="user"]'), g = box.querySelector('.r.guess');
     const on_ = !!(u && meta.userGuess && !meta.typed.user);
     if (u) u.classList.toggle('guess', on_);
     if (g) g.hidden = !on_;
+    /* 유저 이름을 못 읽은 까닭 */
+    const nt = box.querySelector('.r.unote');
+    if (nt) { const show = !!(meta.userNote && !meta.user && !meta.typed.user); nt.hidden = !show; if (show) nt.firstChild.textContent = meta.userNote; }
   }
   async function loadMeta() {
     const m = await pageMeta().catch(() => ({}));
     if (!meta.typed.title && m.title) meta.title = m.title;
     if (!meta.typed.user) { meta.user = m.user || ''; meta.userGuess = m.userFrom === 'guess'; }
+    meta.userNote = m.userNote || '';
     if (!meta.typed.char && m.char != null) meta.char = m.char;
     fillMeta();
   }
@@ -493,8 +498,21 @@
     const p = String(location.pathname || ''); let m;
     if ((m = p.match(/^\/stories\/([^/]+)\/episodes\/([^/?#]+)/))) return { id: m[2], chat: '/v3/chats/' + m[2] };
     if ((m = p.match(/^\/characters\/([^/]+)\/chats\/([^/?#]+)/))) return { id: m[2], chat: '/character-chats/' + m[2] };
+    /* 방 id 없이 캐릭터의 채팅(사이트가 이어지는 방을 연다) — 사이트처럼 캐릭터로 방 정보를 받는다 */
+    if ((m = p.match(/^\/characters\/([^/]+)\/chats\/?$/))) return { id: 'c:' + m[1], chat: '/character-chats/characters/' + m[1] };
     if ((m = p.match(/^\/u\/([^/]+)\/c\/([^/?#]+)/))) return { id: m[2], chat: '/v3/chats/' + m[2] };
     return null;
+  }
+  /* 방 정보에서 이 방의 대화 프로필 이름(유저) — 사이트가 쓰는 chatProfile.name. 감싼 꼴 · 목록이어도 찾는다 */
+  function crackUser(o) {
+    const seen = new Set(), q = [[o, 0]];
+    while (q.length) {
+      const [x, d] = q.shift();
+      if (!x || typeof x !== 'object' || seen.has(x) || d > 4) continue; seen.add(x);
+      for (const k of ['chatProfile', 'userChatProfile', 'persona', 'userPersona']) { const p = x[k], n = p && (p.name || p.nickname); if (typeof n === 'string' && n.trim()) return n.trim(); }
+      (Array.isArray(x) ? x : Object.values(x)).forEach(v => { if (v && typeof v === 'object') q.push([v, d + 1]); });
+    }
+    return '';
   }
   const crackInfo = {};
   async function crackChat(r) {
@@ -502,8 +520,11 @@
     const h = { 'wrtn-locale': 'ko-KR' }, a = cookie('access_token'), rf = cookie('refresh_token');
     if (a) h.Authorization = 'Bearer ' + a; if (rf) h.Refresh = rf;
     const res = await fetch('https://crack-api.wrtn.ai/character-chat' + r.chat, { headers: h, credentials: 'include' });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const b = await res.json(); const o = b && typeof b === 'object' && 'data' in b ? b.data : b;
+    if (!res.ok) { const e = new Error('HTTP ' + res.status); e.status = res.status; throw e; }
+    const b = await res.json(); let o = b && typeof b === 'object' && 'data' in b ? b.data : b;
+    /* 목록으로 오면 첫 방, 방이 한 겹 더 싸여 오면 그 방 */
+    if (Array.isArray(o)) o = o[0] || {};
+    else if (o && typeof o === 'object' && o.chat && typeof o.chat === 'object' && !o.chatProfile) o = Object.assign({}, o, o.chat);
     return (crackInfo[r.id] = o || {});
   }
   function docTitle() {
@@ -520,13 +541,17 @@
         try {
           const o = await crackChat(r);
           const t = String(o.title || (o.story && o.story.name) || (o.character && o.character.name) || o.name || '').trim();
-          const u = String((o.chatProfile && o.chatProfile.name) || (o.userChatProfile && o.userChatProfile.name) || (o.profile && o.profile.name) || '').trim();
+          const u = crackUser(o);
           if (!out.title && t) out.title = t;
           if (u) { out.user = u; out.userFrom = 'page'; }
+          else out.userNote = '이 방에 고른 대화 프로필이 없어 유저 이름을 못 읽었어요 — 적어 주면 이 방에 기억해요';
           /* 1:1 캐릭터 채팅이면 그 캐릭터 (스토리챗은 비움) */
           out.char = /character-chats/.test(r.chat) ? String((o.character && o.character.name) || '').trim() : '';
-        } catch (e) { /* 방 정보를 못 받아도 문서 제목으로 */ }
-      }
+        } catch (e) {
+          /* 방 정보를 못 받아도 문서 제목으로 — 유저 이름은 왜 비었는지 알려 준다 */
+          out.userNote = e && (e.status === 401 || e.status === 403) ? '크랙 로그인이 풀려 유저 이름을 못 읽었어요 — 페이지를 새로 고친 뒤 다시 긁어 주세요' : '크랙 방 정보를 못 받아 유저 이름을 못 읽었어요' + (e && e.status ? ' (HTTP ' + e.status + ')' : '') + ' — 적어 주면 이 방에 기억해요';
+        }
+      } else out.userNote = '이 화면 주소에서는 크랙 방 정보를 못 찾았어요 — 유저 이름을 적어 주면 이 방에 기억해요';
     } else if (rule) {
       const m = ruleMeta(rule);
       if (m.title) out.title = m.title;
