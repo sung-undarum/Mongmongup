@@ -297,7 +297,9 @@ function extPane(){
     g.body.appendChild(fw);
   }
   g.body.appendChild(UI.fld('바로 내보내기 배율',UI.seg([[1,'1×'],[2,'2×'],[3,'3×']],X.quickScale,v=>{ X.quickScale=+v; Set_.save(); })));
-  g.body.appendChild(UI.fld('라벨 색',UI.seg([['dark','어둡게'],['light','흰색']],X.labelLook==='light'?'light':'dark',v=>{ X.labelLook=v; Set_.save(); })));
+  const lk=X.labelLook==='light'||X.labelLook==='dark'?X.labelLook:'auto';
+  g.body.appendChild(UI.fld('라벨 색',UI.seg([['auto','자동'],['dark','어둡게'],['light','흰색']],lk,v=>{ X.labelLook=v; X.lookV=1; Set_.save(); })));
+  g.body.appendChild(el('div','hint','자동: 라벨이 뜨는 자리의 페이지 배경이 밝으면 흰 라벨, 어두우면 어두운 라벨'));
   g.body.appendChild(el('div','cp-lbl','긁었을 때 뜨는 단추'));
   [['quick','바로 내보내기'],['text','텍스트 발췌'],['edit','발췌 이미지 편집'],['site','발췌짤 사이트로'],['range','범위 (응답 단위 · 직접 설정)']].forEach(function(b){
     g.body.appendChild(UI.fld(b[1],UI.toggle(X.labels[b[0]]!==false,v=>{ X.labels[b[0]]=v; Set_.save(); })));

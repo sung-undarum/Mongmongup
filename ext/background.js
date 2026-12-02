@@ -163,7 +163,7 @@ async function handle(msg, sender) {
     case 'labels': {
       const X = await extSettings();
       let up = null; try { up = await checkUpdate(false); } catch (e) { up = null; }
-      return { enabled: X.enabled, labels: X.labels, pick: X.quickPick !== false, favs: X.favList || [], quickTheme: X.quickTheme || '', look: X.labelLook === 'light' ? 'light' : 'dark', update: up && up.newer && up.hide !== up.latest ? up.latest : '' };
+      return { enabled: X.enabled, labels: X.labels, pick: X.quickPick !== false, favs: X.favList || [], quickTheme: X.quickTheme || '', look: X.labelLook === 'light' ? 'light' : (X.labelLook === 'dark' && X.lookV === 1) ? 'dark' : 'auto', update: up && up.newer && up.hide !== up.latest ? up.latest : '' };
     }
     case 'update-check': return await checkUpdate(!!msg.force);
     case 'update-seen': return await updMark('seen');

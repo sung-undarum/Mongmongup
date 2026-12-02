@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.11.5-9463de84 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.11.6-da544d35 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.11.5-9463de84';
+const VERSION='1.11.6-da544d35';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -4460,7 +4460,7 @@ const SETTINGS0={
   hlColors:['#FFE25A','#A8F0C6','#FFC2D6','#BFE0FF','#E2CCFF'],
   askPhoto:true,
   skins:{chat:[],memo:[],print:[]},      /* 내가 저장한 색 조합(채팅 · 메모 · 판화) */
-  ext:{enabled:true,quickTheme:'',quickPick:true,favList:[],quickScale:2,labelLook:'dark',txQuick:null,sites:DEFAULT_SITES.slice(),siteUrl:'https://sung-undarum.github.io/Mongmongup/',labels:{quick:true,text:true,edit:true,site:true,range:true}}
+  ext:{enabled:true,quickTheme:'',quickPick:true,favList:[],quickScale:2,labelLook:'auto',lookV:1,txQuick:null,sites:DEFAULT_SITES.slice(),siteUrl:'https://sung-undarum.github.io/Mongmongup/',labels:{quick:true,text:true,edit:true,site:true,range:true}}
 };
 let Settings=clone(SETTINGS0);
 const Set_={
@@ -4533,11 +4533,16 @@ const Skins={
 
 /* 한 번만: 기본 테마를 ‘기본(붙여넣은 그대로)’으로, 즐겨찾기 맨 앞에도 */
 function settingsMigrate(){
-  if(Settings.defV===2) return false;
-  Settings.defV=2;
-  if(!Settings.defaultTheme||Settings.defaultTheme==='novel') Settings.defaultTheme='plain';
-  if(Settings.favs.indexOf('plain')<0) Settings.favs.unshift('plain');
-  return true;
+  let ch=false;
+  if(Settings.defV!==2){
+    Settings.defV=2;
+    if(!Settings.defaultTheme||Settings.defaultTheme==='novel') Settings.defaultTheme='plain';
+    if(Settings.favs.indexOf('plain')<0) Settings.favs.unshift('plain');
+    ch=true;
+  }
+  /* 확장앱 라벨 색: 예전 기본 ‘어둡게’ → ‘자동’(페이지 배경이 밝으면 흰 라벨, 어두우면 어두운 라벨). 흰색을 골라 둔 것은 그대로 */
+  if(Settings.ext&&Settings.ext.lookV!==1){ Settings.ext.lookV=1; if(Settings.ext.labelLook!=='light') Settings.ext.labelLook='auto'; ch=true; }
+  return ch;
 }
 /* 문서에는 읽는 방법 옵션만 — 배운 규칙(rules)은 설정 하나에서 읽는다 */
 function docParse(){ const p=clone(Settings.parse); delete p.rules; return p; }
@@ -8394,7 +8399,9 @@ function extPane(){
     g.body.appendChild(fw);
   }
   g.body.appendChild(UI.fld('바로 내보내기 배율',UI.seg([[1,'1×'],[2,'2×'],[3,'3×']],X.quickScale,v=>{ X.quickScale=+v; Set_.save(); })));
-  g.body.appendChild(UI.fld('라벨 색',UI.seg([['dark','어둡게'],['light','흰색']],X.labelLook==='light'?'light':'dark',v=>{ X.labelLook=v; Set_.save(); })));
+  const lk=X.labelLook==='light'||X.labelLook==='dark'?X.labelLook:'auto';
+  g.body.appendChild(UI.fld('라벨 색',UI.seg([['auto','자동'],['dark','어둡게'],['light','흰색']],lk,v=>{ X.labelLook=v; X.lookV=1; Set_.save(); })));
+  g.body.appendChild(el('div','hint','자동: 라벨이 뜨는 자리의 페이지 배경이 밝으면 흰 라벨, 어두우면 어두운 라벨'));
   g.body.appendChild(el('div','cp-lbl','긁었을 때 뜨는 단추'));
   [['quick','바로 내보내기'],['text','텍스트 발췌'],['edit','발췌 이미지 편집'],['site','발췌짤 사이트로'],['range','범위 (응답 단위 · 직접 설정)']].forEach(function(b){
     g.body.appendChild(UI.fld(b[1],UI.toggle(X.labels[b[0]]!==false,v=>{ X.labels[b[0]]=v; Set_.save(); })));
