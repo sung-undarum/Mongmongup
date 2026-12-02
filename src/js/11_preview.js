@@ -147,6 +147,8 @@ const Preview={
     if(S.ui.mark) return;
     document.body.classList.toggle('m-edit',!!(S.ui.pageEdit||S.ui.panel||S.ui.rgn));
     if(S.ui.pageEdit){ this.pageEdit(); return; }
+    if(S.ui.colEdit&&!(+TH().text.cols>1&&/^(prose|log)$/.test(TH().layout))) S.ui.colEdit=false;
+    if(S.ui.colEdit){ this.colEdit(o); return; }
     if(S.ui.inl){ this.inlEdit(); return; }
     if(S.ui.rgn){ this.rgnEdit(); return; }
     if(S.ui.ttl){ this.ttlEdit(); return; }
@@ -185,6 +187,53 @@ const Preview={
     if(S.ui.sel) this.handles();
     if(S.ui.editTheme&&!S.ui.sel&&!S.ui.panel) this.boxDrag();
     this.overflow();
+  },
+  /* 여러 단(2단 펼침 등): 단을 끊을 자리 — 문단 사이마다 ‘여기서 다음 단’, 끊은 자리를 다시 누르면 풀린다.
+     이 장에서 끊을 수 있는 곳은 단 수 - 1 곳 (2단이면 한 곳 — 다른 자리를 누르면 그리로 옮긴다) */
+  colEdit:function(o){
+    const pg=this.page, sc=Preview.scale, cols=+TH().text.cols||2;
+    const flow=$('.mm-flow.cols',pg);
+    const rows=[];
+    if(flow) Array.prototype.forEach.call(flow.children,function(n){
+      const k=n.getAttribute('data-k'); if(!k) return;
+      const r=Preview.rectOf(n), p=rows[rows.length-1];
+      if(p&&p.k===k){ p.b=Math.max(p.b,r.y+r.h); return; }
+      rows.push({k:k,n:n,x:r.x,w:r.w,t:r.y,b:r.y+r.h});
+    });
+    const keys=rows.map(r=>r.k), br=(S.doc.colBr||[]).filter(k=>keys.indexOf(k)>=0);
+    const setBr=function(next){
+      change(function(d){ const other=(d.colBr||[]).filter(k=>keys.indexOf(k)<0); const all=other.concat(next); if(all.length) d.colBr=all; else delete d.colBr; });
+      bgBar();
+    };
+    for(let j=1;j<rows.length;j++){
+      const a=rows[j-1], c=rows[j];
+      const forced=c.n.getAttribute('data-colbr')==='1', newCol=c.x>a.x+10;
+      const y=newCol?c.t-12:(a.b+c.t)/2;
+      const g=el('button','col-gap'+(forced?' on':newCol?' auto':''),'<i></i><b>'+(forced?'여기서 다음 단 ✕':newCol?'지금 여기서 넘어감':'여기서 다음 단')+'</b>');
+      g.title=forced?'누르면 이 자리 끊기를 풀어요 (고르게 나눔)':'이 문단부터 다음 단으로';
+      g.style.left=(c.x*sc)+'px'; g.style.width=(c.w*sc)+'px'; g.style.top=(y*sc-12)+'px';
+      on(g,'click',function(){
+        if(forced){ setBr(br.filter(k=>k!==c.k)); return; }
+        let nb=br.filter(k=>k!==c.k);
+        while(nb.length>=cols-1){   /* 끊을 곳이 꽉 찼으면 가장 가까운 끊기를 옮긴다 */
+          const ci=keys.indexOf(c.k); let bi=0, bd=1e9;
+          nb.forEach((k,i)=>{ const dd=Math.abs(keys.indexOf(k)-ci); if(dd<bd){ bd=dd; bi=i; } });
+          nb.splice(bi,1);
+        }
+        nb.push(c.k); nb.sort((x,y)=>keys.indexOf(x)-keys.indexOf(y));
+        setBr(nb);
+      });
+      o.appendChild(g);
+    }
+    const bar=el('div','pnl-bar col-bar');
+    bar.appendChild(el('span','pnl-hint',flow&&rows.length>1?(br.length?'이 장: 직접 끊음 '+br.length+'곳':'이 장: 고르게 나눔')+' — 문단 사이를 누르세요':'이 장은 나눌 문단이 없어요'));
+    const au=el('button',null,'고르게'); au.title='이 장의 단 끊기를 풀고 자동으로 고르게 나누기'; au.disabled=!br.length;
+    on(au,'click',()=>setBr([]));
+    const dn=el('button','pri','완료'); on(dn,'click',()=>{ S.ui.colEdit=false; Preview.overlays(); bgBar(); });
+    bar.appendChild(au); bar.appendChild(dn);
+    o.appendChild(bar);
+    bar.style.left=Math.max(6,(pg.offsetWidth*sc-bar.offsetWidth)/2)+'px'; bar.style.top='8px';
+    clampBar(bar);
   },
   /* 카톡 · 메모: 글 · 대사 사이마다 ＋ (그 자리에 사진), 넣은 사진에는 ✕ · 폭 */
   /* 사진 추가 첫 단계: 가운데 ‘＋ 문단 내 삽입’ */
