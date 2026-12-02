@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.10.0-f6f3abc7 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.10.2-91cb0b47 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.10.0-f6f3abc7';
+const VERSION='1.10.2-91cb0b47';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -323,7 +323,7 @@ const Bridge={
     });
     return this.ask({type:'hello'},600).then(function(r){
       if(!r) return false;
-      self.on=true; self.isExt=!!r.ext; self.caps=r.caps||{};   /* 확장앱 다리: 다운로드 폴더에 저장할 수 있다 */
+      self.on=true; self.isExt=!!r.ext; self.caps=r.caps||{}; self.v=r.v||'';   /* 확장앱 다리: 다운로드 폴더에 저장할 수 있다 */
       Store._out=function(items){ self.post({type:'push',items:items}); };
       return true;
     });
@@ -7991,9 +7991,34 @@ function reloadLibrary(items){
 }
 
 /* ---------- 확장앱 설정 ---------- */
+const verNum=v=>String(v||'0').split('-')[0].split('.').map(n=>parseInt(n,10)||0);
+function verNewer(a,b){ const x=verNum(a), y=verNum(b); for(let i=0;i<Math.max(x.length,y.length);i++){ if((x[i]||0)!==(y[i]||0)) return (x[i]||0)>(y[i]||0); } return false; }
+/* 확장앱 판: 압축해제로 깐 확장은 저절로 바뀌지 않는다 — 사이트에 올라간 판과 견줘 새 판이 있으면 받는 법을 */
+function extVerBox(){
+  const vb=el('div','ext-ver'); vb.id='extVer';
+  (async function(){
+    let mine='', latest='';
+    if(ENV.ext&&typeof chrome!=='undefined'&&chrome.runtime&&chrome.runtime.getManifest){
+      mine=chrome.runtime.getManifest().version;
+      try{ const u=await chrome.runtime.sendMessage({type:'update-check',force:true}); latest=(u&&u.latest)||''; }catch(e){}
+    }else if(Bridge.on&&Bridge.isExt){ mine=Bridge.v||''; latest=String(VERSION).split('-')[0]; }
+    if(!mine){ vb.remove(); return; }
+    const newer=!!latest&&verNewer(latest,mine);
+    vb.classList.toggle('new',newer);
+    vb.innerHTML=newer?'<b>확장앱 새 버전 '+esc(latest)+'</b> 이 있어요 <small>지금 '+esc(mine)+'</small>':'확장앱 '+esc(mine)+(latest?' <small>· 최신</small>':'');
+    if(newer){
+      const r=el('div','row wrap'); r.style.marginTop='6px';
+      const a=el('a','btn primary sm',ico('save')+'새 zip 받기'); a.href=SITE_URL+EXT_ZIP; a.target='_blank'; a.rel='noopener'; a.setAttribute('download','mongmongup-extension.zip');
+      r.appendChild(a); vb.appendChild(r);
+      vb.appendChild(el('p','hint','받은 zip 을 <b>처음 깐 그 폴더에 덮어 풀고</b>(같은 이름은 바꾸기) → <code>chrome://extensions</code> 에서 먼백업의 <b>↻ 새로고침</b>. 같은 폴더면 설정 · 테마 · 사이트 규칙이 그대로 남아요(다른 폴더로 풀면 새 확장으로 깔려 처음부터예요). 사이트 쪽(발췌기로 · 사이트로)은 늘 최신이라 받을 필요가 없어요.'));
+    }
+  })();
+  return vb;
+}
 function extPane(){
   const g=UI.grp('확장앱',{fold:true,key:'ext',open:ENV.manage});
   const X=Settings.ext;
+  if(ENV.ext||(Bridge.on&&Bridge.isExt)) g.body.appendChild(extVerBox());
   if(!ENV.ext&&!Bridge.on){
     g.body.appendChild(el('p','grp-d','크롬 확장앱을 깔면 AI 채팅 사이트에서 대화를 긁자마자 <b>바로 내보내기 · 편집 · 이 사이트로</b> 단추가 뜹니다.'));
     const dl=el('a','btn primary',ico('save')+'확장앱 받기 (zip)'); dl.href=(/github\.io|localhost|127\.0\.0\.1/.test(location.host)?BASE:SITE_URL)+EXT_ZIP; dl.setAttribute('download','mongmongup-extension.zip');
@@ -11564,7 +11589,7 @@ const SiteRules={
     if(s.doc) return '문서 제목에서';
     if(s.in) return (s.in==='user'?'내':'캐릭터')+' 메시지의 이름표 자리';
     if(s.sel) return '화면의 그 자리';
-    if(s.ask) return kind==='user'?'마지막으로 쓴 이름':'방마다 직접 (라벨에서 고친 값을 그 방에 기억)';
+    if(s.ask) return '방마다 (라벨에서 쓴 값을 그 방에 기억)';
     return '—';
   },
   file:function(){ return {mongmongup:'site-rules',v:1,t:Date.now(),설명:'먼백업 확장앱이 채팅 사이트마다 배운 규칙 — 메시지 상자(messages.sel), 내 메시지 가르기(messages.user), 방제(title) · 캐릭터(char) · 유저(user) 이름을 어디서 읽는지',rules:this.v.rules||{}}; },
@@ -11832,6 +11857,7 @@ async function boot(){
   if(ENV.manage){
     if(/save/.test(location.hash)){ const g=$$('.sv-row')[0]; if(g) g.scrollIntoView({block:'center'}); }
     else if(/rules/.test(location.hash)){ const g=$('#rulesGrp'); if(g){ g.classList.add('open'); g.scrollIntoView(); } }
+    else if(/update/.test(location.hash)){ const g=$$('.grp.fold').find(x=>/확장앱/.test(x.textContent)); if(g){ g.classList.add('open'); setTimeout(()=>{ const v=$('#extVer'); (v||g).scrollIntoView({block:'center'}); },400); } }
     else{ const g=$$('.grp.fold').find(x=>/확장앱/.test(x.textContent)); if(g){ g.classList.add('open'); g.scrollIntoView(); } }
   }
 }

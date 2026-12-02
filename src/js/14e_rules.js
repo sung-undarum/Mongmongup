@@ -28,7 +28,7 @@ const SiteRules={
     if(s.doc) return '문서 제목에서';
     if(s.in) return (s.in==='user'?'내':'캐릭터')+' 메시지의 이름표 자리';
     if(s.sel) return '화면의 그 자리';
-    if(s.ask) return kind==='user'?'마지막으로 쓴 이름':'방마다 직접 (라벨에서 고친 값을 그 방에 기억)';
+    if(s.ask) return '방마다 (라벨에서 쓴 값을 그 방에 기억)';
     return '—';
   },
   file:function(){ return {mongmongup:'site-rules',v:1,t:Date.now(),설명:'먼백업 확장앱이 채팅 사이트마다 배운 규칙 — 메시지 상자(messages.sel), 내 메시지 가르기(messages.user), 방제(title) · 캐릭터(char) · 유저(user) 이름을 어디서 읽는지',rules:this.v.rules||{}}; },

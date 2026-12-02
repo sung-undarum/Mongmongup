@@ -123,7 +123,7 @@ const Bridge={
     });
     return this.ask({type:'hello'},600).then(function(r){
       if(!r) return false;
-      self.on=true; self.isExt=!!r.ext; self.caps=r.caps||{};   /* 확장앱 다리: 다운로드 폴더에 저장할 수 있다 */
+      self.on=true; self.isExt=!!r.ext; self.caps=r.caps||{}; self.v=r.v||'';   /* 확장앱 다리: 다운로드 폴더에 저장할 수 있다 */
       Store._out=function(items){ self.post({type:'push',items:items}); };
       return true;
     });

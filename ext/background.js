@@ -105,6 +105,22 @@ async function saveDownload(f, i, kind) {
   throw new Error('다운로드를 시작하지 못했습니다');
 }
 
+/* ---------- 새 버전 알림 ----------
+   압축해제로 깐 확장은 저절로 바뀌지 않는다 — 사이트(먼백업 페이지)에 올라간 manifest.json 과 견줘서 새 판이 있으면 알린다 */
+const UPD_URL = 'https://sung-undarum.github.io/Mongmongup/';
+const verNum = v => String(v || '0').split('.').map(n => parseInt(n, 10) || 0);
+const verNewer = (a, b) => { const x = verNum(a), y = verNum(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+async function checkUpdate(force) {
+  const o = await chrome.storage.local.get('local:update'), u = o['local:update'] || {};
+  if (!force && u.t && Date.now() - u.t < 6 * 3600e3) return u;
+  let latest = u.latest || '';
+  try { const r = await fetch(UPD_URL + 'manifest.json?t=' + Date.now(), { cache: 'no-store' }); if (r.ok) latest = (await r.json()).version || latest; } catch (e) { /* 오프라인 */ }
+  const mine = chrome.runtime.getManifest().version;
+  const v = { t: Date.now(), latest, mine, newer: !!latest && verNewer(latest, mine) };
+  await chrome.storage.local.set({ 'local:update': v });
+  try { await chrome.action.setBadgeText({ text: v.newer ? 'NEW' : '' }); if (v.newer) await chrome.action.setBadgeBackgroundColor({ color: '#30d158' }); } catch (e) { }
+  return v;
+}
 let analyzeFresh = 0;
 /* ---------- 메시지 ---------- */
 async function handle(msg, sender) {
@@ -114,7 +130,13 @@ async function handle(msg, sender) {
     case 'store-set': await chrome.storage.local.set(msg.items || {}); return true;
     case 'store-del': await chrome.storage.local.remove(msg.k); return true;
     case 'sites-changed': await registerScripts(); return true;
-    case 'labels': { const X = await extSettings(); return { enabled: X.enabled, labels: X.labels, pick: X.quickPick !== false, favs: X.favList || [], quickTheme: X.quickTheme || '', look: X.labelLook === 'light' ? 'light' : 'dark' }; }
+    case 'labels': {
+      const X = await extSettings();
+      let up = null; try { up = await checkUpdate(false); } catch (e) { up = null; }
+      return { enabled: X.enabled, labels: X.labels, pick: X.quickPick !== false, favs: X.favList || [], quickTheme: X.quickTheme || '', look: X.labelLook === 'light' ? 'light' : 'dark', update: up && up.newer ? up.latest : '' };
+    }
+    case 'update-check': return await checkUpdate(!!msg.force);
+    case 'open-update': await chrome.tabs.create({ url: chrome.runtime.getURL('index.html?mode=manage#update') }); return true;
     case 'plan': {   /* 긴 글이면 어디서 나눌지 미리 재 본다 */
       const X = await extSettings();
       const clip = Object.assign({}, msg.clip, { theme: msg.theme || X.quickTheme || '' });
@@ -179,10 +201,12 @@ async function handle(msg, sender) {
       const m = all[msg.host] = Object.assign({ rooms: {} }, all[msg.host] || {});
       if (msg.user) m.user = msg.user;
       m.t = Date.now();
-      if (msg.room && (msg.title != null || msg.char != null)) {
+      if (msg.room && (msg.title != null || msg.char != null || msg.roomUser)) {
         const r = m.rooms[msg.room] = Object.assign({}, m.rooms[msg.room] || {});
         if (msg.title != null) r.title = msg.title;
         if (msg.char != null) r.char = msg.char;
+        /* 방마다 내 이름 — 직접 고쳐 쓴 적이 있으면 그 뒤로는 화면 · 방 정보보다 앞선다 */
+        if (msg.roomUser) { r.user = msg.roomUser; if (msg.userTyped) r.userTyped = true; }
         r.t = Date.now();
         const ks = Object.keys(m.rooms).sort((a, b) => (m.rooms[b].t || 0) - (m.rooms[a].t || 0));
         ks.slice(300).forEach(k => { delete m.rooms[k]; });
@@ -273,8 +297,10 @@ async function buildMenus(force) {
 chrome.runtime.onInstalled.addListener(function () {
   buildMenus(true);
   registerScripts();
+  checkUpdate(true).catch(() => {});
 });
 chrome.runtime.onStartup.addListener(registerScripts);
+chrome.runtime.onStartup.addListener(() => { checkUpdate(false).catch(() => {}); });
 chrome.runtime.onStartup.addListener(() => buildMenus(true));
 chrome.permissions.onAdded.addListener(registerScripts);
 chrome.permissions.onRemoved.addListener(registerScripts);

@@ -32,6 +32,16 @@
     await save();
     $('#hint').textContent = covered() ? '이 사이트에서 켰습니다. 글을 긁어 보세요.' : '이 사이트에서는 껐습니다.';
   };
+  /* 새 판이 사이트에 올라와 있으면 */
+  try {
+    const u = await chrome.runtime.sendMessage({ type: 'update-check' });
+    if (u && u.newer) {
+      const b = $('#upd'); b.hidden = false;
+      b.innerHTML = '<b>새 버전 ' + u.latest + '</b> 이 있어요 (지금 ' + u.mine + ')<br><a id="updZip">zip 받기</a><a id="updHow">받는 법</a>';
+      $('#updZip').onclick = () => chrome.tabs.create({ url: 'https://sung-undarum.github.io/Mongmongup/dist/mongmongup-extension.zip' });
+      $('#updHow').onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL('index.html?mode=manage#update') });
+    }
+  } catch (e) { /* 오프라인 */ }
   $('#app').onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL('index.html') });
   $('#manage').onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL('index.html?mode=manage') });
 })();

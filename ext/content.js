@@ -61,6 +61,9 @@
       ':host(.light) .txp{background:#f5f5f7;box-shadow:0 0 0 1px rgba(0,0,0,.08);color:#1c1c1e}' +
       '.shot{display:block;max-width:120px;max-height:150px;border-radius:6px;box-shadow:0 0 0 1px rgba(255,255,255,.15)}' +
       '.msg b{font-weight:700}.msg small{color:#a1a1aa;font-size:11.5px;font-weight:500}' +
+      '.inp.guess{box-shadow:inset 0 0 0 1.5px #ffd43b}.r.guess{margin-top:-3px}.r.guess .dim2{line-height:1.4;padding:0 4px 0 calc(3.4em + 6px)}.dim2.warn{color:#ffd43b}' +
+      ':host(.light) .inp.guess{box-shadow:inset 0 0 0 1.5px #e0a100}:host(.light) .dim2.warn{color:#b26a00}' +
+      '.chip.upd{background:rgba(48,209,88,.22);color:#7ee2a0}:host(.light) .chip.upd{background:rgba(48,209,88,.16);color:#1f8a43}' +
       '.r.ask{padding:2px 2px 4px;border-bottom:1px solid rgba(255,255,255,.1);margin-bottom:2px}.r.ask .dim2{flex:1 1 200px;line-height:1.4;padding:2px 4px}' +
       '.r.dimrow{margin-top:-2px}' +
       '.hint .tb{height:26px;padding:0 10px;border-radius:99px;background:rgba(255,255,255,.12);font-size:12px}.hint .tb:hover{background:rgba(255,255,255,.2)}.hint .tb.pri{background:#0a84ff}.hint .tb.x2{background:none;opacity:.7}' +
@@ -148,6 +151,7 @@
     [['img', '이미지'], ['txt', '텍스트']].forEach(t => tabs.appendChild(btn(t[1], () => { if (tabNow === t[0]) return; clipNow = clipNow || capture(); tabNow = t[0]; show(lastRect, lastRanged, true); }, tabNow === t[0] ? 'on' : '')));
     top.appendChild(tabs);
     top.appendChild(el2('span', 'sp'));
+    if (cfg.update) { const u = btn('새 버전 ' + cfg.update, () => { try { chrome.runtime.sendMessage({ type: 'open-update' }); } catch (e) { } hide(); }, 'chip upd'); u.title = '확장앱 새 버전이 있어요 — 눌러서 받는 법 보기'; top.appendChild(u); }
     top.appendChild(btn('✕', hide, 'x'));
     if (!isCrack && !rule && !ruleSkip) {   /* 처음 온 채팅 사이트: 방제 · 이름 받는 법을 알려 달라고 (한 번) */
       const o = row('ask');
@@ -199,12 +203,13 @@
     const L = cfg.labels || {};
     const mk = (k, ph) => {
       const i = document.createElement('input'); i.className = 'inp'; i.placeholder = ph; i.value = meta[k] || ''; i.dataset.k = k;
-      i.addEventListener('input', () => { meta[k] = i.value; meta.typed[k] = true; });
+      i.addEventListener('input', () => { meta[k] = i.value; meta.typed[k] = true; if (k === 'user') fillMeta(); });
       ['keydown', 'keyup', 'keypress'].forEach(ev => i.addEventListener(ev, e => { e.stopPropagation(); if (ev === 'keydown' && e.key === 'Enter') txQuickGo(); }));
       return i;
     };
     const r1 = row(); r1.appendChild(el2('span', 'lab', '방제')); r1.appendChild(mk('title', '방 제목'));
-    const r2 = row(); r2.appendChild(el2('span', 'lab', '유저')); r2.appendChild(mk('user', '내 이름 (유저)'));
+    const r2 = row(); r2.appendChild(el2('span', 'lab', '유저')); r2.appendChild(mk('user', '이 방의 내 이름 (유저)'));
+    const rg = row('guess'); rg.hidden = true; rg.appendChild(el2('span', 'dim2 warn', '다른 방에서 쓴 이름이에요 — 이 방 이름이 다르면 고쳐 주세요 (고친 이름은 이 방에 기억)'));
     /* 1:1 대화의 상대 — 이름 없이 들어간 캐릭터 대사가 이 이름으로. 비우면 여러 캐릭터(스토리챗) */
     const r3 = row(); r3.appendChild(el2('span', 'lab', '캐릭터')); r3.appendChild(mk('char', '1:1 상대 (비우면 여러 캐릭터)'));
     const a = row();
@@ -217,11 +222,19 @@
     if (!isCrack && rule) { const rr = row('dimrow'); rr.appendChild(el2('span', 'dim2', '이 사이트 규칙으로 채웠어요')); rr.appendChild(btn('다시 알려 주기', teachStart, 'chip')); }
     loadMeta();
   }
-  function fillMeta() { if (!box) return; box.querySelectorAll('input.inp').forEach(i => { const k = i.dataset.k; if (!meta.typed[k] && document.activeElement !== host) i.value = meta[k] || ''; }); }
+  function fillMeta() {
+    if (!box) return;
+    box.querySelectorAll('input.inp').forEach(i => { const k = i.dataset.k; if (!meta.typed[k] && document.activeElement !== host) i.value = meta[k] || ''; });
+    /* 다른 방에서 쓴 이름을 빌려 왔으면: 이 방 이름이 맞는지 확인해 달라고 */
+    const u = box.querySelector('input.inp[data-k="user"]'), g = box.querySelector('.r.guess');
+    const on_ = !!(u && meta.userGuess && !meta.typed.user);
+    if (u) u.classList.toggle('guess', on_);
+    if (g) g.hidden = !on_;
+  }
   async function loadMeta() {
     const m = await pageMeta().catch(() => ({}));
     if (!meta.typed.title && m.title) meta.title = m.title;
-    if (!meta.typed.user && m.user) meta.user = m.user;
+    if (!meta.typed.user) { meta.user = m.user || ''; meta.userGuess = m.userFrom === 'guess'; }
     if (!meta.typed.char && m.char != null) meta.char = m.char;
     fillMeta();
   }
@@ -236,7 +249,7 @@
     clip.user = (meta.user || '').trim();
     clip.char = (meta.char || '').trim();
     /* 이 방에서 고쳐 쓴 방제 · 캐릭터, 이 사이트의 내 이름은 기억해 둔다 */
-    try { await chrome.runtime.sendMessage({ type: 'txmeta-set', host: location.hostname, user: clip.user, room: location.pathname, title: meta.typed.title ? clip.title : null, char: meta.typed.char ? clip.char : null }); } catch (e) { }
+    try { await chrome.runtime.sendMessage({ type: 'txmeta-set', host: location.hostname, user: clip.user, room: roomKey(), title: meta.typed.title ? clip.title : null, char: meta.typed.char ? clip.char : null, roomUser: clip.user || null, userTyped: !!meta.typed.user }); } catch (e) { }
     return clip;
   }
   async function sendText(type) {
@@ -365,6 +378,15 @@
      wrtn 채팅: 방 정보(사이트가 쓰는 것과 같은 요청 · 같은 토큰 쿠키)의 제목 · 내 프로필 이름, 안 되면 문서 제목.
      다른 사이트: 문서 제목에서 사이트 이름을 뗀 것. 유저 이름은 이 사이트에서 마지막으로 쓴 이름 */
   const isCrack = /(^|\.)wrtn\.ai$/.test(location.hostname);
+  /* 방 열쇠: 경로 + 방을 가리키는 주소 값(id · chat · room …) + #/ 경로 — 방마다 이름이 다르니 방마다 기억한다 */
+  function roomKey() {
+    try {
+      const u = new URL(location.href);
+      const keep = Array.from(u.searchParams.keys()).filter(k => /(^|[_-])(id|chat|room|conv|conversation|thread|session|c)$/i.test(k) || /id$/i.test(k)).sort().map(k => k + '=' + u.searchParams.get(k));
+      const h = /^#\/./.test(u.hash) ? u.hash.split('?')[0] : '';
+      return u.pathname + (keep.length ? '?' + keep.join('&') : '') + h;
+    } catch (e) { return location.pathname; }
+  }
   function cookie(n) { const m = String(document.cookie || '').match(new RegExp('(?:^|;\\s*)' + n + '=([^;]*)')); if (!m) return ''; try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; } }
   function crackRoute() {
     const p = String(location.pathname || ''); let m;
@@ -388,9 +410,9 @@
     return /^(\uD06C\uB799|crack)$/i.test(t) ? '' : t;
   }
   async function pageMeta() {
-    const out = { title: docTitle(), user: '', char: null };
-    let room = null;
-    try { const r = await chrome.runtime.sendMessage({ type: 'txmeta-get', host: location.hostname, room: location.pathname }); if (r && r.user) out.user = r.user; room = r && r.room; } catch (e) { }
+    const out = { title: docTitle(), user: '', char: null, userFrom: '' };
+    let room = null, last = '';
+    try { const r = await chrome.runtime.sendMessage({ type: 'txmeta-get', host: location.hostname, room: roomKey() }); last = (r && r.user) || ''; room = r && r.room; } catch (e) { }
     if (isCrack) {
       const r = crackRoute();
       if (r) {
@@ -399,7 +421,7 @@
           const t = String(o.title || (o.story && o.story.name) || (o.character && o.character.name) || o.name || '').trim();
           const u = String((o.chatProfile && o.chatProfile.name) || (o.userChatProfile && o.userChatProfile.name) || (o.profile && o.profile.name) || '').trim();
           if (!out.title && t) out.title = t;
-          if (u) out.user = u;
+          if (u) { out.user = u; out.userFrom = 'page'; }
           /* 1:1 캐릭터 채팅이면 그 캐릭터 (스토리챗은 비움) */
           out.char = /character-chats/.test(r.chat) ? String((o.character && o.character.name) || '').trim() : '';
         } catch (e) { /* 방 정보를 못 받아도 문서 제목으로 */ }
@@ -407,11 +429,18 @@
     } else if (rule) {
       const m = ruleMeta(rule);
       if (m.title) out.title = m.title;
-      if (m.user) out.user = m.user;
+      if (m.user) { out.user = m.user; out.userFrom = 'page'; }
       out.char = m.char;
     }
     /* 이 방에서 직접 고쳐 쓴 값이 가장 앞선다 */
-    if (room) { if (room.title) out.title = room.title; if (room.char != null) out.char = room.char; }
+    if (room) {
+      if (room.title) out.title = room.title;
+      if (room.char != null) out.char = room.char;
+      /* 유저 이름: 이 방에서 고쳐 쓴 이름 > 화면 · 방 정보 > 이 방에서 지난번에 쓴 이름 */
+      if (room.user && (room.userTyped || !out.user)) { out.user = room.user; out.userFrom = 'room'; }
+    }
+    /* 아무것도 없으면 이 사이트의 다른 방에서 쓴 이름 — 방마다 다를 수 있으니 ‘확인해 주세요’ 표시 */
+    if (!out.user && last) { out.user = last; out.userFrom = 'guess'; }
     return out;
   }
   /* wrtn 채팅: 고른 범위에 걸친 메시지마다 한 덩어리(유저 / 캐릭터) — 메시지끼리 붙지 않고, 처음 · 끝 메시지는 고른 곳까지만.
@@ -796,7 +825,7 @@
     const s = teach.step, bs = [];
     if (s === 'char') { bs.push(['직접 적기', () => teachType('char')]); bs.push(['스토리챗이라 없음', () => { teach.char = { story: true }; teach.seen.char = ''; teach.step = 'title'; teachStep(); }]); }
     if (s === 'title') { const dt = docTitle(); if (dt) bs.push(['문서 제목 「' + dt.slice(0, 14) + (dt.length > 14 ? '…' : '') + '」', () => { teach.title = { doc: true }; teach.seen.title = dt; teach.step = 'uname'; teachStep(); }]); bs.push(['직접 적기', () => teachType('title')]); }
-    if (s === 'uname') { bs.push(['직접 적기', () => teachType('uname')]); bs.push(['건너뛰기', () => { teach.user = { ask: true }; teachDone(); }]); }
+    if (s === 'uname') { bs.push(['직접 적기', () => teachType('uname')]); bs.push(['방마다 달라서 건너뛰기', () => { teach.user = { ask: true }; teachDone(); }]); }
     if (s === 'ai' || s === 'char' || s === 'title' || s === 'uname') bs.unshift(['← 처음부터', teachStart]);
     teachHint((msg ? msg + '<br>' : '') + TEACH_TXT[s] + ' <i>· Esc 그만두기</i>', bs);
   }
@@ -808,10 +837,12 @@
       const v = inp.value.trim(); if (!v) return;
       if (k === 'char') { teach.char = { ask: true }; teach.seen.char = v; teach.typed = Object.assign({}, teach.typed, { char: v }); teach.step = 'title'; }
       else if (k === 'title') { teach.title = { doc: true }; teach.seen.title = v; teach.typed = Object.assign({}, teach.typed, { title: v }); teach.step = 'uname'; }
-      else { teach.user = { fixed: v }; teach.seen.user = v; teachDone(); return; }
+      else { teach.user = all ? { fixed: v } : { ask: true }; teach.seen.user = v; teach.typed = Object.assign({}, teach.typed, { user: v }); teachDone(); return; }
       teachStep();
     };
-    teachHint(k === 'char' ? '이 방의 캐릭터 이름 <i>(이 방에만 기억 · 다른 방은 그때 물어요)</i>' : k === 'title' ? '이 방의 제목 <i>(이 방에만 기억)</i>' : '내 이름 <i>(이 사이트 전체)</i>', [['확인', ok, 'tb pri'], ['← 뒤로', () => teachStep()]], inp);
+    let all = false;
+    const allB = k === 'uname' ? ['모든 방에서 같은 이름', () => { all = !all; const b = hintEl && Array.from(hintEl.querySelectorAll('button')).find(x => /모든 방/.test(x.textContent)); if (b) b.textContent = (all ? '✓ ' : '') + '모든 방에서 같은 이름'; inp.focus(); }] : null;
+    teachHint(k === 'char' ? '이 방의 캐릭터 이름 <i>(이 방에만 기억 · 다른 방은 그때 물어요)</i>' : k === 'title' ? '이 방의 제목 <i>(이 방에만 기억)</i>' : '이 방의 내 이름 <i>(이 방에만 기억 — 모든 방에서 같으면 아래를 켜세요)</i>', [['확인', ok, 'tb pri']].concat(allB ? [allB] : []).concat([['← 뒤로', () => teachStep()]]), inp);
   }
   function teachClick(t) {
     const s = teach.step;
@@ -846,9 +877,9 @@
     };
     try { await chrome.runtime.sendMessage({ type: 'rule-set', host: location.hostname, rule: R }); } catch (e) { note('확장앱과 연결이 끊겼습니다. 페이지를 새로 고쳐 주세요.', [], 3500); return; }
     rule = R;
-    try { await chrome.runtime.sendMessage({ type: 'txmeta-set', host: location.hostname, user: T.seen.user || '', room: location.pathname, title: (T.typed && T.typed.title) || null, char: (T.typed && T.typed.char) || null }); } catch (e) { }
+    try { await chrome.runtime.sendMessage({ type: 'txmeta-set', host: location.hostname, user: T.seen.user || '', room: roomKey(), title: (T.typed && T.typed.title) || null, char: (T.typed && T.typed.char) || null, roomUser: (T.typed && T.typed.user) || T.seen.user || null, userTyped: !!(T.typed && T.typed.user) }); } catch (e) { }
     const m = ruleMeta(R);
-    note('<b>이 사이트 규칙을 저장했어요</b><br><small>방제 ' + esc(m.title || (T.typed && T.typed.title) || '—') + ' · 캐릭터 ' + esc(R.char.story ? '여러 캐릭터' : (m.char || (T.typed && T.typed.char) || '—')) + ' · 유저 ' + esc(m.user || '—') +
+    note('<b>이 사이트 규칙을 저장했어요</b><br><small>방제 ' + esc(m.title || (T.typed && T.typed.title) || '—') + ' · 캐릭터 ' + esc(R.char.story ? '여러 캐릭터' : (m.char || (T.typed && T.typed.char) || '—')) + ' · 유저 ' + esc(m.user || (T.typed && T.typed.user) || '—') + (R.user.ask ? ' (방마다)' : '') +
       '<br>다음부터 묻지 않고 이대로 받아요 · 관리 화면 → 사이트 규칙에서 보고 고칠 수 있어요</small>', [btn('관리에서 보기', () => { try { chrome.runtime.sendMessage({ type: 'open-manage', hash: 'rules' }); } catch (e) { } hide(); }), btn('✕', hide, 'x')], 9000);
     box.style.left = Math.max(8, innerWidth / 2 - box.offsetWidth / 2) + 'px'; box.style.top = '64px';
   }
