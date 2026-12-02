@@ -1127,3 +1127,13 @@ mark.tx-hit.on{background:#ff9f0a;color:#000}
   .tx-stats{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 @media (max-width:420px){ .tx-bar-r .seg button{padding:0 7px} }
+
+/* 1.11.9 — 글자 아이콘을 그림으로(gico): 글꼴과 상관없이 단추 한가운데. 글자(.gi-t)는 보이지 않게 남겨 찾기 · 읽어 주기에 쓴다 */
+:where(svg.gi){width:1em;height:1em}
+svg.gi{fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round;display:block;flex:none;pointer-events:none}
+.gi-t{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip:rect(0 0 0 0)!important;clip-path:inset(50%)!important;white-space:nowrap!important;margin:-1px!important;padding:0!important;border:0!important}
+:is(button,span,b,a):has(>svg.gi){display:inline-flex;align-items:center;justify-content:center;gap:0}
+.modal-h .x svg.gi{width:13px;height:13px}
+.zoombar .zb svg.gi,.step svg.gi{width:13px;height:13px}
+.edge-add svg.gi{width:16px;height:16px;stroke-width:2.4}
+.exp-more svg.gi{width:14px;height:14px;stroke-width:2.2}

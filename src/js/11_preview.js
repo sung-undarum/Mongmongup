@@ -114,11 +114,11 @@ const Preview={
     if(!this.page){ z.hidden=true; if(hp) hp.hidden=true; return; }
     z.hidden=false; if(hp) hp.hidden=innerWidth>860;
     const set=v=>{ S.ui.zoom=clamp(Math.round(v)/100,.1,3); Preview.fit(); Preview.overlays(); };
-    const mn=el('button','zb','−'); mn.title='작게'; on(mn,'click',()=>set(pct-10));
+    const mn=el('button','zb',gico('minus','−')); mn.title='작게'; on(mn,'click',()=>set(pct-10));
     const tr=el('input','zr'); tr.type='range'; tr.min=10; tr.max=300; tr.step=5; tr.value=pct; tr.setAttribute('aria-label','미리보기 배율');
     on(tr,'input',()=>{ z._dragging=true; set(+tr.value); });
     on(tr,'change',()=>{ z._dragging=false; z._pct=-1; Preview.zoomUi(); });
-    const pl=el('button','zb','+'); pl.title='크게'; on(pl,'click',()=>set(pct+10));
+    const pl=el('button','zb',gico('plus','+')); pl.title='크게'; on(pl,'click',()=>set(pct+10));
     const v=el('span','zv',pct+'%');
     const fit=el('button','zf'+(S.ui.zoom?'':' on'),'맞춤'); fit.title='화면에 맞추기'; on(fit,'click',()=>{ S.ui.zoom=null; Preview.fit(); Preview.overlays(); });
     if(innerWidth<=860){
@@ -156,7 +156,7 @@ const Preview={
     /* 모서리 + : 사진 창 더하기 — ‘사진 추가’를 눌렀을 때만 */
     if(!busyEdit&&S.ui.addPhoto&&!S.ui.addInl){
       [['top',pw/2,0],['bottom',pw/2,ph],['left',0,ph/2],['right',pw,ph/2]].forEach(function(e){
-        const b=el('button','edge-add','+'); b.title={top:'위',bottom:'아래',left:'왼쪽',right:'오른쪽'}[e[0]]+'에 사진 창 더하기';
+        const b=el('button','edge-add',gico('plus','+')); b.title={top:'위',bottom:'아래',left:'왼쪽',right:'오른쪽'}[e[0]]+'에 사진 창 더하기';
         const off=(innerWidth<=860?4:22)/Preview.scale;
         const x=e[1]+(e[0]==='left'?-off:e[0]==='right'?off:0), y=e[2]+(e[0]==='top'?-off:e[0]==='bottom'?off:0);
         b.style.left=(x*Preview.scale-14)+'px'; b.style.top=(y*Preview.scale-14)+'px';
@@ -467,7 +467,7 @@ const Preview={
       on(wb,'click',()=>{ const W=[100,75,50,35], i=W.indexOf(x.w||100); set(y=>{ y.w=W[(i+1)%W.length]; }); });
       bar.appendChild(wb);
       if(+x.h>0){ const rb=el('button',null,'원래 비율'); rb.title='자르지 않고 사진 비율대로'; on(rb,'click',()=>set(y=>{ delete y.h; delete y.oy; })); bar.appendChild(rb); }
-      const xb=el('button',null,'✕'); xb.title='사진 빼기';
+      const xb=el('button',null,gico('x','✕')); xb.title='사진 빼기';
       on(xb,'click',()=>{ change(d=>{ d.inl=(d.inl||[]).filter(v=>v.id!==id); }); toast('사진을 뺐습니다'); });
       bar.appendChild(xb);
       bar.style.left=((r.x+r.w)*sc-6)+'px'; bar.style.top=(r.y*sc+6)+'px';
@@ -1563,7 +1563,7 @@ const MarkBar={
     b.appendChild(el('i','sep'));
     const mk=(t,l,title)=>{ const x=el('button','tx',l); x.title=title; on(x,'click',()=>this.apply(t)); b.appendChild(x); };
     mk('mask','가리기','고른 글 가리기'); mk('del','삭제','고른 글 지우기 (표시를 누르면 되살림)');
-    const x=el('button','tx x','✕'); x.title='닫기'; on(x,'click',()=>{ this.hide(); const s=getSelection(); if(s) s.removeAllRanges(); }); b.appendChild(x);
+    const x=el('button','tx x',gico('x','✕')); x.title='닫기'; on(x,'click',()=>{ this.hide(); const s=getSelection(); if(s) s.removeAllRanges(); }); b.appendChild(x);
     const rs=range.getClientRects(); this.place(rs.length?rs[rs.length-1]:range.getBoundingClientRect());
   },
   apply:function(t,c){
@@ -1578,7 +1578,7 @@ const MarkBar={
     if(m.t==='hl'){ this.dots(b,c=>{ this.hide(); change(d=>{ const y=(d.marks||[]).find(x=>x.id===id); if(y) y.c=c; }); },m.c); b.appendChild(el('i','sep')); }
     const x=el('button','tx',m.t==='hl'?'지우기':m.t==='mask'?'가리기 풀기':'되살리기');
     on(x,'click',()=>{ this.hide(); change(d=>{ d.marks=(d.marks||[]).filter(v=>v.id!==id); }); }); b.appendChild(x);
-    const c=el('button','tx x','✕'); on(c,'click',()=>this.hide()); b.appendChild(c);
+    const c=el('button','tx x',gico('x','✕')); on(c,'click',()=>this.hide()); b.appendChild(c);
     this.place(node.getBoundingClientRect());
   }
 };

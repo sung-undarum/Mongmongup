@@ -7,7 +7,7 @@ const Modal={
     const m=el('div','modal'+(o.cls?' '+o.cls:''));
     const card=el('div','modal-card');
     const h=el('div','modal-h'); h.appendChild(el('h3',null,esc(o.title||'')));
-    const x=el('button','x','✕'); x.setAttribute('aria-label','닫기'); h.appendChild(x);
+    const x=el('button','x',gico('x','✕')); x.setAttribute('aria-label','닫기'); h.appendChild(x);
     const b=el('div','modal-b'); if(typeof o.body==='string') b.innerHTML=o.body; else if(o.body) b.appendChild(o.body);
     card.appendChild(h); card.appendChild(b);
     let f=null;
@@ -75,7 +75,7 @@ const UI={
   slider:function(o){
     const min=+o.min,max=+o.max,step=+o.step||1;
     const w=el('div','sld');
-    const dec=el('button','step','−'), inc=el('button','step','+');
+    const dec=el('button','step',gico('minus','−')), inc=el('button','step',gico('plus','+'));
     const tr=el('div','sld-track'), fill=el('div','sld-fill'), th=el('div','sld-thumb');
     tr.appendChild(fill); tr.appendChild(th);
     const num=el('input','num'); num.type='text'; num.inputMode='decimal';
@@ -457,7 +457,7 @@ const PhotoPick={
         Lib[kind].forEach(function(id){
           const u=Assets.url(id); if(!u) return;
           const b=el('button'); b.innerHTML='<img alt="" src="'+u+'">';
-          const x=el('span','x','✕'); x.title='목록에서 빼기';
+          const x=el('span','x',gico('x','✕')); x.title='목록에서 빼기';
           on(x,'click',function(e){ e.stopPropagation(); Lib.remove(kind,id); paint(); });
           b.appendChild(x);
           on(b,'click',()=>useExisting(id));

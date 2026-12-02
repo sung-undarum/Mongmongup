@@ -309,7 +309,7 @@ function extPane(){
   const list=el('div','blist');
   X.sites.forEach(function(s,i){
     const it=el('div','bitem'); it.appendChild(el('div','tx',esc(s)));
-    const x=el('button','btn ico sm','✕'); on(x,'click',()=>{ X.sites.splice(i,1); Set_.save(); extNotify(); paneSettings(); });
+    const x=el('button','btn ico sm',gico('x','✕')); on(x,'click',()=>{ X.sites.splice(i,1); Set_.save(); extNotify(); paneSettings(); });
     const a=el('div','act'); a.appendChild(x); it.appendChild(a); list.appendChild(it);
   });
   g.body.appendChild(list);
