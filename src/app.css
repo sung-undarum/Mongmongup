@@ -820,6 +820,15 @@ textarea.art-in{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace
 .inl-start b{width:26px;height:26px;border-radius:99px;background:rgba(255,255,255,.22);display:grid;place-items:center;font-size:18px;font-weight:600}
 .inl-start:hover{filter:brightness(1.06)}
 .inl-gap{position:absolute;height:22px;z-index:6;display:flex;align-items:center;justify-content:center;padding:0;background:none}
+/* 단 나누기 */
+.col-gap{position:absolute;height:24px;z-index:6;display:flex;align-items:center;justify-content:center;padding:0;background:none}
+.col-gap i{position:absolute;left:0;right:0;top:50%;border-top:1.5px dashed rgba(0,113,227,.45)}
+.col-gap b{position:relative;height:22px;padding:0 10px;border-radius:99px;background:var(--panel-solid);color:var(--accent);box-shadow:var(--shadow-1),inset 0 0 0 1px var(--accent);font-size:11.5px;font-weight:650;line-height:22px;white-space:nowrap;transition:transform .1s}
+.col-gap:hover i{border-top-style:solid;border-top-color:var(--accent)}
+.col-gap:hover b{background:var(--accent);color:#fff;transform:scale(1.04)}
+.col-gap.on i{border-top:2px solid var(--accent)}
+.col-gap.on b{background:var(--accent);color:#fff}
+.col-gap.auto b{color:var(--ink-2);box-shadow:var(--shadow-1),inset 0 0 0 1px var(--line,rgba(120,120,128,.3))}
 .inl-gap i{position:absolute;left:0;right:0;top:50%;border-top:1.5px dashed rgba(0,113,227,.45)}
 .inl-gap b{position:relative;width:22px;height:22px;border-radius:99px;background:var(--accent);color:#fff;font-size:16px;line-height:21px;font-weight:600;
   box-shadow:0 2px 8px rgba(0,113,227,.35),0 0 0 2px #fff}

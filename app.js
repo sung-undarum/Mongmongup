@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.3-7a5a1ae8 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.4-9c58ea0c (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.3-7a5a1ae8';
+const VERSION='1.13.4-9c58ea0c';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -129,6 +129,7 @@ const ICONS={
   ym:'<path d="M3.5 12H8M16 12h4.5"/><rect x="8" y="7.5" width="8" height="9" rx="1.5"/>',
   yb:'<path d="M4 20h16"/><rect x="8" y="7.5" width="8" height="9" rx="1.5"/>',
   ratio:'<rect x="4" y="6" width="16" height="12" rx="1.5"/><path d="M15 18v-4h5"/>',
+  cols:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16M6.5 8.5h3M6.5 12h3M6.5 15.5h3M14.5 8.5h3M14.5 12h3M14.5 15.5h2"/>',
   reset:'<path d="M4.5 9.5h9a5.5 5.5 0 1 1 0 11H8.5"/><path d="m8.5 5.5-4 4 4 4"/>',
   tsize:'<path d="M3 18 8 5.5h1L14 18M5 13.5h7"/><path d="M15.5 18l3-7.5h.8l3 7.5M16.6 15.5h4.6"/>',
   gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>'
@@ -3468,6 +3469,20 @@ function buildPage(blocks,ctx,pi,total){
     else if(bx.fill&&bx.fill.on&&!(bi===0&&canvasFill)) bleed={l:pad.l,r:pad.r};
     else if(bi===0&&canvasFill){ const m=+FB.inset||0; bleed={l:Math.max(0,cp.l-m),r:Math.max(0,cp.r-m)}; }
     if(th.layout!=='chat'&&th.layout!=='memo') inlInto(flow,ctx,bi===0,bi===(two?1:0),bleed);
+    /* 여러 단(2단 펼침 등): 미리보기에서 고른 자리(doc.colBr = 그 문단부터 다음 단)에서 넘긴다 — 장마다 단 수 - 1 곳까지, 나머지는 고르게 */
+    if(flow.classList.contains('cols')&&Array.isArray(ctx.doc.colBr)&&ctx.doc.colBr.length){
+      const want=new Set(ctx.doc.colBr), seen=new Set(), max=(+th.text.cols||2)-1; let n=0, first=true;
+      Array.prototype.forEach.call(flow.children,function(ch){
+        const k=ch.getAttribute('data-k'); if(!k) return;
+        if(seen.has(k)) return; seen.add(k);
+        if(!first&&want.has(k)&&n<max){
+          /* 그 문단 앞에 붙은 글 사이 사진이 있으면 사진부터 다음 단으로 */
+          let t=ch; while(t.previousElementSibling&&t.previousElementSibling.hasAttribute('data-inl')) t=t.previousElementSibling;
+          t.style.breakBefore='column'; ch.setAttribute('data-colbr','1'); n++;
+        }
+        first=false;
+      });
+    }
     box.appendChild(flow);
     boxes.appendChild(box);
   });
@@ -4874,6 +4889,8 @@ const Preview={
     if(S.ui.mark) return;
     document.body.classList.toggle('m-edit',!!(S.ui.pageEdit||S.ui.panel||S.ui.rgn));
     if(S.ui.pageEdit){ this.pageEdit(); return; }
+    if(S.ui.colEdit&&!(+TH().text.cols>1&&/^(prose|log)$/.test(TH().layout))) S.ui.colEdit=false;
+    if(S.ui.colEdit){ this.colEdit(o); return; }
     if(S.ui.inl){ this.inlEdit(); return; }
     if(S.ui.rgn){ this.rgnEdit(); return; }
     if(S.ui.ttl){ this.ttlEdit(); return; }
@@ -4912,6 +4929,53 @@ const Preview={
     if(S.ui.sel) this.handles();
     if(S.ui.editTheme&&!S.ui.sel&&!S.ui.panel) this.boxDrag();
     this.overflow();
+  },
+  /* 여러 단(2단 펼침 등): 단을 끊을 자리 — 문단 사이마다 ‘여기서 다음 단’, 끊은 자리를 다시 누르면 풀린다.
+     이 장에서 끊을 수 있는 곳은 단 수 - 1 곳 (2단이면 한 곳 — 다른 자리를 누르면 그리로 옮긴다) */
+  colEdit:function(o){
+    const pg=this.page, sc=Preview.scale, cols=+TH().text.cols||2;
+    const flow=$('.mm-flow.cols',pg);
+    const rows=[];
+    if(flow) Array.prototype.forEach.call(flow.children,function(n){
+      const k=n.getAttribute('data-k'); if(!k) return;
+      const r=Preview.rectOf(n), p=rows[rows.length-1];
+      if(p&&p.k===k){ p.b=Math.max(p.b,r.y+r.h); return; }
+      rows.push({k:k,n:n,x:r.x,w:r.w,t:r.y,b:r.y+r.h});
+    });
+    const keys=rows.map(r=>r.k), br=(S.doc.colBr||[]).filter(k=>keys.indexOf(k)>=0);
+    const setBr=function(next){
+      change(function(d){ const other=(d.colBr||[]).filter(k=>keys.indexOf(k)<0); const all=other.concat(next); if(all.length) d.colBr=all; else delete d.colBr; });
+      bgBar();
+    };
+    for(let j=1;j<rows.length;j++){
+      const a=rows[j-1], c=rows[j];
+      const forced=c.n.getAttribute('data-colbr')==='1', newCol=c.x>a.x+10;
+      const y=newCol?c.t-12:(a.b+c.t)/2;
+      const g=el('button','col-gap'+(forced?' on':newCol?' auto':''),'<i></i><b>'+(forced?'여기서 다음 단 ✕':newCol?'지금 여기서 넘어감':'여기서 다음 단')+'</b>');
+      g.title=forced?'누르면 이 자리 끊기를 풀어요 (고르게 나눔)':'이 문단부터 다음 단으로';
+      g.style.left=(c.x*sc)+'px'; g.style.width=(c.w*sc)+'px'; g.style.top=(y*sc-12)+'px';
+      on(g,'click',function(){
+        if(forced){ setBr(br.filter(k=>k!==c.k)); return; }
+        let nb=br.filter(k=>k!==c.k);
+        while(nb.length>=cols-1){   /* 끊을 곳이 꽉 찼으면 가장 가까운 끊기를 옮긴다 */
+          const ci=keys.indexOf(c.k); let bi=0, bd=1e9;
+          nb.forEach((k,i)=>{ const dd=Math.abs(keys.indexOf(k)-ci); if(dd<bd){ bd=dd; bi=i; } });
+          nb.splice(bi,1);
+        }
+        nb.push(c.k); nb.sort((x,y)=>keys.indexOf(x)-keys.indexOf(y));
+        setBr(nb);
+      });
+      o.appendChild(g);
+    }
+    const bar=el('div','pnl-bar col-bar');
+    bar.appendChild(el('span','pnl-hint',flow&&rows.length>1?(br.length?'이 장: 직접 끊음 '+br.length+'곳':'이 장: 고르게 나눔')+' — 문단 사이를 누르세요':'이 장은 나눌 문단이 없어요'));
+    const au=el('button',null,'고르게'); au.title='이 장의 단 끊기를 풀고 자동으로 고르게 나누기'; au.disabled=!br.length;
+    on(au,'click',()=>setBr([]));
+    const dn=el('button','pri','완료'); on(dn,'click',()=>{ S.ui.colEdit=false; Preview.overlays(); bgBar(); });
+    bar.appendChild(au); bar.appendChild(dn);
+    o.appendChild(bar);
+    bar.style.left=Math.max(6,(pg.offsetWidth*sc-bar.offsetWidth)/2)+'px'; bar.style.top='8px';
+    clampBar(bar);
   },
   /* 카톡 · 메모: 글 · 대사 사이마다 ＋ (그 자리에 사진), 넣은 사진에는 ✕ · 폭 */
   /* 사진 추가 첫 단계: 가운데 ‘＋ 문단 내 삽입’ */
@@ -7214,6 +7278,18 @@ function bgBar(){
   rp.title='발췌 이미지 비율 바꾸기';
   on(rp,'click',()=>{ if(S.ui.pageEdit){ S.ui.pageEdit=false; Preview.overlays(); Preview.under(); bgBar(); } else openPageEdit(); });
   b.appendChild(rp);
+  /* 여러 단 테마(2단 펼침 등): 단 나누기 — 누르면 미리보기의 문단 사이를 눌러 어디서 다음 단으로 넘길지 */
+  if(+th.text.cols>1&&(th.layout==='prose'||th.layout==='log')){
+    const n=(S.doc.colBr||[]).length;
+    const cb=el('button','bgdot pic cols'+(S.ui.colEdit?' on':''),'<i>'+ico('cols')+'</i><span>단 나누기 · '+(n?'직접':'자동')+'</span>');
+    cb.title='어디서 다음 단으로 넘길지 정하기 — 누르고 미리보기의 문단 사이를 누르세요';
+    on(cb,'click',function(){
+      S.ui.colEdit=!S.ui.colEdit;
+      if(S.ui.colEdit){ S.ui.pageEdit=false; S.ui.addPhoto=false; S.ui.addInl=false; toast('문단 사이 가로줄을 누르면 그 문단부터 다음 단으로 넘어갑니다'); }
+      Preview.overlays(); Preview.under(); bgBar();
+    });
+    b.appendChild(cb);
+  }
   /* 사진이 들어가는 테마: 사진 변경 (기본 사진이 있는 테마는 되돌리기도) */
   const slots=Themes.slots(th); let resetPh=null;
   if(slots.length){

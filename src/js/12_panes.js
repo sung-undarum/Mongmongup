@@ -563,6 +563,18 @@ function bgBar(){
   rp.title='발췌 이미지 비율 바꾸기';
   on(rp,'click',()=>{ if(S.ui.pageEdit){ S.ui.pageEdit=false; Preview.overlays(); Preview.under(); bgBar(); } else openPageEdit(); });
   b.appendChild(rp);
+  /* 여러 단 테마(2단 펼침 등): 단 나누기 — 누르면 미리보기의 문단 사이를 눌러 어디서 다음 단으로 넘길지 */
+  if(+th.text.cols>1&&(th.layout==='prose'||th.layout==='log')){
+    const n=(S.doc.colBr||[]).length;
+    const cb=el('button','bgdot pic cols'+(S.ui.colEdit?' on':''),'<i>'+ico('cols')+'</i><span>단 나누기 · '+(n?'직접':'자동')+'</span>');
+    cb.title='어디서 다음 단으로 넘길지 정하기 — 누르고 미리보기의 문단 사이를 누르세요';
+    on(cb,'click',function(){
+      S.ui.colEdit=!S.ui.colEdit;
+      if(S.ui.colEdit){ S.ui.pageEdit=false; S.ui.addPhoto=false; S.ui.addInl=false; toast('문단 사이 가로줄을 누르면 그 문단부터 다음 단으로 넘어갑니다'); }
+      Preview.overlays(); Preview.under(); bgBar();
+    });
+    b.appendChild(cb);
+  }
   /* 사진이 들어가는 테마: 사진 변경 (기본 사진이 있는 테마는 되돌리기도) */
   const slots=Themes.slots(th); let resetPh=null;
   if(slots.length){
