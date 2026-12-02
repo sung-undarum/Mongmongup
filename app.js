@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.10.1-b76f782b (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.10.2-91cb0b47 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.10.1-b76f782b';
+const VERSION='1.10.2-91cb0b47';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -7932,6 +7932,21 @@ const Backup={
   },
   status:function(t){ this.state=t; const n=$('#ghState'); if(n) n.textContent=t; },
   auto:debounce(function(){ if(Backup.cfg.auto&&Backup.ready()) Backup.push(false); },25000),
+  /* 떠날 때(탭을 숨기거나, 앱이 먼백업 창을 벗어날 때): 여기서 바뀐 것이 있으면 자동 백업의 25초를 기다리지 않고 바로 올린다 —
+     그 사이에 탭 · 앱을 닫아도 깃헙에 남게. 자동 백업을 꺼 두었어도(들어올 때 visit 이 맞추는 것과 같은 규칙).
+     바뀐 것이 없으면 깃헙에 묻지도 않는다(올린 것과 같은지는 push 가 남긴 libSig · sent 로 이 기기에서 잰다) */
+  flush:async function(){
+    if(!this.ready()) return false;
+    for(let i=0;i<40&&this.busy;i++) await sleep(250);              /* 올리는 중이면 끝나기를(최대 10초) */
+    if(this.busy) return false;
+    const c=this.cfg, data=await this.collect(), sent=c.sent||{};
+    const libSig=hash(JSON.stringify(data.lib))+'|'+c.owner+'/'+c.repo+'/'+c.branch+'/'+c.dir;
+    const dirty=c.libSig!==libSig||Object.keys(data.files).some(k=>sent[k]!==(data.files[k].t||1));
+    if(!dirty) return false;
+    this.auto.cancel();
+    await this.push(false);
+    return true;
+  },
   pane:function(){
     const g=UI.grp('백업',{fold:true,key:'backup'});
     const c=this.cfg, self=this;
@@ -11526,10 +11541,22 @@ Object.assign(Backup,{
   }
 });
 
-/* 페이지를 떠나거나 앱으로 돌아갈 때: 마지막 판을 남기고, 깃헙 연결돼 있으면 바로 올린다 (45초를 기다리지 않고) */
+/* 페이지를 떠나거나 앱으로 돌아갈 때: 마지막 판을 남기고, 깃헙 연결돼 있으면 바로 올린다
+   (보관함 · 테마 같은 것은 25초, 📁 모음은 45초를 기다리지 않고). 앱은 먼백업 창을 벗어날 때 MM.flush 로 같은 일을 시킨다.
+   겹쳐 불리면(숨김 + 앱의 부름) 앞의 것을 같이 기다린다 */
+let leaving=null;
+function leaveSync(){
+  if(leaving) return leaving;
+  leaving=XHist.touchNow().then(async()=>{
+    if(!Backup.ready()) return;
+    await Backup.flush();
+    XHist.ghAuto.cancel(); await Backup.pushX();
+  }).catch(()=>{}).then(()=>{ leaving=null; });
+  return leaving;
+}
 if(typeof document!=='undefined'&&!ENV.offscreen) document.addEventListener('visibilitychange',function(){
   if(document.visibilityState!=='hidden') return;
-  XHist.touchNow().then(()=>{ if(Backup.ready()){ XHist.ghAuto.cancel(); Backup.pushX(); } }).catch(()=>{});
+  leaveSync();
 });
 
 /* ============================================================
@@ -11953,7 +11980,9 @@ function clipResponses(clip,paras){
 window.MM={
   ready:null,
   /* 앱 · 확장이 사이트가 할 줄 아는 것을 알 수 있게 — txSpeaker: 텍스트 발췌가 블록의 화자 표식(data-speaker)을 읽는다 */
-  caps:{txSpeaker:true,rules:true,assets:true,openClip:true},
+  caps:{txSpeaker:true,rules:true,assets:true,openClip:true,flush:true},
+  /* 앱이 먼백업 창을 벗어날 때: 지금 판을 📁 모음에 남기고, 깃헙 연결돼 있으면 바뀐 것을 바로 올린다(떠날 때의 숨김과 같은 일) */
+  flush:async function(){ await this.ready; await leaveSync(); return true; },
   /* 이미 떠 있는 페이지에서 새 글을 편집기로 연다 — 앱이 「발췌기로 이동」 마다 페이지를 처음부터 다시 열던 것(시작에 수 초)을 건너뛴다.
      시작할 때 ?clip= 으로 받은 글과 같은 길(docFromClip) · 이미지 발췌 탭으로 */
   openClip:async function(clip){

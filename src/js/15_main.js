@@ -332,7 +332,9 @@ function clipResponses(clip,paras){
 window.MM={
   ready:null,
   /* 앱 · 확장이 사이트가 할 줄 아는 것을 알 수 있게 — txSpeaker: 텍스트 발췌가 블록의 화자 표식(data-speaker)을 읽는다 */
-  caps:{txSpeaker:true,rules:true,assets:true,openClip:true},
+  caps:{txSpeaker:true,rules:true,assets:true,openClip:true,flush:true},
+  /* 앱이 먼백업 창을 벗어날 때: 지금 판을 📁 모음에 남기고, 깃헙 연결돼 있으면 바뀐 것을 바로 올린다(떠날 때의 숨김과 같은 일) */
+  flush:async function(){ await this.ready; await leaveSync(); return true; },
   /* 이미 떠 있는 페이지에서 새 글을 편집기로 연다 — 앱이 「발췌기로 이동」 마다 페이지를 처음부터 다시 열던 것(시작에 수 초)을 건너뛴다.
      시작할 때 ?clip= 으로 받은 글과 같은 길(docFromClip) · 이미지 발췌 탭으로 */
   openClip:async function(clip){
