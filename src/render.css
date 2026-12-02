@@ -116,6 +116,8 @@ img.mm-av{background:none}
 .L-ooc .mm-note{border-left:var(--note-bw,.22em) solid var(--note-bd,rgba(0,0,0,.18));background:var(--note-bg,rgba(0,0,0,.025));
   padding:var(--note-pad,.6em .95em);color:var(--nar-c)}
 .L-ooc .mm-bub{max-width:100%}
+/* 이어지는 같은 사람 말풍선: 프로필 없이 바짝 붙여 쌓는다 */
+.L-ooc .mm-blk+.mm-blk.mm-line.cont{margin-top:var(--cgap)}
 
 /* ── 대화 내역형 ── */
 .L-log .mm-blk+.mm-blk{margin-top:var(--pg)}

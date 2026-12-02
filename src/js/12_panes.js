@@ -713,10 +713,16 @@ async function applyTheme(id){
 /* '@qmode' = 대사 따옴표: 그대로 / 넣기 / 빼기 (넣기면 모양을 고른다) */
 function ovGet(p){
   if(p==='@imode') return TH().text.indentMode||'auto';
+  if(p==='@bgrp') return TH().sp.group===false?'each':'cont';
+  if(p==='@aw') return artWeight(TH().art);
   if(p==='@qmode'){ const q=TH().dlg.quote; return q==='auto'?'auto':q==='keep'?'keep':q==='none'?'none':'add'; }
   return getPath(TH(),p);
 }
 function ovSet(p,v,live){
+  /* '@bgrp' = 말풍선 꼴의 이어지는 같은 사람 말풍선: 프로필 한 번(이어서) / 말풍선마다 */
+  if(p==='@bgrp'){ setOv('sp.group',v!=='each'); stySums(); return; }
+  /* '@aw' = 아스키아트 굵기(예전 「굵게」 는 이것으로 넘어간다) */
+  if(p==='@aw'){ const id=S.doc.theme; Themes.setOv(id,'art.bold',false); setOv('art.weight',+v,live); if(!live) stySums(); return; }
   /* '@imode' = 들여쓰기: 자동(따옴표가 붙는 테마는 넣기) / 넣기 / 빼기 — 넣기를 고르면 폭이 0 이면 1em 으로 */
   if(p==='@imode'){
     const id=S.doc.theme;
@@ -832,14 +838,15 @@ function paneStyle(){
   });
   if(L!=='memo') sec('speech','quote','대사 · 이름',function(t){
     const q=t.dlg.quote==='auto'?'자동('+(quoteAutoAdds(t)?'넣기':'빼기')+')':t.dlg.quote==='keep'?'그대로':t.dlg.quote==='none'?'빼기':'넣기';
-    return '따옴표 '+q+' · 이름 '+(t.sp.name?(t.sp.namePos==='inline'&&L!=='chat'&&L!=='log'?'앞에':'위에'):'없음')+(L!=='log'?' · 프사 '+(t.sp.avatar?'있음':'없음'):'');
+    return '따옴표 '+q+' · 이름 '+(t.sp.name?(t.sp.namePos==='inline'&&L!=='chat'&&L!=='log'?'앞에':'위에'):'없음')+(L!=='log'?' · 프사 '+(t.sp.avatar?'있음':'없음'):'')+(L==='ooc'&&t.sp.group===false?' · 말풍선마다':'');
   },function(b){
     UI.form(QUOTE_FIELDS.concat([
       {p:'sp.name',l:'이름',t:'toggle'},
       {p:'sp.namePos',l:'이름 자리',t:'seg',opts:[['top','위에 따로'],['inline','대사 앞에']],if:g=>g('sp.name')&&L!=='chat'&&L!=='log'},
       {p:'sp.sep',l:'이름 뒤 기호',t:'seg',opts:[['src','글 그대로'],['|','|'],[':',':'],['·','·'],['','없음']],if:g=>g('sp.name')&&g('sp.namePos')==='inline'&&L!=='chat'&&L!=='log'},
       {p:'sp.avatar',l:'프로필 사진',t:'toggle',if:()=>L!=='log'},
-      {p:'sp.avInit',l:'기본 프사에 이름 보이기',t:'toggle',if:g=>g('sp.avatar')&&L!=='log'}
+      {p:'sp.avInit',l:'기본 프사에 이름 보이기',t:'toggle',if:g=>g('sp.avatar')&&L!=='log'},
+      {p:'@bgrp',l:'이어지는 말풍선',t:'seg',opts:[['cont','프로필 한 번'],['each','말풍선마다 프로필']],if:()=>L==='ooc',hint:'같은 사람 대사가 이어질 때. 미리보기에서 말풍선을 눌러도 바뀝니다.'}
     ]),ovGet,ovSet,b);
     b.appendChild(el('div','hint','미리보기에서 이름을 누르면 그 캐릭터 프사만 빼고, 꾹(두 번) 누르면 프로필을 고칩니다.'));
     more('speech',b,[
@@ -1036,7 +1043,9 @@ function paneStyle(){
       b.appendChild(UI.fld('세로',UI.seg(ART_Y,Math.round(th.art.y),v=>{ ovSet('art.y',+v); paneStyle(); })));
       UI.form([
         {p:'art.size',l:'크기',t:'slider',min:6,max:80,step:1,u:'px'},
-        {p:'art.op',l:'진하기',t:'slider',min:.03,max:1,step:.01}
+        {p:'art.op',l:'진하기',t:'slider',min:.03,max:1,step:.01},
+        {p:'@aw',l:'굵기',t:'slider',min:100,max:900,step:50},
+        {p:'art.font',l:'글꼴',t:'font',inherit:'고정폭(기본)'}
       ],ovGet,ovSet,b);
       more('art',b,[
         {p:'art.x',l:'가로 자리',t:'slider',min:0,max:100,step:1,u:'%'},

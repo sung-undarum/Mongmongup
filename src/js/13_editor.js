@@ -289,7 +289,9 @@ function themeEditor(box){
     {p:'art.x',l:'가로 자리',t:'slider',min:0,max:100,step:1,u:'%',if:g=>g('art.on')},
     {p:'art.y',l:'세로 자리',t:'slider',min:0,max:100,step:1,u:'%',if:g=>g('art.on')},
     {p:'art.rot',l:'각도',t:'slider',min:-45,max:45,step:1,u:'°',if:g=>g('art.on')},
-    {p:'art.bold',l:'굵게',t:'toggle',if:g=>g('art.on')}
+    {p:'art.weight',l:'굵기 (0 = 「굵게」 를 따름)',t:'slider',min:0,max:900,step:50,if:g=>g('art.on')},
+    {p:'art.bold',l:'굵게',t:'toggle',if:g=>g('art.on')&&!(+g('art.weight')>=100)},
+    {p:'art.font',l:'글꼴',t:'font',inherit:'고정폭(기본)',if:g=>g('art.on')}
   ],gart);
   if(th.layout==='chat'){
     const gch=G('채팅 색 (전부)','chat');

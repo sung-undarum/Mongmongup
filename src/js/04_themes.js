@@ -29,7 +29,7 @@ const T0={
   term:{on:false,frame:false,win:false,app:'',head:'',right:'',title:'',status:'',prompt:'',barBg:'#c4c4cc',barC:'#0b0ba8',frameC:'#e6e6f2'},
   log:{rule:'turn'},
   orn:{kind:'none',color:'',size:22},
-  art:{on:false,text:'',size:20,lh:1.12,color:'',op:.16,x:50,y:50,rot:0,bold:false},
+  art:{on:false,text:'',size:20,lh:1.12,color:'',op:.16,x:50,y:50,rot:0,bold:false,weight:0,font:''},
   hr:{style:'line',color:'',len:28},
   mask:{kind:'blur',color:'#5a5a5a'},
   hl:{op:.5},

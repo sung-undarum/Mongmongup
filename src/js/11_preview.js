@@ -1037,6 +1037,13 @@ async function addPanel(side){
   toast('사진 창을 더했습니다 — 꾹(두 번) 누르면 폭 · 자르기 위치를 고칩니다');
 }
 /* 이 글에서만 그 캐릭터 프사 빼기 / 다시 넣기 */
+/* 말풍선 꼴: 이어지는 같은 사람 말풍선을 프로필 한 번(이어서) ↔ 말풍선마다 프로필 */
+function toggleBubGroup(){
+  const each=TH().sp.group===false;
+  setOv('sp.group',each);
+  if(S.ui.tab==='style'&&typeof paneStyle==='function') paneStyle();
+  toast(each?'같은 사람 말풍선은 이어서 — 프로필은 처음 한 번':'말풍선마다 프로필');
+}
 function toggleAvatar(name){
   const th=TH(); if(!th.sp.avatar) return;
   let off=false;
@@ -1249,7 +1256,7 @@ function wireStage(){
   const host=$('#pageHost'), vp=$('#viewport');
   on(vp,'scroll',()=>{ Preview.zbPlace(); const b=$('.inl-ebar'); if(b&&b._anchor&&innerWidth<=860) clampBar(b); },{passive:true});
   on(window,'resize',debounce(()=>Preview.zbPlace(),120));
-  let hold=0, hx=0, hy=0, hpid=null, holdTarget=null, swipe=null, holdWho=0, whoTap=0;   /* hpid: 꾹 누른 손가락 */
+  let hold=0, hx=0, hy=0, hpid=null, holdTarget=null, swipe=null, holdWho=0, whoTap=0, bubTap=0;   /* hpid: 꾹 누른 손가락 */
   on(document,'pointerdown',function(e){
     if(!S.ui.sel) return;
     const t=e.target; if(!t||!t.closest) return;
@@ -1354,6 +1361,15 @@ function wireStage(){
     const name=wh.getAttribute('data-who');
     clearTimeout(whoTap); whoTap=setTimeout(()=>toggleAvatar(name),e.detail>1?0:260);
     if(e.detail>1) clearTimeout(whoTap);
+  });
+  /* 말풍선 꼴: 말풍선(대사)을 누르면 「이어지는 같은 사람 말풍선은 프로필 한 번」 ↔ 「말풍선마다 프로필」 — 두 번 누르기 · 이름 누르기와 헷갈리지 않게 잠깐 기다린다 */
+  on(host,'click',function(e){
+    if(S.ui.mark||S.ui.split||!Preview.page||TH().layout!=='ooc') return;
+    const bb=e.target.closest('.mm-line .mm-bub,.mm-line .mm-rc'); if(!bb||!Preview.page.contains(bb)||e.target.closest('[data-who]')) return;
+    if(Date.now()-holdWho<900) return;
+    const sel=getSelection(); if(sel&&!sel.isCollapsed) return;
+    clearTimeout(bubTap); if(e.detail>1) return;
+    bubTap=setTimeout(toggleBubGroup,260);
   });
   on(host,'click',function(e){
     if(!S.ui.mark) return;
