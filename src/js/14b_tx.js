@@ -15,7 +15,7 @@ const TX0={
     reviewDup:true,reviewOoc:true,oocCascadeMode:'next',chapterSeparator:'',chapterSplitMode:'none'},
   dec:{dup:{},ooc:{},kw:{}},
   ed:{},   /* 결과에서 지우기 · 고치기 — 원본에 반영하기 전까지 문단 열쇠마다 {op:'del'} · {op:'mod',text} */
-  sp:{on:true,mode:'story',style:'above',marker:'none',custom:'',paint:'name',scope:'output',inputBox:false,
+  sp:{on:true,mode:'story',style:'above',marker:'none',custom:'',sep:':',sepCustom:'',paint:'name',scope:'output',inputBox:false,
     user:{name:'',color:'#3B82F6'},char:{name:'',color:'#F26B5B'},narr:{label:false,name:'나레이션',color:'#8E8E93'},
     names:[],ovr:{}},
   view:{size:16,mode:'read'},
@@ -23,6 +23,8 @@ const TX0={
   file:''
 };
 const TX_MARKERS=[['none','이름만'],['▪︎','▪︎ 이름'],['•','• 이름'],['◆','◆ 이름'],['▶','▶ 이름'],['custom','직접 입력']];
+/* 대사 앞에 이름을 쓸 때 이름과 대사 사이 (1.13.13) */
+const TX_SEPS=[[':','이름: 대사'],['|','이름 | 대사'],['—','이름 — 대사'],['»','이름 » 대사'],['▸','이름 ▸ 대사'],['none','이름 대사 (띄어쓰기만)'],['custom','직접 입력']];
 
 const TX={
   st:null, res:null, ready:false, tab:'in', q:'', qi:0,
@@ -356,12 +358,20 @@ function txGroups(target){
         if(sp.style==='inline'){ if(who&&(p.kind==='normal'||role==='narr')){ p.lab=who; p.labRole=role; } }
         else{ if(who&&who!==last){ p.lab=who; p.labRole=role; } last=who||null; }
       }
-      p.show=(p.inl?p.inl+': ':'')+p.out;
+      p.show=(p.inl?p.inl+txSepHead()+' ':'')+p.out;
     });
   });
   return groups;
 }
 function txLabelText(name){ const m=txMarker(); return (m?m+(/\s$/.test(m)?'':' '):'')+name; }
+/* 이름 뒤 기호: 이름에 붙는 쪽(콜론은 바로 · 그 밖은 한 칸 띄고) — 그 뒤 대사까지는 한 칸 */
+function txSepHead(){
+  const sp=TX.st.sp, k=sp.sep==null?':':sp.sep;
+  if(k==='none') return '';
+  const c=k==='custom'?String(sp.sepCustom||'').trim():k;
+  if(!c) return '';
+  return /^[:：,，]$/.test(c)?c:' '+c;
+}
 /* TXT */
 function txOut(target){
   const sp=TX.st.sp, O=TX.st.opt, groups=txGroups(target), inline=sp.style==='inline';
@@ -371,7 +381,7 @@ function txOut(target){
     g.paras.forEach(function(p){
       if(p.kind==='gloss'&&ps.length){ ps[ps.length-1]+='\n'+p.show; return; }   /* 뜻풀이는 대사 바로 아래 줄 */
       if(!p.lab){ ps.push(p.show); return; }
-      ps.push(inline?txLabelText(p.lab)+': '+p.show:txLabelText(p.lab)+'\n'+p.show);
+      ps.push(inline?txLabelText(p.lab)+txSepHead()+' '+p.show:txLabelText(p.lab)+'\n'+p.show);
     });
     return ps.join(tight||cell||g.input?'\n':'\n\n');
   });
@@ -398,7 +408,7 @@ function txParaHtml(p,o){
   const col=p.lab?txColor(p.lab,p.labRole):'';
   let body=txInline(p.show);
   if(paint==='line'&&p.kind==='normal'&&p.spk&&p.spk!=='@narr'&&TX.st.sp.on&&(o.target==='preview'||txLabelsOn(o.target))) body='<span style="color:'+txColor(p.spk,p.owner==='user'?'user':'char')+'">'+body+'</span>';
-  const lab=p.lab?'<b class="lab"'+(paint!=='none'?' style="color:'+col+'"':'')+'>'+esc(txLabelText(p.lab))+(inline?':':'')+'</b>':'';
+  const lab=p.lab?'<b class="lab"'+(paint!=='none'?' style="color:'+col+'"':'')+'>'+esc(txLabelText(p.lab))+(inline?esc(txSepHead()):'')+'</b>':'';
   const cls='p '+(p.kind==='scene'||p.asNarr?'scene':p.kind==='normal'?'dlg':p.kind==='gloss'?'gloss':'etc')+(o.target==='preview'?(p.edDel?' ed-del':p.edMod?' ed-mod':''):'');
   const da=o.target==='preview'?' data-k="'+p.key+'"'+(p.ovr?' data-ov="1"':''):'';
   if(!lab) return '<p class="'+cls+'"'+da+'>'+body+'</p>';
