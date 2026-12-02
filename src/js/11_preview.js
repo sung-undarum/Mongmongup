@@ -253,6 +253,13 @@ const Preview={
       bs.title='폭을 글 칸에 맞출지, 글상자 배경 가장자리까지 채울지'; bs.classList.add('inl-bleed'); bar.appendChild(bs);
     }
     if(+x.h>0){ const rb=el('button',null,'원래 비율'); rb.title='자르지 않고 사진 비율대로'; on(rb,'click',()=>set(y=>{ delete y.h; delete y.oy; })); bar.appendChild(rb); }
+    /* 자리 옮기기: 문단(대사) 사이를 하나씩 위 · 아래로 */
+    const gi=inlGapOf(x), gn=inlGaps().length;
+    const up=el('button',null,'↑ 위로'), dn=el('button',null,'↓ 아래로');
+    up.title='문단 하나 위로'; dn.title='문단 하나 아래로';
+    if(gi<=0) up.disabled=true; if(gi<0||gi>=gn-1) dn.disabled=true;
+    on(up,'click',()=>moveInl(id,-1)); on(dn,'click',()=>moveInl(id,1));
+    const mv=el('span','inl-move'); mv.appendChild(up); mv.appendChild(dn); bar.appendChild(mv);   /* 둘은 한 묶음 — 줄이 넘어가도 갈라지지 않게 */
     const xb=el('button',null,'빼기'); on(xb,'click',()=>{ S.ui.inl=null; change(d=>{ d.inl=(d.inl||[]).filter(v=>v.id!==id); }); toast('사진을 뺐습니다'); }); bar.appendChild(xb);
     const done=el('button','pri','완료'); on(done,'click',()=>{ S.ui.inl=null; scheduleRender(); }); bar.appendChild(done);
     o.appendChild(bar);
@@ -702,7 +709,20 @@ const Preview={
       Preview.overlays();
     }));
     bar.appendChild(btn('맞춤',()=>{ P.set({dx:0,dy:0,zoom:1,ox:50,oy:50}); Preview.overlays(); }));
-    if(!isBg&&!/^slot:/.test(id)) bar.appendChild(btn('창 지우기',()=>{ change(d=>{ d.panels=d.panels.filter(p=>p.id!==id); }); S.ui.panel=null; scheduleRender(); }));
+    /* 더한 사진 창의 자리: 왼쪽 · 위 · 오른쪽 · 아래 (모든 장 같이) */
+    if(!isBg&&!/^slot:/.test(id)){
+      const sg=UI.seg([['left','← 왼쪽'],['top','↑ 위'],['right','→ 오른쪽'],['bottom','↓ 아래']],side,v=>{ if(v===side) return; P.set({side:v}); toast({left:'왼쪽',top:'위',right:'오른쪽',bottom:'아래'}[v]+'으로 옮겼습니다'); });
+      sg.title='사진 창 자리'; sg.classList.add('pnl-side'); bar.appendChild(sg);
+    }
+    /* 나눈 장: 이 장 사진만 따로 고치기 ↔ 모든 장 같이 */
+    if(S.pages>1){
+      const own=P.own();
+      bar.appendChild(el('span','pg-tag',own?(S.page+1)+'번째 장만':'모든 장 같이'));
+      const ob=btn(own?'모든 장과 같게':'이 장만 따로',()=>{ if(own){ P.dropOwn(); toast('모든 장과 같은 사진으로 — 이 장에만 넣은 사진은 뺐습니다'); } else { P.makeOwn({}); toast('이제 이 장 사진만 따로 고칩니다 (사진 바꾸기 · 위치 · 배율)'); } });
+      ob.title=own?'이 장에만 넣은 사진을 빼고 다른 장과 같게':'지금 사진을 이 장 것으로 떼어 내 — 다른 장은 그대로 두고 이 장만 바꾸거나 옮기기';
+      bar.appendChild(ob);
+    }
+    if(!isBg&&!/^slot:/.test(id)) bar.appendChild(btn('창 지우기',()=>{ change(d=>{ d.panels=d.panels.filter(p=>p.id!==id); const A=d.pagePh||{}; Object.keys(A).forEach(n=>{ delete A[n][id]; if(!Object.keys(A[n]).length) delete A[n]; }); }); S.ui.panel=null; scheduleRender(); }));
     const done=btn('완료',()=>{ S.ui.panel=null; scheduleRender(); }); done.className='pri'; bar.appendChild(done);
     o.appendChild(bar);
     const bw=bar.offsetWidth;
@@ -922,22 +942,49 @@ function snapPick(list,v,tol,prev){
   const i=list.findIndex(a=>Math.abs(v-a[0])<tol); return i<0?null:i;
 }
 /* ---------- 사진 창 ---------- */
-function panelRef(id){
-  if(id==='slot:bg'||/^slot:/.test(id)){
-    const slot=id.slice(5);
-    return {
-      get:()=>docPhoto(S.doc,S.doc.theme,slot),
-      set:(o,live)=>change(d=>{
-        o=Object.assign({},o);
-        if('asset' in o){ d.photoT=d.photoT||{}; d.photoT[d.theme]=o.asset||''; delete o.asset; }
-        if(Object.keys(o).length){ d.photoAdj=d.photoAdj||{}; const k=photoAdjKey(d.theme,slot); d.photoAdj[k]=Object.assign({},d.photoAdj[k]||{},o); }
-      },{hist:!live})
-    };
+/* 사진 칸(테마 사진 · 가장자리 사진 창) 고치기 — 나눈 장에서 이 장에만 따로 넣은 사진이 있으면 그것을, 없으면 모든 장이 같이 쓰는 것을.
+   창 폭(size) 같은 틀은 늘 모든 장 같이 */
+function panelRef(id,page){
+  const pg=page==null?S.page:page, slot=/^slot:/.test(id)?id.slice(5):null;
+  const key=()=>slot?photoAdjKey(S.doc.theme,slot):id;
+  const own=()=>!!pagePhoto(S.doc,pg,key());
+  const sharedGet=()=>slot?docPhoto(S.doc,S.doc.theme,slot):Object.assign({},(S.doc.panels||[]).find(p=>p.id===id)||{});
+  function sharedSet(d,o){
+    o=Object.assign({},o);
+    if(slot){
+      if('asset' in o){ d.photoT=d.photoT||{}; d.photoT[d.theme]=o.asset||''; delete o.asset; }
+      if(Object.keys(o).length){ d.photoAdj=d.photoAdj||{}; const k=photoAdjKey(d.theme,slot); d.photoAdj[k]=Object.assign({},d.photoAdj[k]||{},o); }
+    }else{ const p=(d.panels||[]).find(x=>x.id===id); if(p) Object.assign(p,o); }
   }
+  function ownSet(d,o){ d.pagePh=d.pagePh||{}; const P=d.pagePh[pg]=d.pagePh[pg]||{}; P[key()]=Object.assign({},P[key()]||{},o); }
   return {
-    get:()=>Object.assign({},(S.doc.panels||[]).find(p=>p.id===id)||{}),
-    set:(o,live)=>change(d=>{ const p=d.panels.find(x=>x.id===id); if(p) Object.assign(p,o); },{hist:!live})
+    page:pg, own:own,
+    get:()=>slot?docPhoto(S.doc,S.doc.theme,slot,pg):Object.assign(sharedGet(),pagePhoto(S.doc,pg,id)||{}),
+    set:(o,live)=>change(d=>{
+      if(!own()){ sharedSet(d,o); return; }
+      const ph={}, rest={};
+      Object.keys(o).forEach(k=>{ (PAGE_PH_KEYS.indexOf(k)>=0?ph:rest)[k]=o[k]; });
+      if(Object.keys(ph).length) ownSet(d,ph);
+      if(Object.keys(rest).length) sharedSet(d,rest);
+    },{hist:!live}),
+    /* 이 장만 따로: 지금 모든 장이 같이 쓰는 사진 · 위치를 이 장 것으로 옮겨 놓고 o 를 얹는다 */
+    makeOwn:(o)=>{
+      const cur=sharedGet(), base={};
+      PAGE_PH_KEYS.forEach(k=>{ if(cur[k]!=null&&cur[k]!=='') base[k]=cur[k]; });
+      change(d=>ownSet(d,Object.assign(base,o||{})));
+    },
+    /* 모든 장과 같게: 이 장에만 넣은 사진을 치운다 */
+    dropOwn:()=>change(d=>{ const P=(d.pagePh||{})[pg]; if(P){ delete P[key()]; if(!Object.keys(P).length) delete d.pagePh[pg]; } }),
+    /* 모든 장에: 장마다 따로 넣은 것을 모두 치운다 */
+    dropAll:()=>change(d=>{ const A=d.pagePh||{}; Object.keys(A).forEach(n=>{ delete A[n][key()]; if(!Object.keys(A[n]).length) delete A[n]; }); },{hist:false})
   };
+}
+/* 나눈 장이면 사진을 이 장에만 넣을지, 모든 장에 넣을지 */
+async function askPagePlace(){
+  if(!(S.pages>1)) return 'all';
+  return Modal.choice('어느 장에 넣을까요?','지금 '+(S.page+1)+' / '+S.pages+' 장을 보고 있어요.',[
+    {t:'이 장에만',d:(S.page+1)+'번째 장만 — 다른 장은 그대로',v:'one'},
+    {t:'모든 장에',d:'나눈 장 모두 이 사진으로 (장마다 따로 넣은 사진도 바뀜)',v:'all'}]);
 }
 /* 손잡이 막대는 미리보기 안에서만 — 폭이 모자라면 줄을 바꾼다 */
 /* 고치기 막대: 왼쪽 손잡이(⋮⋮)나 빈 곳을 끌면 막대를 옮기고, 손잡이를 누르면 접어 치운다(다시 누르면 펼침).
@@ -1024,7 +1071,11 @@ function setMainPhoto(asset){
 async function choosePhoto(id){
   const asset=await PhotoPick.open({kind:'photos',crop:'new',title:'사진 고르기'});
   if(!asset) return;
-  if(/^slot:/.test(id)) setMainPhoto(asset); else panelRef(id).set({asset:asset,ox:50,oy:50,zoom:1,dx:0,dy:0});
+  const where=await askPagePlace(); if(!where) return;
+  const P=panelRef(id), fresh={asset:asset,ox:50,oy:50,zoom:1,dx:0,dy:0};
+  if(where==='one'){ P.makeOwn(fresh); toast((S.page+1)+'번째 장에만 넣었습니다 — 다른 장은 그대로'); return; }
+  if(S.pages>1) P.dropAll();
+  if(/^slot:/.test(id)) setMainPhoto(asset); else P.set(fresh);
   toast('사진을 넣었습니다 — 사진을 꾹(두 번) 누르면 위치 · 폭을 고칩니다');
 }
 /* 카톡 · 메모: 글 · 대사 사이에 사진 */
@@ -1158,6 +1209,9 @@ async function changePhoto(){
   if(slots.length>1){ slot=await Modal.choice('어느 사진을 바꿀까요?','',slots.map(s=>({t:s==='bg'?'배경 사진':'사진 창',v:s}))); if(!slot) return; }
   const asset=await PhotoPick.open({kind:'photos',crop:'new',title:th.name+' — 사진 변경'});
   if(!asset) return;
+  const where=await askPagePlace(); if(!where) return;
+  if(where==='one'){ panelRef('slot:'+slot).makeOwn({asset:asset,ox:50,oy:50,zoom:1,dx:0,dy:0}); bgBar(); toast((S.page+1)+'번째 장에만 넣었습니다 — 다른 장은 그대로'); return; }
+  if(S.pages>1) change(d=>{ const A=d.pagePh||{}; Object.keys(A).forEach(n=>{ Object.keys(A[n]).forEach(k=>{ if(k.indexOf(d.theme+'/')===0) delete A[n][k]; }); if(!Object.keys(A[n]).length) delete A[n]; }); },{hist:false});
   setMainPhoto(asset);
   bgBar();
   toast('사진을 바꿨습니다 — 이 테마에만 들어갑니다 (다른 사진 테마는 따로 고릅니다)');
@@ -1171,7 +1225,9 @@ async function resetTheme(){
   const id=S.doc.theme;
   if(!(await Modal.confirm('기본 설정으로','이 테마에서 바꾼 꾸밈 · 사진 위치와 배율 · 흑백 · 글 자리를 처음대로 되돌립니다. 넣어 둔 사진은 그대로 둡니다.','되돌리기'))) return;
   Themes.resetOv(id);
-  change(d=>{ const A=d.photoAdj||{}; Object.keys(A).forEach(k=>{ if(k.indexOf(id+'/')===0) delete A[k]; }); if(d.rgnT) delete d.rgnT[id]; });
+  change(d=>{ const A=d.photoAdj||{}; Object.keys(A).forEach(k=>{ if(k.indexOf(id+'/')===0) delete A[k]; }); if(d.rgnT) delete d.rgnT[id];
+    const PP=d.pagePh||{}; Object.keys(PP).forEach(n=>{ Object.keys(PP[n]).forEach(k=>{ if(k.indexOf(id+'/')===0) PP[n][k]=PP[n][k].asset?{asset:PP[n][k].asset}:{}; }); });   /* 장마다 넣은 사진은 그대로, 위치 · 배율만 */
+  });
   S.ui.panel=null; S.ui.rgn=false;
   Hist.commit(); refreshAll(); favBar();
   toast('기본 설정으로 되돌렸습니다');
@@ -1551,6 +1607,39 @@ function openRgnEdit(){
 }
 /* 비율 알약 글자: 1:1 · 4:5 … / 맞는 게 없으면 폭×높이 / 높이 자동 */
 function ratioLabel(th){ const P=th.page; return '비율 · '+(P.h>0?(ratioName(P.w,P.h)||(P.w+'×'+P.h)):'자동 높이'); }
+/* 글 사이 사진 자리: 0 = 맨 앞, i = i번째 문단 뒤 (문서 전체 순서 — 나눈 장을 넘나든다) */
+/* 나눈 장의 경계에서는 「앞 장 끝」 · 「다음 장 맨 앞」 두 자리 */
+function inlGaps(){
+  const ctx=makeCtx(S.doc,TH(),{}), bl=ctx.blocks.filter(b=>b&&b.key), first=new Set();
+  pageGroups(ctx.blocks,S.doc,false).slice(1).forEach(g=>{ const f=g.find(b=>b&&b.key); if(f) first.add(f.key); });
+  const G=[{at:bl.length?bl[0].key:'@top',pos:'before'}];
+  bl.forEach((b,i)=>{ if(i>0&&first.has(b.key)) G.push({at:b.key,pos:'before'}); G.push({at:b.key,pos:'after'}); });
+  return G;
+}
+function inlGapOf(x){
+  const G=inlGaps(); if(!x) return -1;
+  if(x.at==='@top') return 0;
+  if(x.at==='@end') return G.length-1;
+  const pos=x.pos||'before';
+  const i=G.findIndex(g=>g.at===x.at&&g.pos===pos); if(i>=0) return i;
+  /* 문단 앞(장 경계가 아닌 곳) = 앞 문단 뒤 */
+  const j=G.findIndex(g=>g.at===x.at&&g.pos==='after');
+  return j<0?-1:Math.max(0,j-1);
+}
+function moveInl(id,dir){
+  const x=(S.doc.inl||[]).find(v=>v.id===id); if(!x) return;
+  const G=inlGaps(), i=inlGapOf(x), j=clamp(i+dir,0,G.length-1);
+  if(i<0||j===i) return;
+  const g=G[j];
+  change(d=>{ const y=(d.inl||[]).find(v=>v.id===id); if(y){ y.at=g.at; y.pos=g.pos; } });
+  /* 다른 장으로 넘어갔으면 그 장을 보여 준다 */
+  if(S.pages>1){
+    const ctx=makeCtx(S.doc,TH(),{}), groups=pageGroups(ctx.blocks,S.doc,false);
+    const pi=groups.findIndex(gr=>gr.some(b=>b.key===g.at));
+    if(pi>=0&&pi!==S.page){ S.page=pi; S.ui.sel=null; S.ui.panel=null; }
+  }
+  scheduleRender();
+}
 function openInlEdit(id){
   if(S.ui.split||S.ui.mark||!Preview.page||!id) return;
   S.ui.inl=id; S.ui.pageEdit=false; S.ui.rgn=false; S.ui.sel=null; S.ui.panel=null; S.ui.addPhoto=false;
