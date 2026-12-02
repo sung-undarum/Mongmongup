@@ -209,7 +209,7 @@
       const ux = btn('✕', async () => { cfg.update = ''; u.remove(); ux.remove(); try { await chrome.runtime.sendMessage({ type: 'update-dismiss' }); } catch (e) { } }, 'chip upd ux'); ux.title = '새 버전 알림 닫기'; top.appendChild(ux);
     }
     top.appendChild(btn('✕', hide, 'x'));
-    if (!isCrack && (!rule || rule.partial) && !ruleSkip) {   /* 처음 온 채팅 사이트: 응답 나뉨 · 방제 · 이름 받는 법을 알려 달라고 (한 번) */
+    if (!isCrack && !isRofan && (!rule || rule.partial) && !ruleSkip) {   /* 처음 온 채팅 사이트: 응답 나뉨 · 방제 · 이름 받는 법을 알려 달라고 (한 번) — 로판은 규칙이 들어 있다 */
       const o = row('ask');
       o.appendChild(el2('span', 'dim2', rule ? '방제 · 이름 자리도 알려 주면 텍스트 발췌에 알아서 채워요' : '처음 온 사이트예요 — 응답이 어떻게 나뉘는지 · 방제 · 이름 자리를 알려 주면 다음부터 알아서 받아요'));
       o.appendChild(btn('알려 주기', () => teachStart(rule ? 'names' : 'full'), 'chip on'));
@@ -285,7 +285,8 @@
       a.appendChild(btn('편집', () => sendText('tx-edit')));
       a.appendChild(btn('발췌기로', () => sendText('text')));
     }
-    if (!isCrack && rule && !rule.partial) { const rr = row('dimrow'); rr.appendChild(el2('span', 'dim2', '이 사이트 규칙으로 채웠어요')); rr.appendChild(btn('다시 알려 주기', () => teachStart('full'), 'chip')); }
+    if (isRofan) { const rr = row('dimrow'); rr.appendChild(el2('span', 'dim2', '로판 규칙으로 채웠어요 (1:1)')); }
+    if (!isCrack && !isRofan && rule && !rule.partial) { const rr = row('dimrow'); rr.appendChild(el2('span', 'dim2', '이 사이트 규칙으로 채웠어요')); rr.appendChild(btn('다시 알려 주기', () => teachStart('full'), 'chip')); }
     loadMeta();
   }
   function fillMeta() {
@@ -309,7 +310,7 @@
     const base = clipNow || capture();
     if (!base) return null;
     const clip = Object.assign({}, base);
-    const byMsg = rangeNow && (isCrack ? crackHtml(rangeNow, meta.title || base.title) : ruleHtml(rangeNow, meta.title || base.title));
+    const byMsg = rangeNow && (isCrack ? crackHtml(rangeNow, meta.title || base.title) : isRofan ? rofanHtml(rangeNow, meta.title || base.title) : ruleHtml(rangeNow, meta.title || base.title));
     if (byMsg) clip.html = byMsg;
     clip.title = (meta.title || base.title || '').trim();
     clip.user = (meta.user || '').trim();
@@ -424,8 +425,9 @@
       if (bd) out += '**'; if (it) out += '*';
       if (block && !/\n$/.test(out)) out += '\n';
     })(div);
-    const text = out.replace(/\*\*\s*\*\*/g, '').replace(/(^|[^*])\*\s*\*(?!\*)/g, '$1').replace(/[ \t]+\n/g, '\n').replace(/\n[ \t]+/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    let text = out.replace(/\*\*\s*\*\*/g, '').replace(/(^|[^*])\*\s*\*(?!\*)/g, '$1').replace(/[ \t]+\n/g, '\n').replace(/\n[ \t]+/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
     if (!text) return null;
+    if (isRofan && rangeNow) { try { const t2 = rofanImgText(rangeNow); if (t2) text = t2; } catch (e) { } }
     /* 고른 곳을 감싼 상자들(누가 보낸 말인지 표시가 붙은)도 껍데기만 함께 */
     let html = '';
     try {
@@ -444,6 +446,211 @@
      wrtn 채팅: 방 정보(사이트가 쓰는 것과 같은 요청 · 같은 토큰 쿠키)의 제목 · 내 프로필 이름, 안 되면 문서 제목.
      다른 사이트: 문서 제목에서 사이트 이름을 뗀 것. 유저 이름은 이 사이트에서 마지막으로 쓴 이름 */
   const isCrack = /(^|\.)wrtn\.ai$/.test(location.hostname);
+  /* 로판AI 규칙(기본으로 든 것 — 알려 줄 필요 없음). 로판 뷰어앱(Appbuilding) 위젯과 같은 길:
+     · 방제 · 유저 · 캐릭터 = 그 방 페이지 데이터(__NEXT_DATA__ 의 oriChatData.chat_title · user · char, 없으면 봇 · 유저 캐릭터 이름,
+       그래도 없으면 문서 제목 「캐릭터 x 유저 | 로판AI」). 방을 사이트 안에서 옮겨 데이터가 다른 방 것이면 지금 주소의 페이지를 다시 받아 읽는다
+     · 1:1 — 캐릭터는 늘 그 방의 캐릭터(텍스트 발췌 1:1 상대)
+     · 메시지 = 턴(휴지통 단추가 하나인 층)의 유저 글(P) · 캐릭터 응답. 첫 인사(휴지통 없음)는 캐릭터
+     · 이미지 탭 글: 대사 줄(따옴표로 여는 줄) 앞에 그 사람 이름 「이름 | 」 — 지문은 그대로 */
+  const isRofan = /(^|\.)rofan\.ai$/.test(location.hostname);
+  const RF_TRASH_HEAD = 'm14.749-.3469', RF_TRASH_TAIL = 'l4.7725.79';
+  function rfIsTrash(b) {
+    const l = String(b.getAttribute('aria-label') || b.getAttribute('title') || '').trim();
+    if (/^(삭제|delete)$/i.test(l)) return true;
+    return Array.from(b.querySelectorAll('path')).some(p => { const d = String(p.getAttribute('d') || '').toLowerCase().replace(/[\s,]/g, ''); return d.includes(RF_TRASH_HEAD) && d.includes(RF_TRASH_TAIL); });
+  }
+  function rfText(node) {
+    let out = '';
+    const w = document.createTreeWalker(node, NodeFilter.SHOW_TEXT, { acceptNode(t) {
+      for (let e = t.parentElement; e && e !== node.parentElement; e = e.parentElement) {
+        if (/^(BUTTON|SVG|INPUT|TEXTAREA|SELECT|OPTION|SCRIPT|STYLE)$/i.test(e.tagName)) return NodeFilter.FILTER_REJECT;
+        if (e.getAttribute && (e.getAttribute('role') === 'button' || e.getAttribute('contenteditable') === 'true')) return NodeFilter.FILTER_REJECT;
+      }
+      return NodeFilter.FILTER_ACCEPT; } });
+    for (let t = w.nextNode(); t; t = w.nextNode()) out += t.nodeValue;
+    return out.replace(/\s+/g, ' ').trim();
+  }
+  /** 턴들(문서 순서) + 첫 인사 — [{node, first}] */
+  function rfTurns() {
+    const seen = new Set(), out = [];
+    for (const b of document.querySelectorAll('button')) {
+      if (!rfIsTrash(b)) continue;
+      let n = b.parentElement, hit = null;
+      while (n && n !== document.body) {
+        let c = 0; for (const x of n.querySelectorAll('button')) { if (rfIsTrash(x) && ++c > 1) break; }
+        if (c === 1 && rfText(n).length >= 12) { hit = n; break; }
+        n = n.parentElement;
+      }
+      if (hit && !seen.has(hit)) { seen.add(hit); out.push({ node: hit, first: false }); }
+    }
+    out.sort((a, b) => (a.node.compareDocumentPosition(b.node) & Node.DOCUMENT_POSITION_FOLLOWING) ? -1 : 1);
+    const t0 = out[0] && out[0].node, par = t0 && t0.parentElement;
+    if (par) {
+      const firsts = [];
+      for (const c of Array.from(par.children)) { if (c === t0) break; if (c.querySelector('button') || rfText(c).length < 10) continue; firsts.push({ node: c, first: true }); }
+      out.unshift(...firsts);
+    }
+    return out;
+  }
+  /** 턴 → [{el, owner}] (유저 P · 캐릭터 = 글이 가장 많은 다른 자식) */
+  function rfParts(t) {
+    if (t.first) return [{ el: t.node, owner: 'character' }];
+    const kids = Array.from(t.node.children || []);
+    const root = kids.find(c => (c.textContent || '').trim() && !c.querySelector('button')) || t.node;
+    const direct = Array.from(root.children || []).filter(c => (c.textContent || '').trim());
+    const u = direct.find(c => c.tagName === 'P') || null;
+    const ch = direct.filter(c => c !== u).sort((a, b) => (b.textContent || '').trim().length - (a.textContent || '').trim().length)[0] || null;
+    const out = [];
+    if (u) out.push({ el: u, owner: 'user' });
+    if (ch) out.push({ el: ch, owner: 'character' });
+    if (!out.length) out.push({ el: root, owner: 'character' });
+    return out;
+  }
+  const rfMeta = { id: '', o: null, pending: null };
+  function rfChatId() { const m = /^\/chat\/([^/?#]+)/.exec(location.pathname || ''); try { return m ? decodeURIComponent(m[1]) : ''; } catch (e) { return m ? m[1] : ''; } }
+  function rfProps(doc) {
+    try { const el = (doc || document).getElementById('__NEXT_DATA__'); const j = el ? JSON.parse(el.textContent || '{}') : null; return (j && j.props && j.props.pageProps) || {}; } catch (e) { return {}; }
+  }
+  function rfNamesOf(p) {
+    const nm = o => o && (o.name || o.bot_name || o.character_name || o.nickname) || '';
+    const t = String(document.title || '').replace(/ *[|] *로판 *AI *$/i, '').trim();
+    const parts = t.split(/ +x +/i);
+    const title = String((p.oriChatData && p.oriChatData.chat_title) || (p.chatData && p.chatData.chat_title) || t || '').trim();
+    const char = String((p.oriChatData && p.oriChatData.char) || (p.chatData && p.chatData.char) || nm(p.botDetail) || nm(p.oriBotDetail) || nm(p.botData) || nm(p.oriBotData) || (parts.length > 1 ? parts[0] : '') || '').trim();
+    const user = String((p.oriChatData && p.oriChatData.user) || (p.chatData && p.chatData.user) || nm(p.userCharacter) || nm(p.oriUserCharacter) || nm(p.chatUser) || nm(p.userDetail) || (parts.length > 1 ? parts[1] : '') || '').trim();
+    return { title, char, user };
+  }
+  /** 지금 방의 방제 · 유저 · 캐릭터. 페이지 데이터가 다른 방 것(사이트 안 이동)이면 지금 주소의 페이지를 받아 읽는다 */
+  async function rofanMeta() {
+    const id = rfChatId();
+    if (rfMeta.o && rfMeta.id === id) return rfMeta.o;
+    if (rfMeta.pending && rfMeta.id === id) return rfMeta.pending;
+    rfMeta.id = id;
+    rfMeta.pending = (async () => {
+      let p = rfProps(document);
+      const inData = String(p.chatId || (p.oriChatData && p.oriChatData.chat_id) || (p.chatData && p.chatData.chat_id) || '');
+      if (id && inData && inData !== id) {
+        try {
+          const html = await (await fetch(location.href, { credentials: 'include' })).text();
+          p = rfProps(new DOMParser().parseFromString(html, 'text/html'));
+        } catch (e) { p = {}; }
+      }
+      const o = rfNamesOf(p);
+      if (rfMeta.id === id) { rfMeta.o = o; rfMeta.pending = null; }
+      return o;
+    })();
+    return rfMeta.pending;
+  }
+  if (isRofan) { try { rofanMeta(); } catch (e) { } }
+  const RF_QUOTE = /^["“”'‘「『≪《〈]/, RF_SKIP = /^(\*|#|>|-{3,}|—|―|〈|《|<|【|〔|\||•|·)/;
+  function rfLabel(text, name) {
+    return String(text).split('\n').map(L => {
+      const t = L.trim();
+      if (!t || RF_SKIP.test(t)) return L;
+      if (/^(\*\*)?[^\s|*"“「『]{1,20}(?: [^\s|*"“「『]{1,10})?\s*\|(\*\*)?\s/.test(t)) return L;
+      let m = /^([^\s:：|*"“「『\[\]()（）]{1,14}(?: [^\s:：|*"“「『\[\]()（）]{1,8})?)\s*[:：]\s+(\S.*)$/.exec(t);
+      if (m && !/^\d+$/.test(m[1]) && RF_QUOTE.test(m[2])) return m[1] + ' | ' + m[2];
+      if (RF_QUOTE.test(t)) return name ? name + ' | ' + t : L;
+      return L;
+    }).join('\n');
+  }
+  function rfFragText(frag) {
+    let out = '';
+    (function walk(n) {
+      if (n.nodeType === 3) { out += n.nodeValue.replace(/[ \t]+/g, ' '); return; }   /* 줄바꿈은 fixNL 이 글자 그대로 둘 것만 남겨 두었다 */
+      if (n.nodeType !== 1 && n.nodeType !== 11) return;
+      if (n.nodeType === 1) {
+        const t = n.tagName;
+        if (/^(SCRIPT|STYLE|BUTTON|SVG|NOSCRIPT|TEXTAREA|INPUT|MM-MONGMONGUP|IMG)$/i.test(t)) return;
+        if (n.getAttribute('aria-hidden') === 'true') return;
+        if (t === 'BR') { out += '\n'; return; }
+        const block = /^(P|DIV|LI|H[1-6]|SECTION|ARTICLE|BLOCKQUOTE|TR|PRE|DETAILS|SUMMARY|UL|OL|TABLE)$/.test(t);
+        if (block && out && !/\n$/.test(out)) out += '\n';
+        const it = t === 'EM' || t === 'I', bd = t === 'B' || t === 'STRONG';
+        if (it) out += '*'; if (bd) out += '**';
+        n.childNodes.forEach(walk);
+        if (bd) out += '**'; if (it) out += '*';
+        if (block && !/\n$/.test(out)) out += '\n';
+        return;
+      }
+      n.childNodes.forEach(walk);
+    })(frag);
+    return out.replace(/\*\*\s*\*\*/g, '').replace(/(^|[^*])\*\s*\*(?!\*)/g, '$1').replace(/[ \t]+\n/g, '\n').replace(/\n[ \t]+/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+  /* 1.10.5 — 대사 앞에 학습할 이름이 없는 방이면 캐릭터 응답의 화자 = 방의 캐릭터, 유저 응답 = 방의 유저(로판 뷰어앱 v385 와 같은 규칙).
+     조각마다 맨 앞에 이름표 줄 「■ 이름」 — 사이트 파서가 화자 이름표로 읽고(그림에는 안 나온다) 그 아래 이름 없는 줄(지문처럼 쓴 줄 ·
+     지문 섞인 대사 · 두 줄 대사의 뒷줄)을 모두 그 사람 말로 놓는다. 대사 앞에 적은 이름 · 예시로 배운 꼴이 이긴다.
+     캐릭터 응답에 다른 이름을 단 대사가 있는 방(여러 인물) · 이름을 모르는 방은 예전처럼 따옴표 줄에만 */
+  function rfLeadName(L) {
+    const t = String(L || '').trim().replace(/^\*\*/, '');
+    let m = /^([^\s|*"“「『]{1,20}(?: [^\s|*"“「『]{1,10})?)\s*\|(\*\*)?\s/.exec(t);
+    if (m) return m[1];
+    m = /^([^\s:：|*"“「『\[\]()（）]{1,14}(?: [^\s:：|*"“「『\[\]()（）]{1,8})?)\s*[:：]\s+(\S.*)$/.exec(t);
+    if (m && !/^\d+$/.test(m[1]) && RF_QUOTE.test(m[2])) return m[1];
+    m = /^[\[［【]([^\s\]］】]{1,12})[\]］】]\s*(\S.*)$/.exec(t);
+    if (m && RF_QUOTE.test(m[2])) return m[1];
+    return '';
+  }
+  /* 1.10.6 — 지문 별표가 여러 문단에 걸치면(*첫 문단 ⏎⏎ 둘째 문단*) 문단마다 닫고 다시 연다(사이트 파서 balanceStars 와 같은 규칙, 응답 안에서만) */
+  function rfStarBalance(text) {
+    const cnt = t => { let n = 0; for (let i = 0; i < t.length; i++) if (t[i] === '*' && t[i + 1] !== '*' && t[i - 1] !== '*') n++; return n; };
+    const L = String(text).split('\n');
+    for (let i = 0; i < L.length; i++) {
+      if (cnt(L[i]) % 2 === 0) continue;
+      let j = i + 1; while (j < L.length && cnt(L[j]) % 2 === 0) j++;
+      if (j >= L.length) continue;
+      L[i] = L[i].replace(/\s*$/, m => '*' + m);
+      for (let k = i + 1; k < j; k++) if (L[k].trim()) L[k] = L[k].replace(/^(\s*)([\s\S]*?)(\s*)$/, (m, a, b, c) => a + '*' + b + '*' + c);
+      L[j] = L[j].replace(/^(\s*)/, '$1*');
+      i = j;
+    }
+    return L.join('\n');
+  }
+  function rfSpeakerText(parts, o) {
+    const nameOf = w => o ? (w === 'user' ? o.user : o.char) : '';
+    const own = String((o && o.char) || '').trim();
+    const named = parts.some(p => p.owner === 'character' && p.t.split('\n').some(L => { const n = rfLeadName(L).trim(); return !!n && n !== own; }));
+    const label = !!(o && o.user && o.char) && !named;
+    return parts.map(p => { const nm = nameOf(p.owner), t = rfLabel(p.t, nm); return label && nm ? '■ ' + nm + '\n' + t : t; }).join('\n\n').trim();
+  }
+  /** 지금 방 이름을 바로(기다리지 않고): 읽어 둔 것 → 이 방의 페이지 데이터 → 「캐릭터 x 유저」 꼴 방제. 사이트 안에서 방을 옮긴 직후 첫 발췌에 이름이 비던 것 */
+  function rfMetaNow() {
+    const id = rfChatId();
+    if (rfMeta.o && rfMeta.id === id) return rfMeta.o;
+    try { rofanMeta(); } catch (e) { }
+    const p = rfProps(document), inData = String(p.chatId || (p.oriChatData && p.oriChatData.chat_id) || (p.chatData && p.chatData.chat_id) || '');
+    if (id && inData === id) { const o = rfNamesOf(p); if (o.char || o.user) return o; }
+    const parts = String(document.title || '').replace(/ *[|] *로판 *AI *$/i, '').trim().split(/ +x +/i);
+    return parts.length === 2 && parts[0].trim() && parts[1].trim() ? { title: '', char: parts[0].trim(), user: parts[1].trim() } : null;
+  }
+  /** 이미지 탭 글(로판): 턴마다 유저 · 캐릭터 조각으로 잘라 대사 줄에 이름 + 이름 없는 방은 조각마다 이름표 줄. 이름을 모르면 붙이지 않는다 */
+  function rofanImgText(range) {
+    const o = rfMetaNow();
+    const pieces = [];
+    for (const t of rfTurns()) {
+      for (const p of rfParts(t)) {
+        let r = null;
+        try { if (!range.intersectsNode(p.el)) continue; r = document.createRange(); r.selectNodeContents(p.el);
+          if (range.compareBoundaryPoints(Range.START_TO_START, r) > 0) r.setStart(range.startContainer, range.startOffset);
+          if (range.compareBoundaryPoints(Range.END_TO_END, r) < 0) r.setEnd(range.endContainer, range.endOffset);
+        } catch (e) { r = null; }
+        if (!r || r.collapsed) continue;
+        /* 줄바꿈을 글자 그대로 두는 말풍선(white-space: pre-wrap)은 줄을 지킨다 — capture 와 같은 nlMap · fixNL */
+        const div = document.createElement('div'), mp = nlMap(r);
+        div.appendChild(r.cloneContents()); fixNL(div, mp);
+        const txt = rfFragText(div);
+        if (txt) pieces.push({ owner: p.owner, t: rfStarBalance(txt) });
+      }
+    }
+    return rfSpeakerText(pieces, o);
+  }
+  /** 텍스트 탭(로판): 메시지(유저 · 캐릭터 조각)마다 덩어리 */
+  function rofanHtml(range, title) {
+    if (!isRofan || !range) return '';
+    const own = new Map(), nodes = [];
+    for (const t of rfTurns()) for (const p of rfParts(t)) { own.set(p.el, p.owner); nodes.push(p.el); }
+    return nodes.length ? blocksHtml(range, title, nodes, n => own.get(n) || 'character', []) : '';
+  }
   /* 방 열쇠: 경로 + 방을 가리키는 주소 값(id · chat · room …) + #/ 경로 — 방마다 이름이 다르니 방마다 기억한다 */
   function roomKey() {
     try {
@@ -492,6 +699,13 @@
           out.char = /character-chats/.test(r.chat) ? String((o.character && o.character.name) || '').trim() : '';
         } catch (e) { /* 방 정보를 못 받아도 문서 제목으로 */ }
       }
+    } else if (isRofan) {
+      try {
+        const o = await rofanMeta();
+        if (o.title) out.title = o.title;
+        if (o.user) { out.user = o.user; out.userFrom = 'page'; }
+        out.char = o.char || '';           /* 로판은 1:1 — 그 방의 캐릭터 */
+      } catch (e) { }
     } else if (rule) {
       const m = ruleMeta(rule);
       if (m.title) out.title = m.title;
@@ -523,6 +737,7 @@
   /* 이 화면의 응답(메시지) 상자들 — 문서 순서 */
   function msgNodes() {
     if (isCrack) return crackNodes();
+    if (isRofan) { const out = []; for (const t of rfTurns()) for (const p of rfParts(t)) out.push(p.el); return out; }   /* 1.11.6 로판: 유저 응답 · 캐릭터 응답(규칙이 들어 있다) */
     if (rule && rule.messages && rule.messages.sel) return ruleMsgs(rule);
     return [];
   }

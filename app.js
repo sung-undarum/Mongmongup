@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.11.5-9463de84 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.11.6-2e186ca8 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.11.5-9463de84';
+const VERSION='1.11.6-2e186ca8';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -117,6 +117,7 @@ const ICONS={
   ar:'<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>',
   aj:'<path d="M4 6h16M4 10h16M4 14h16M4 18h16"/>',
   pen:'<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
+  move:'<path d="M12 3v18M3 12h18M12 3 9.5 5.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5"/>',
   grip:'<circle cx="9" cy="6" r="1.3"/><circle cx="15" cy="6" r="1.3"/><circle cx="9" cy="12" r="1.3"/><circle cx="15" cy="12" r="1.3"/><circle cx="9" cy="18" r="1.3"/><circle cx="15" cy="18" r="1.3"/>',
   up:'<path d="M6 15l6-6 6 6"/>',
   search:'<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
@@ -637,6 +638,24 @@ function singleStarSpans(t){
     i++;
   }
   return out;
+}
+/* 1.10.6 — 지문 별표가 여러 문단에 걸쳐 열리고 닫히면(「*첫 문단 지문.」 ⏎⏎ 「둘째 문단 지문.*」) 줄마다 읽는 파서가
+   둘째 줄부터 대사로 읽었다(닫는 별표를 새로 여는 것으로). 여는 줄 끝을 닫고, 사이 줄은 감싸고, 닫는 줄 앞을 연다 → 지문 문단 둘.
+   닫는 줄이 없거나(20줄 안) HTML 줄을 만나면 그대로 둔다. ** 굵게 는 세지 않는다 */
+function starCount(t){ let n=0; for(let i=0;i<t.length;i++){ if(t[i]==='*'&&t[i+1]!=='*'&&t[i-1]!=='*') n++; } return n; }
+function balanceStars(src){
+  const L=String(src).split('\n'), html=t=>/^\s*</.test(t);
+  for(let i=0;i<L.length;i++){
+    if(html(L[i])||starCount(L[i])%2===0) continue;
+    let j=i+1;
+    while(j<L.length&&j-i<=20&&!html(L[j])&&starCount(L[j])%2===0) j++;
+    if(j>=L.length||j-i>20||html(L[j])) continue;
+    L[i]=L[i].replace(/\s*$/,m=>'*'+m);
+    for(let k=i+1;k<j;k++) if(L[k].trim()) L[k]=L[k].replace(/^(\s*)([\s\S]*?)(\s*)$/,(m,a,b,c)=>a+'*'+b+'*'+c);
+    L[j]=L[j].replace(/^(\s*)/,'$1*');
+    i=j;
+  }
+  return L.join('\n');
 }
 function detectMode(text){
   const spans=singleStarSpans(text);
@@ -1169,6 +1188,7 @@ function htmlBlock(html,opt){
   return {type:'html',kind:'x',html:s.html,css:s.css,scope:scope,text:'',who:''};
 }
 function parseTextDoc(src,opt,known){
+  src=balanceStars(src);
   const mode=opt.mode&&opt.mode!=='auto'?opt.mode:detectMode(src);
   const lines=src.split('\n');
   const seps=learnSeps(lines);
@@ -2857,13 +2877,16 @@ function nowMemoLabel(){
   return d.getFullYear()+'년 '+(d.getMonth()+1)+'월 '+d.getDate()+'일 '+(h<12?'오전 ':'오후 ')+((h%12)||12)+':'+('0'+d.getMinutes()).slice(-2);
 }
 /* ---------- 레이아웃별 ---------- */
-/* 글 · 대사 사이에 넣은 사진 (카톡 · 메모): doc.inl=[{id,asset,at:'@top'|'@end'|블록키,pos:'before'|'after',w}] */
+/* 글 · 대사 사이에 넣은 사진 (카톡 · 메모): doc.inl=[{id,asset,at:'@top'|'@end'|블록키,pos:'before'|'after',w, fl?:'l'|'r'}]
+   fl(1.10.6) = 글 옆 사진: 글 흐름(카톡 · 메모 밖) 안에서 왼쪽 / 오른쪽에 띄우고 그 뒤 글이 옆으로 흐른다(w = 글 칸 폭의 %) */
 function inlPhotos(ctx,at,pos){
   return (ctx.doc.inl||[]).filter(x=>x&&x.asset&&x.at===at&&(at==='@top'||at==='@end'||(x.pos||'before')===pos));
 }
 /* bleed: 글상자 배경 가장자리까지의 거리 {l,r} — 있으면 ‘배경까지’ 채우기를 고를 수 있다 */
-function inlEl(x,ctx,side,bleed){
-  const w=el('div','mm-inl'+(side?' '+side:'')); w.setAttribute('data-inl',x.id);
+function inlEl(x,ctx,side,bleed,flow){
+  const fl=flow&&!side&&(x.fl==='l'||x.fl==='r')?x.fl:'';
+  const w=el('div','mm-inl'+(side?' '+side:'')+(fl?' fl-'+fl:'')); w.setAttribute('data-inl',x.id);
+  if(fl) bleed=null;
   if(bleed&&(bleed.l>0||bleed.r>0)){
     w.setAttribute('data-bleed','1');
     if(x.bleed){ w.style.marginLeft=(-bleed.l)+'px'; w.style.marginRight=(-bleed.r)+'px'; }
@@ -2871,14 +2894,15 @@ function inlEl(x,ctx,side,bleed){
   const im=el('img'); im.alt=''; im.src=Assets.url(x.asset);
   /* 높이를 정해 두면 글상자 폭을 채운 채 위아래를 잘라 보인다 (h = 높이 ÷ 폭) */
   if(+x.h>0){ im.style.aspectRatio=String(1/(+x.h)); im.style.objectFit='cover'; im.style.objectPosition='50% '+(x.oy==null?50:+x.oy)+'%'; }
-  const f=el('div','mm-inl-f'); f.style.width=(x.w||100)+'%'; f.appendChild(im); w.appendChild(f);
+  const f=el('div','mm-inl-f'); f.appendChild(im); w.appendChild(f);
+  if(fl){ w.style.width=(x.w||40)+'%'; f.style.width='100%'; } else f.style.width=(x.w||100)+'%';
   if(+x.r>0) f.style.borderRadius=(+x.r)+'px';   /* 모서리 둥글기 (기본은 각지게) */
   return w;
 }
 /* 카톡 · 메모 밖의 테마: 글 흐름 안 문단 앞뒤에 끼운다 */
 function inlInto(flow,ctx,first,last,bleed){
   const L=ctx.doc.inl||[]; if(!L.length) return;
-  const mk=x=>inlEl(x,ctx,"",bleed);
+  const mk=x=>inlEl(x,ctx,"",bleed,true);
   const rows=Array.prototype.filter.call(flow.children,n=>n.getAttribute&&n.getAttribute('data-k'));
   const firstOf={}, lastOf={};
   rows.forEach(n=>{ const k=n.getAttribute('data-k'); if(!firstOf[k]) firstOf[k]=n; lastOf[k]=n; });
@@ -3651,7 +3675,7 @@ function docSpeakers(doc,th){
    스타일은 계산값을 원소마다 옮기지 않고 렌더 CSS 한 장을 그대로 심는다(빠르다).
    글꼴은 그 장에 쓰인 글자가 든 조각만 data: 로 심는다.
    ============================================================ */
-const RENDER_CSS=".mm-page{position:relative;overflow:hidden;box-sizing:border-box;display:grid;\n  font-family:var(--f-body);font-size:var(--fs);line-height:var(--lh);letter-spacing:var(--ls);\n  font-weight:var(--fw);color:var(--c-text);text-align:left;\n  word-break:keep-all;overflow-wrap:anywhere;-webkit-font-smoothing:antialiased;\n  text-rendering:optimizeLegibility;-webkit-text-size-adjust:100%;text-size-adjust:100%;\n  background:var(--page-bg,#fff)}\n.mm-page *{box-sizing:border-box;margin:0;padding:0}\n.mm-page img{display:block;max-width:none}\n.mm-ly{position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none}\n.mm-bgimg{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}\n.mm-panel{position:relative;overflow:hidden;min-width:0;min-height:0;z-index:2}\n.mm-panel>img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}\n.mm-panel .mm-fade{position:absolute;left:0;top:0;right:0;bottom:0}\n.mm-ph{position:absolute;left:0;top:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;\n  background:repeating-linear-gradient(135deg,rgba(127,127,127,.16) 0 14px,rgba(127,127,127,.08) 14px 28px)}\n.mm-ph span{font:600 22px/1.4 var(--f-ui,sans-serif);color:rgba(90,90,90,.75);letter-spacing:0;padding:10px 18px;\n  background:rgba(255,255,255,.7);border-radius:99px}\n.mm-cell{position:relative;z-index:4;min-width:0;min-height:0;display:flex;flex-direction:column}\n.mm-boxes{position:relative;flex:1 1 auto;display:flex;flex-direction:column;min-height:0}\n.mm-boxes.abs{display:block}\n.mm-box{position:relative;min-width:0}\n.mm-boxes.abs>.mm-box{position:absolute}\n.mm-box>.mm-fill{position:absolute;left:0;top:0;right:0;bottom:0;z-index:0}\n.mm-flow{position:relative;z-index:1}\n.mm-flow.cols{column-fill:balance}\n.mm-flow.cols>*{break-inside:avoid-column}\n.mm-p{white-space:pre-wrap;min-height:1em}\n.mm-gap{height:var(--gap-blank)}\n.mm-d{color:var(--dlg-c);font-weight:var(--dlg-w);font-style:var(--dlg-i);opacity:var(--dlg-o)}\n.mm-n{color:var(--nar-c);font-weight:var(--nar-w);font-style:var(--nar-i);opacity:var(--nar-o)}\n.mm-t{color:var(--tht-c);font-weight:var(--tht-w);font-style:var(--tht-i);opacity:var(--tht-o)}\n.mm-hd{font-family:var(--f-title);font-weight:700;font-size:1.3em;line-height:1.4}\n.mm-hr{border:0;border-top:var(--hr-w,2px) solid var(--hr-c,rgba(0,0,0,.18));margin:.6em auto;width:var(--hr-len,30%)}\n.mm-hr.dots{border:0;text-align:center;width:auto;letter-spacing:.6em;opacity:.55}\n.mm-sys{text-align:center;opacity:.7;font-size:.86em}\n.mm-html{white-space:normal;line-height:1.5}\n.mm-html details>summary{cursor:default}\n.mm-inl-name{font-family:var(--f-name);font-weight:var(--nm-w);color:var(--nm-c);margin-right:.3em;font-style:normal}\n.mm-page b,.mm-page strong{font-weight:700}\n.mm-page i,.mm-page em{font-style:italic}\n.mm-gloss{display:block;font-size:.86em;opacity:.62;margin-top:.28em;font-style:normal;font-weight:inherit;letter-spacing:-.01em}\n.mm-u{text-decoration:underline;text-underline-offset:.18em}\n.mm-s{text-decoration:line-through}\n.mm-wv{text-decoration:underline wavy;text-decoration-thickness:.06em;text-underline-offset:.22em}\n.mm-mdhl{background:var(--mdhl,rgba(255,226,90,.55));border-radius:.12em;padding:0 .06em}\n.mm-small{font-size:.82em}.mm-big{font-size:1.2em}\n.mm-hl{background:var(--hlc);border-radius:.14em;-webkit-box-decoration-break:clone;box-decoration-break:clone}\n.mm-mask{-webkit-box-decoration-break:clone;box-decoration-break:clone}\n.mm-mask.k-blur{color:transparent!important;text-shadow:0 0 .32em var(--mask-c,#555)}\n.mm-mask.k-blur *{color:transparent!important;text-shadow:0 0 .32em var(--mask-c,#555)}\n.mm-mask.k-bar{color:transparent!important;background:var(--mask-c,#222);border-radius:.12em;text-shadow:none}\n.mm-mask.k-bar *{color:transparent!important;text-shadow:none}\n.mm-mask.k-tint{color:transparent!important;background:var(--mask-tint,rgba(128,128,128,.14));border-radius:.12em}\n.mm-mask.k-tint *{color:transparent!important}\n.mm-del{text-decoration:line-through;text-decoration-color:#e5484d;text-decoration-thickness:.08em;\n  color:#e5484d!important;opacity:.6}\n.L-prose .mm-blk+.mm-blk{margin-top:var(--pg)}\n.L-prose .mm-blk.after-gap{margin-top:var(--pg-blank)}\n.L-prose .mm-p{text-indent:var(--indent)}\n.mm-hd .mm-p,.mm-hd{text-indent:0}\n.mm-row{display:flex;gap:var(--av-gap);align-items:flex-start}\n.L-novel .mm-blk+.mm-blk{margin-top:var(--pg)}\n.L-novel .mm-blk.after-gap{margin-top:var(--pg-blank)}\n.L-prose .mm-flow.ln>.mm-blk+.mm-blk:not(.cont),.L-novel .mm-flow.ln>.mm-blk+.mm-blk:not(.cont){margin-top:var(--pg-blank)}\n.L-novel .mm-blk.cont{margin-top:var(--cgap)}\n.mm-row.right{flex-direction:row-reverse}\n.mm-row.right .mm-rc{display:flex;flex-direction:column;align-items:flex-end}\n.mm-row.right .mm-nm{text-align:right}\n.mm-av{flex:0 0 auto;width:var(--av);height:var(--av);border-radius:var(--av-r);object-fit:cover;\n  overflow:hidden;background:var(--av-bg,#d9d9de)}\nimg.mm-av{background:none}\n.mm-av.ph{display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;\n  font-size:calc(var(--av) * .36);line-height:1;font-family:var(--f-name)}\n.mm-av.hide{visibility:hidden;height:1px}\n.mm-rc{flex:1 1 auto;min-width:0}\n.mm-row>.mm-av:not(.hide)+.mm-rc{min-height:var(--av);display:flex;flex-direction:column;justify-content:center}\n.mm-av{text-shadow:none}\n.mm-nm{font-family:var(--f-name);font-size:var(--nm-fs);font-weight:var(--nm-w);color:var(--nm-c);\n  line-height:1.25;margin-bottom:var(--nm-gap);letter-spacing:0}\n.mm-nm+.mm-p{margin-top:calc((1 - var(--lh)) * .5em + .2em)}\n.L-novel .mm-row.nar .mm-p{padding-left:var(--nar-indent)}\n.mm-bub{display:inline-block;max-width:100%;background:var(--bub-bg);color:var(--bub-c);border-radius:var(--bub-r);\n  padding:var(--bub-py) var(--bub-px);border:var(--bub-bw) solid var(--bub-bc)}\n.mm-bub .mm-p{text-indent:0}\n.L-ooc .mm-blk+.mm-blk{margin-top:var(--pg)}\n.L-ooc .mm-line{display:flex;gap:.6em;align-items:flex-start}\n.L-ooc .mm-line.right{flex-direction:row-reverse}\n.L-ooc .mm-line{gap:var(--av-gap)}\n.L-ooc .mm-line.right .mm-rc{display:flex;flex-direction:column;align-items:flex-end}\n.L-ooc .mm-line.right .mm-nm{text-align:right}\n.L-ooc .mm-ob{border:2px solid var(--who-line,var(--bub-bc));background:var(--who-wash,var(--bub-bg));\n  padding:.75em .95em;line-height:var(--lh);max-width:88%;display:inline-block;border-radius:var(--bub-r)}\n.L-ooc .mm-note{border-left:var(--note-bw,.22em) solid var(--note-bd,rgba(0,0,0,.18));background:var(--note-bg,rgba(0,0,0,.025));\n  padding:var(--note-pad,.6em .95em);color:var(--nar-c)}\n.L-ooc .mm-bub{max-width:100%}\n.L-ooc .mm-blk+.mm-blk.mm-line.cont{margin-top:var(--cgap)}\n.L-log .mm-blk+.mm-blk{margin-top:var(--pg)}\n.L-log .mm-turn{margin-top:calc(var(--pgap) * 2 + 1.1em)}\n.L-log .mm-blk:first-child.mm-turn{margin-top:0}\n.mm-spk{display:flex;align-items:center;gap:.5em;margin-bottom:.5em}\n.mm-spk+.mm-p{margin-top:calc((1 - var(--lh)) * .5em + .1em)}   \n.mm-spk i{width:.26em;height:.26em;background:var(--who-c);flex:0 0 auto}\n.mm-spk b{font-family:var(--f-name);font-size:var(--nm-fs);font-weight:700;color:var(--who-c);letter-spacing:.01em}\n.mm-spk s{flex:1 1 auto;height:1.5px;text-decoration:none;opacity:.55;\n  background:linear-gradient(90deg,var(--who-c) 0%,var(--who-fade) 100%)}\n.mm-spk .mm-av{--av:1.5em}\n.L-chat{font-family:var(--f-body)}\n.L-chat .mm-cb .mm-d,.L-chat .mm-cb .mm-n,.L-chat .mm-cb .mm-t,.L-chat .mm-csys .mm-d,.L-chat .mm-csys .mm-n,.L-chat .mm-csys .mm-t{color:inherit}\n.L-memo .mm-mbody .mm-d,.L-memo .mm-mbody .mm-n{color:inherit}\n.mm-phone{display:flex;flex-direction:column;min-height:100%}\n.mm-status{display:flex;justify-content:space-between;align-items:center;height:2.6em;padding:0 1.2em 0 1.5em;\n  font-size:.78em;font-weight:650;color:var(--bar-c);background:var(--bar-bg)}\n.mm-status .ic{display:flex;gap:.35em;align-items:center}\n.mm-status .ic i{display:block;width:1.1em;height:.62em;border-radius:.15em;border:.12em solid currentColor}\n.mm-status .ic u{display:block;width:.9em;height:.62em;text-decoration:none;\n  background:linear-gradient(90deg,currentColor 0 18%,transparent 18% 27%,currentColor 27% 45%,transparent 45% 54%,currentColor 54% 72%,transparent 72% 81%,currentColor 81%);\n  clip-path:polygon(0 100%,100% 0,100% 100%)}\n.mm-top{display:flex;align-items:center;gap:.6em;padding:.5em 1em .6em;background:var(--bar-bg);color:var(--bar-c);min-height:2.9em}\n.mm-top .bk{font-size:1.25em;line-height:1;opacity:.85}\n.mm-top b{font-size:1.04em;font-weight:700;flex:1 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.mm-top em{font-style:normal;opacity:.45;font-weight:600;margin-left:.2em;font-size:.9em}\n.mm-top .ham{display:flex;flex-direction:column;gap:.2em}\n.mm-top .ham i{display:block;width:1.05em;height:.12em;background:currentColor;border-radius:.1em}\n.mm-msgs{flex:1 1 auto;padding:1.1em 1em 1.6em;display:flex;flex-direction:column}\n.mm-date{align-self:center;margin:.3em 0 1em;padding:.28em .85em;border-radius:99px;font-size:.72em;font-weight:650;\n  background:var(--date-bg);color:var(--date-c)}\n.mm-cr{display:flex;gap:.55em;align-items:flex-start;margin-top:.95em}\n.mm-cr.cont{margin-top:.32em}\n.mm-msgs>.mm-cr:first-child,.mm-msgs>.mm-date+.mm-cr{margin-top:.2em}\n.mm-cr.me{flex-direction:row-reverse}\n.mm-cr .mm-av{--av:2.3em;border-radius:var(--chat-av-r)}\n.mm-cr .mm-av.hide{height:1px}\n.mm-cc{display:flex;flex-direction:column;min-width:0;max-width:72%}\n.mm-cr.me .mm-cc{align-items:flex-end}\n.mm-cn{font-size:.74em;font-weight:600;margin:.12em 0 .42em .1em;color:var(--name-c);letter-spacing:-.01em}\n.mm-cl{display:flex;align-items:flex-end;gap:.32em}\n.mm-cr.me .mm-cl{flex-direction:row-reverse}\n.mm-cb{padding:.62em .95em .66em;line-height:1.5;letter-spacing:-.01em;white-space:pre-wrap;border-radius:var(--chat-r);\n  background:var(--you-bg);color:var(--you-c);overflow-wrap:anywhere}\n.mm-cr.me .mm-cb{background:var(--me-bg);color:var(--me-c)}\n.mm-cb.tail{border-top-left-radius:.2em}\n.mm-cr.me .mm-cb.tail{border-top-left-radius:var(--chat-r);border-top-right-radius:.2em}\n.mm-inl{display:flex;justify-content:center;margin:.7em 0 .2em}\n.mm-inl-f{max-width:100%;min-width:0;overflow:hidden}\n.mm-inl img{display:block;width:100%;height:auto}\n.mm-msgs>.mm-inl{margin-top:.8em}\n.mm-inl.me{justify-content:flex-end}\n.mm-inl.you{justify-content:flex-start}\n.mm-inl.you.av{padding-left:2.85em}\n.mm-inl.me .mm-inl-f,.mm-inl.you .mm-inl-f{max-width:72%}\n.mm-mbody .mm-inl{margin:var(--igap-m,.8em) 0}\n.mm-flow>.mm-inl{margin:var(--igap,1em) 0}\n.mm-flow>.mm-inl:first-child{margin-top:0}\n.mm-flow>.mm-inl:last-child{margin-bottom:0}\n.mm-flow>.mm-inl+.mm-blk,.mm-flow>.mm-inl+.mm-blk.after-gap{margin-top:0}\n.mm-ct{font-size:.6em;color:var(--time-c);white-space:nowrap;line-height:1.2;font-variant-numeric:tabular-nums}\n.mm-csys{align-self:center;text-align:center;font-size:.74em;line-height:1.66;margin:1.15em auto .35em;padding:.85em 1.25em;border-radius:1.05em;text-wrap:pretty;\n  background:var(--sys-bg);color:var(--sys-c);white-space:pre-wrap;max-width:86%}\n.mm-input{display:flex;align-items:center;gap:.6em;padding:.55em .8em .75em;background:rgba(0,0,0,.05)}\n.mm-input .bx{flex:1 1 auto;height:2.2em;border-radius:99px;background:var(--input-bg)}\n.mm-input .sd{width:2em;height:2em;border-radius:99px;background:var(--me-bg)}\n.mm-input .pl{font-size:1.4em;line-height:1;opacity:.45;color:var(--bar-c)}\n.L-memo{font-family:var(--f-body)}\n.mm-mstat{display:flex;align-items:center;height:3.034em;padding:0 1.517em 0 2.069em;font-size:.967em;font-weight:650;\n  letter-spacing:.01em;color:var(--m-stat);font-variant-numeric:tabular-nums;line-height:1}\n.mm-mstat .st{margin-left:auto;display:flex;align-items:center;gap:.345em}\n.mm-mstat svg{display:block;height:.8em;width:auto}\n.mm-mstat .s1{width:1.172em;height:.759em}.mm-mstat .s2{width:1.103em;height:.828em}.mm-mstat .s3{width:1.724em;height:.828em}\n.mm-mtop{display:flex;align-items:center;gap:.667em;padding:.6em .933em;min-height:3.333em;box-sizing:border-box;\n  background:var(--bar-bg);color:var(--m-bar);line-height:1.2}\n.mm-mtop .bk{display:flex;align-items:center;flex:0 0 auto}\n.mm-mtop .bk svg{width:1.467em;height:1.467em;display:block}\n.mm-mtop b{flex:1 1 auto;min-width:0;font-size:1.1em;font-weight:700;letter-spacing:-.022em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.mm-mtop .ic{display:flex;align-items:center;gap:.933em;flex:0 0 auto}\n.mm-mtop .ic svg{width:1.333em;height:1.333em;display:block}\n.mm-mline{height:calc(1em / 15);background:var(--m-line)}\n.mm-memo{padding:1.25em 2.1em 2.3em}\n.mm-mbody .mm-mp+.mm-mp{margin-top:var(--pgap)}\n.mm-mbody .mm-mp.after-gap{margin-top:calc(var(--pgap) * 2)}\n.mm-memo+.mm-memo{border-top:calc(1em / 15) solid var(--m-line);padding-top:1.6em}\n.mm-mdate{text-align:center;font-size:.767em;font-weight:550;letter-spacing:.005em;color:var(--m-sub);margin:0 0 1.391em;line-height:1.4}\n.mm-mtag{display:inline-block;padding:.261em .783em;border-radius:.609em;font-size:.767em;font-weight:700;letter-spacing:-.008em;\n  background:var(--m-tag-bg);color:var(--m-tag-c);margin-bottom:.783em;line-height:1.4}\n.mm-mtitle{font-size:1.467em;font-weight:800;letter-spacing:-.03em;line-height:1.3;margin-bottom:.455em;color:var(--m-title)}\n.mm-mbody{color:var(--m-body);line-height:1.66;letter-spacing:-.014em}\n.mm-mbody .mm-p{white-space:pre-wrap;word-break:break-word}\n.mm-gap{height:.62em}\n.mm-li{display:flex;gap:.533em;margin:.133em 0}\n.mm-li>u{text-decoration:none;font-weight:700;opacity:.55;color:var(--m-acc);flex:0 0 auto}\n.mm-cbx{width:1.133em;height:1.133em;border-radius:99px;flex:0 0 auto;margin-top:.2em;box-shadow:inset 0 0 0 .107em var(--m-cb)}\n.mm-cbx.on{background:var(--m-acc);box-shadow:none}\n.mm-mhome{display:flex;justify-content:center;padding:.4em 0 .533em}\n.mm-mhome i{display:block;width:8.533em;height:.333em;border-radius:99px;background:var(--m-home)}\n.mm-deco{position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none;z-index:5}\n.mm-frame{position:absolute}\n.mm-title{position:absolute;font-family:var(--f-title);white-space:pre-wrap;line-height:1.2}\n.mm-sign{position:absolute;font-family:var(--f-sign);white-space:nowrap;line-height:1.2}\n.mm-orn{position:absolute;display:flex;flex-direction:column;align-items:center;gap:.35em}\n.mm-orn span{display:block;white-space:pre;font-family:var(--f-ui,sans-serif);line-height:1.1}\n.mm-art{position:absolute;margin:0;white-space:pre;letter-spacing:0;text-align:left;\n  font-family:ui-monospace,\"SF Mono\",Menlo,Consolas,\"D2Coding\",\"Courier New\",monospace;font-variant-ligatures:none}\n.mm-term-h{display:flex;justify-content:space-between;align-items:center;gap:1em;padding:.42em 1.1em;background:var(--term-bar);color:var(--term-barc);font-size:.9em;line-height:1.45;white-space:nowrap}\n.mm-term-h b{font-weight:400;flex:1 1 auto;text-align:center;overflow:hidden;text-overflow:ellipsis}\n.mm-term-h span{flex:0 0 auto}\n.mm-boxes.mm-term-win{border:.22em double var(--term-frame);margin:1.5em 1.3em .6em;padding-top:.4em}\n.mm-term-tt{position:absolute;top:-.82em;left:50%;transform:translateX(-50%);background:var(--page-bg);color:var(--term-frame);padding:0 .6em;white-space:nowrap;line-height:1.5;z-index:2}\n.mm-win{position:absolute;inset:0;border:12px solid #c0c0c0;border-top-width:56px;box-sizing:border-box;pointer-events:none}\n.mm-win::before{content:\"\";position:absolute;left:-12px;top:-56px;right:-12px;bottom:-12px;\n  box-shadow:inset 2px 2px 0 #ffffff,inset -2px -2px 0 #404040,inset 4px 4px 0 #dfdfdf,inset -4px -4px 0 #808080}\n.mm-win-in{position:absolute;inset:-4px;border:2px solid;border-color:#808080 #ffffff #ffffff #808080;\n  box-shadow:inset 2px 2px 0 #404040,inset -2px -2px 0 #dfdfdf}\n.mm-win-t{position:absolute;left:-6px;right:-6px;top:-50px;height:40px;display:flex;align-items:center;gap:10px;padding:0 6px 0 9px;\n  background:linear-gradient(90deg,#000080,#1084d0);color:#fff;font-size:20px;line-height:1;white-space:nowrap}\n.mm-win-t b{font-weight:700;letter-spacing:.02em;overflow:hidden;text-overflow:ellipsis;flex:1 1 auto;min-width:0}\n.mm-win-t .ic{display:block;width:22px;height:18px;background:#000;box-shadow:0 0 0 2px #c0c0c0,inset 0 -4px 0 #1084d0;flex:0 0 auto}\n.mm-win-t .bt{display:flex;gap:3px;flex:0 0 auto}\n.mm-win-t .bt i{display:block;position:relative;width:30px;height:27px;background:#c0c0c0;\n  box-shadow:inset -2px -2px 0 #404040,inset 2px 2px 0 #ffffff,inset -4px -4px 0 #808080}\n.mm-win-t .bt i.cl{margin-left:3px}\n.mm-win-t .bt i.mn::after{content:\"\";position:absolute;left:8px;width:12px;bottom:7px;height:3px;background:#000}\n.mm-win-t .bt i.mx::after{content:\"\";position:absolute;left:7px;top:5px;width:12px;height:11px;border:2px solid #000;border-top-width:4px}\n.mm-win-t .bt i.cl::before,.mm-win-t .bt i.cl::after{content:\"\";position:absolute;left:13px;top:5px;width:3px;height:16px;background:#000;transform:rotate(45deg)}\n.mm-win-t .bt i.cl::after{transform:rotate(-45deg)}\n.mm-term-f{padding:.5em 1.1em 1em;font-size:.92em;line-height:1.7}\n.mm-term-f .cmd{color:var(--c-text);opacity:.92}\n.mm-term-f .pr{color:var(--c-text)}\n.mm-term-f .pr i{display:inline-block;width:.62em;height:1.05em;margin-left:.3em;vertical-align:-.16em;background:#ffb000}\n.mm-stk{position:absolute;z-index:6;pointer-events:none}\n.mm-inv2{pointer-events:none!important}\n.mm-inv2,.mm-inv2 *{color:var(--inv2)!important;text-shadow:none!important;background:none!important;box-shadow:none!important;border-color:transparent!important;outline:0!important;caret-color:transparent!important}\n.mm-inv2 img,.mm-inv2 .mm-inl,.mm-inv2 .mm-fill,.mm-inv2 svg{visibility:hidden!important}\n.mm-stk img{position:absolute;display:block}\n.mm-stk-layer{position:absolute;left:0;top:0;width:0;height:0;z-index:6}\n.mm-stk-layer.back{z-index:3}";
+const RENDER_CSS=".mm-page{position:relative;overflow:hidden;box-sizing:border-box;display:grid;\n  font-family:var(--f-body);font-size:var(--fs);line-height:var(--lh);letter-spacing:var(--ls);\n  font-weight:var(--fw);color:var(--c-text);text-align:left;\n  word-break:keep-all;overflow-wrap:anywhere;-webkit-font-smoothing:antialiased;\n  text-rendering:optimizeLegibility;-webkit-text-size-adjust:100%;text-size-adjust:100%;\n  background:var(--page-bg,#fff)}\n.mm-page *{box-sizing:border-box;margin:0;padding:0}\n.mm-page img{display:block;max-width:none}\n.mm-ly{position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none}\n.mm-bgimg{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}\n.mm-panel{position:relative;overflow:hidden;min-width:0;min-height:0;z-index:2}\n.mm-panel>img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}\n.mm-panel .mm-fade{position:absolute;left:0;top:0;right:0;bottom:0}\n.mm-ph{position:absolute;left:0;top:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;\n  background:repeating-linear-gradient(135deg,rgba(127,127,127,.16) 0 14px,rgba(127,127,127,.08) 14px 28px)}\n.mm-ph span{font:600 22px/1.4 var(--f-ui,sans-serif);color:rgba(90,90,90,.75);letter-spacing:0;padding:10px 18px;\n  background:rgba(255,255,255,.7);border-radius:99px}\n.mm-cell{position:relative;z-index:4;min-width:0;min-height:0;display:flex;flex-direction:column}\n.mm-boxes{position:relative;flex:1 1 auto;display:flex;flex-direction:column;min-height:0}\n.mm-boxes.abs{display:block}\n.mm-box{position:relative;min-width:0}\n.mm-boxes.abs>.mm-box{position:absolute}\n.mm-box>.mm-fill{position:absolute;left:0;top:0;right:0;bottom:0;z-index:0}\n.mm-flow{position:relative;z-index:1}\n.mm-flow.cols{column-fill:balance}\n.mm-flow.cols>*{break-inside:avoid-column}\n.mm-p{white-space:pre-wrap;min-height:1em}\n.mm-gap{height:var(--gap-blank)}\n.mm-d{color:var(--dlg-c);font-weight:var(--dlg-w);font-style:var(--dlg-i);opacity:var(--dlg-o)}\n.mm-n{color:var(--nar-c);font-weight:var(--nar-w);font-style:var(--nar-i);opacity:var(--nar-o)}\n.mm-t{color:var(--tht-c);font-weight:var(--tht-w);font-style:var(--tht-i);opacity:var(--tht-o)}\n.mm-hd{font-family:var(--f-title);font-weight:700;font-size:1.3em;line-height:1.4}\n.mm-hr{border:0;border-top:var(--hr-w,2px) solid var(--hr-c,rgba(0,0,0,.18));margin:.6em auto;width:var(--hr-len,30%)}\n.mm-hr.dots{border:0;text-align:center;width:auto;letter-spacing:.6em;opacity:.55}\n.mm-sys{text-align:center;opacity:.7;font-size:.86em}\n.mm-html{white-space:normal;line-height:1.5}\n.mm-html details>summary{cursor:default}\n.mm-inl-name{font-family:var(--f-name);font-weight:var(--nm-w);color:var(--nm-c);margin-right:.3em;font-style:normal}\n.mm-page b,.mm-page strong{font-weight:700}\n.mm-page i,.mm-page em{font-style:italic}\n.mm-gloss{display:block;font-size:.86em;opacity:.62;margin-top:.28em;font-style:normal;font-weight:inherit;letter-spacing:-.01em}\n.mm-u{text-decoration:underline;text-underline-offset:.18em}\n.mm-s{text-decoration:line-through}\n.mm-wv{text-decoration:underline wavy;text-decoration-thickness:.06em;text-underline-offset:.22em}\n.mm-mdhl{background:var(--mdhl,rgba(255,226,90,.55));border-radius:.12em;padding:0 .06em}\n.mm-small{font-size:.82em}.mm-big{font-size:1.2em}\n.mm-hl{background:var(--hlc);border-radius:.14em;-webkit-box-decoration-break:clone;box-decoration-break:clone}\n.mm-mask{-webkit-box-decoration-break:clone;box-decoration-break:clone}\n.mm-mask.k-blur{color:transparent!important;text-shadow:0 0 .32em var(--mask-c,#555)}\n.mm-mask.k-blur *{color:transparent!important;text-shadow:0 0 .32em var(--mask-c,#555)}\n.mm-mask.k-bar{color:transparent!important;background:var(--mask-c,#222);border-radius:.12em;text-shadow:none}\n.mm-mask.k-bar *{color:transparent!important;text-shadow:none}\n.mm-mask.k-tint{color:transparent!important;background:var(--mask-tint,rgba(128,128,128,.14));border-radius:.12em}\n.mm-mask.k-tint *{color:transparent!important}\n.mm-del{text-decoration:line-through;text-decoration-color:#e5484d;text-decoration-thickness:.08em;\n  color:#e5484d!important;opacity:.6}\n.L-prose .mm-blk+.mm-blk{margin-top:var(--pg)}\n.L-prose .mm-blk.after-gap{margin-top:var(--pg-blank)}\n.L-prose .mm-p{text-indent:var(--indent)}\n.mm-hd .mm-p,.mm-hd{text-indent:0}\n.mm-row{display:flex;gap:var(--av-gap);align-items:flex-start}\n.L-novel .mm-blk+.mm-blk{margin-top:var(--pg)}\n.L-novel .mm-blk.after-gap{margin-top:var(--pg-blank)}\n.L-prose .mm-flow.ln>.mm-blk+.mm-blk:not(.cont),.L-novel .mm-flow.ln>.mm-blk+.mm-blk:not(.cont){margin-top:var(--pg-blank)}\n.L-novel .mm-blk.cont{margin-top:var(--cgap)}\n.mm-row.right{flex-direction:row-reverse}\n.mm-row.right .mm-rc{display:flex;flex-direction:column;align-items:flex-end}\n.mm-row.right .mm-nm{text-align:right}\n.mm-av{flex:0 0 auto;width:var(--av);height:var(--av);border-radius:var(--av-r);object-fit:cover;\n  overflow:hidden;background:var(--av-bg,#d9d9de)}\nimg.mm-av{background:none}\n.mm-av.ph{display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;\n  font-size:calc(var(--av) * .36);line-height:1;font-family:var(--f-name)}\n.mm-av.hide{visibility:hidden;height:1px}\n.mm-rc{flex:1 1 auto;min-width:0}\n.mm-row>.mm-av:not(.hide)+.mm-rc{min-height:var(--av);display:flex;flex-direction:column;justify-content:center}\n.mm-av{text-shadow:none}\n.mm-nm{font-family:var(--f-name);font-size:var(--nm-fs);font-weight:var(--nm-w);color:var(--nm-c);\n  line-height:1.25;margin-bottom:var(--nm-gap);letter-spacing:0}\n.mm-nm+.mm-p{margin-top:calc((1 - var(--lh)) * .5em + .2em)}\n.L-novel .mm-row.nar .mm-p{padding-left:var(--nar-indent)}\n.mm-bub{display:inline-block;max-width:100%;background:var(--bub-bg);color:var(--bub-c);border-radius:var(--bub-r);\n  padding:var(--bub-py) var(--bub-px);border:var(--bub-bw) solid var(--bub-bc)}\n.mm-bub .mm-p{text-indent:0}\n.L-ooc .mm-blk+.mm-blk{margin-top:var(--pg)}\n.L-ooc .mm-line{display:flex;gap:.6em;align-items:flex-start}\n.L-ooc .mm-line.right{flex-direction:row-reverse}\n.L-ooc .mm-line{gap:var(--av-gap)}\n.L-ooc .mm-line.right .mm-rc{display:flex;flex-direction:column;align-items:flex-end}\n.L-ooc .mm-line.right .mm-nm{text-align:right}\n.L-ooc .mm-ob{border:2px solid var(--who-line,var(--bub-bc));background:var(--who-wash,var(--bub-bg));\n  padding:.75em .95em;line-height:var(--lh);max-width:88%;display:inline-block;border-radius:var(--bub-r)}\n.L-ooc .mm-note{border-left:var(--note-bw,.22em) solid var(--note-bd,rgba(0,0,0,.18));background:var(--note-bg,rgba(0,0,0,.025));\n  padding:var(--note-pad,.6em .95em);color:var(--nar-c)}\n.L-ooc .mm-bub{max-width:100%}\n.L-ooc .mm-blk+.mm-blk.mm-line.cont{margin-top:var(--cgap)}\n.L-log .mm-blk+.mm-blk{margin-top:var(--pg)}\n.L-log .mm-turn{margin-top:calc(var(--pgap) * 2 + 1.1em)}\n.L-log .mm-blk:first-child.mm-turn{margin-top:0}\n.mm-spk{display:flex;align-items:center;gap:.5em;margin-bottom:.5em}\n.mm-spk+.mm-p{margin-top:calc((1 - var(--lh)) * .5em + .1em)}   \n.mm-spk i{width:.26em;height:.26em;background:var(--who-c);flex:0 0 auto}\n.mm-spk b{font-family:var(--f-name);font-size:var(--nm-fs);font-weight:700;color:var(--who-c);letter-spacing:.01em}\n.mm-spk s{flex:1 1 auto;height:1.5px;text-decoration:none;opacity:.55;\n  background:linear-gradient(90deg,var(--who-c) 0%,var(--who-fade) 100%)}\n.mm-spk .mm-av{--av:1.5em}\n.L-chat{font-family:var(--f-body)}\n.L-chat .mm-cb .mm-d,.L-chat .mm-cb .mm-n,.L-chat .mm-cb .mm-t,.L-chat .mm-csys .mm-d,.L-chat .mm-csys .mm-n,.L-chat .mm-csys .mm-t{color:inherit}\n.L-memo .mm-mbody .mm-d,.L-memo .mm-mbody .mm-n{color:inherit}\n.mm-phone{display:flex;flex-direction:column;min-height:100%}\n.mm-status{display:flex;justify-content:space-between;align-items:center;height:2.6em;padding:0 1.2em 0 1.5em;\n  font-size:.78em;font-weight:650;color:var(--bar-c);background:var(--bar-bg)}\n.mm-status .ic{display:flex;gap:.35em;align-items:center}\n.mm-status .ic i{display:block;width:1.1em;height:.62em;border-radius:.15em;border:.12em solid currentColor}\n.mm-status .ic u{display:block;width:.9em;height:.62em;text-decoration:none;\n  background:linear-gradient(90deg,currentColor 0 18%,transparent 18% 27%,currentColor 27% 45%,transparent 45% 54%,currentColor 54% 72%,transparent 72% 81%,currentColor 81%);\n  clip-path:polygon(0 100%,100% 0,100% 100%)}\n.mm-top{display:flex;align-items:center;gap:.6em;padding:.5em 1em .6em;background:var(--bar-bg);color:var(--bar-c);min-height:2.9em}\n.mm-top .bk{font-size:1.25em;line-height:1;opacity:.85}\n.mm-top b{font-size:1.04em;font-weight:700;flex:1 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.mm-top em{font-style:normal;opacity:.45;font-weight:600;margin-left:.2em;font-size:.9em}\n.mm-top .ham{display:flex;flex-direction:column;gap:.2em}\n.mm-top .ham i{display:block;width:1.05em;height:.12em;background:currentColor;border-radius:.1em}\n.mm-msgs{flex:1 1 auto;padding:1.1em 1em 1.6em;display:flex;flex-direction:column}\n.mm-date{align-self:center;margin:.3em 0 1em;padding:.28em .85em;border-radius:99px;font-size:.72em;font-weight:650;\n  background:var(--date-bg);color:var(--date-c)}\n.mm-cr{display:flex;gap:.55em;align-items:flex-start;margin-top:.95em}\n.mm-cr.cont{margin-top:.32em}\n.mm-msgs>.mm-cr:first-child,.mm-msgs>.mm-date+.mm-cr{margin-top:.2em}\n.mm-cr.me{flex-direction:row-reverse}\n.mm-cr .mm-av{--av:2.3em;border-radius:var(--chat-av-r)}\n.mm-cr .mm-av.hide{height:1px}\n.mm-cc{display:flex;flex-direction:column;min-width:0;max-width:72%}\n.mm-cr.me .mm-cc{align-items:flex-end}\n.mm-cn{font-size:.74em;font-weight:600;margin:.12em 0 .42em .1em;color:var(--name-c);letter-spacing:-.01em}\n.mm-cl{display:flex;align-items:flex-end;gap:.32em}\n.mm-cr.me .mm-cl{flex-direction:row-reverse}\n.mm-cb{padding:.62em .95em .66em;line-height:1.5;letter-spacing:-.01em;white-space:pre-wrap;border-radius:var(--chat-r);\n  background:var(--you-bg);color:var(--you-c);overflow-wrap:anywhere}\n.mm-cr.me .mm-cb{background:var(--me-bg);color:var(--me-c)}\n.mm-cb.tail{border-top-left-radius:.2em}\n.mm-cr.me .mm-cb.tail{border-top-left-radius:var(--chat-r);border-top-right-radius:.2em}\n.mm-inl{display:flex;justify-content:center;margin:.7em 0 .2em}\n.mm-inl-f{max-width:100%;min-width:0;overflow:hidden}\n.mm-inl img{display:block;width:100%;height:auto}\n.mm-msgs>.mm-inl{margin-top:.8em}\n.mm-inl.me{justify-content:flex-end}\n.mm-inl.you{justify-content:flex-start}\n.mm-inl.you.av{padding-left:2.85em}\n.mm-inl.me .mm-inl-f,.mm-inl.you .mm-inl-f{max-width:72%}\n.mm-mbody .mm-inl{margin:var(--igap-m,.8em) 0}\n.mm-flow>.mm-inl{margin:var(--igap,1em) 0}\n.mm-flow>.mm-inl:first-child{margin-top:0}\n.mm-flow>.mm-inl:last-child{margin-bottom:0}\n.mm-flow>.mm-inl+.mm-blk,.mm-flow>.mm-inl+.mm-blk.after-gap{margin-top:0}\n.mm-flow::after{content:\"\";display:block;clear:both}\n.mm-flow>.mm-inl.fl-l{float:left;clear:left;margin:.2em 1em .6em 0}\n.mm-flow>.mm-inl.fl-r{float:right;clear:right;margin:.2em 0 .6em 1em}\n.mm-flow>.mm-inl.fl-l:first-child,.mm-flow>.mm-inl.fl-r:first-child{margin-top:.2em}\n.mm-flow>.mm-inl.fl-l+.mm-blk,.mm-flow>.mm-inl.fl-r+.mm-blk{margin-top:0}\n.mm-ct{font-size:.6em;color:var(--time-c);white-space:nowrap;line-height:1.2;font-variant-numeric:tabular-nums}\n.mm-csys{align-self:center;text-align:center;font-size:.74em;line-height:1.66;margin:1.15em auto .35em;padding:.85em 1.25em;border-radius:1.05em;text-wrap:pretty;\n  background:var(--sys-bg);color:var(--sys-c);white-space:pre-wrap;max-width:86%}\n.mm-input{display:flex;align-items:center;gap:.6em;padding:.55em .8em .75em;background:rgba(0,0,0,.05)}\n.mm-input .bx{flex:1 1 auto;height:2.2em;border-radius:99px;background:var(--input-bg)}\n.mm-input .sd{width:2em;height:2em;border-radius:99px;background:var(--me-bg)}\n.mm-input .pl{font-size:1.4em;line-height:1;opacity:.45;color:var(--bar-c)}\n.L-memo{font-family:var(--f-body)}\n.mm-mstat{display:flex;align-items:center;height:3.034em;padding:0 1.517em 0 2.069em;font-size:.967em;font-weight:650;\n  letter-spacing:.01em;color:var(--m-stat);font-variant-numeric:tabular-nums;line-height:1}\n.mm-mstat .st{margin-left:auto;display:flex;align-items:center;gap:.345em}\n.mm-mstat svg{display:block;height:.8em;width:auto}\n.mm-mstat .s1{width:1.172em;height:.759em}.mm-mstat .s2{width:1.103em;height:.828em}.mm-mstat .s3{width:1.724em;height:.828em}\n.mm-mtop{display:flex;align-items:center;gap:.667em;padding:.6em .933em;min-height:3.333em;box-sizing:border-box;\n  background:var(--bar-bg);color:var(--m-bar);line-height:1.2}\n.mm-mtop .bk{display:flex;align-items:center;flex:0 0 auto}\n.mm-mtop .bk svg{width:1.467em;height:1.467em;display:block}\n.mm-mtop b{flex:1 1 auto;min-width:0;font-size:1.1em;font-weight:700;letter-spacing:-.022em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.mm-mtop .ic{display:flex;align-items:center;gap:.933em;flex:0 0 auto}\n.mm-mtop .ic svg{width:1.333em;height:1.333em;display:block}\n.mm-mline{height:calc(1em / 15);background:var(--m-line)}\n.mm-memo{padding:1.25em 2.1em 2.3em}\n.mm-mbody .mm-mp+.mm-mp{margin-top:var(--pgap)}\n.mm-mbody .mm-mp.after-gap{margin-top:calc(var(--pgap) * 2)}\n.mm-memo+.mm-memo{border-top:calc(1em / 15) solid var(--m-line);padding-top:1.6em}\n.mm-mdate{text-align:center;font-size:.767em;font-weight:550;letter-spacing:.005em;color:var(--m-sub);margin:0 0 1.391em;line-height:1.4}\n.mm-mtag{display:inline-block;padding:.261em .783em;border-radius:.609em;font-size:.767em;font-weight:700;letter-spacing:-.008em;\n  background:var(--m-tag-bg);color:var(--m-tag-c);margin-bottom:.783em;line-height:1.4}\n.mm-mtitle{font-size:1.467em;font-weight:800;letter-spacing:-.03em;line-height:1.3;margin-bottom:.455em;color:var(--m-title)}\n.mm-mbody{color:var(--m-body);line-height:1.66;letter-spacing:-.014em}\n.mm-mbody .mm-p{white-space:pre-wrap;word-break:break-word}\n.mm-gap{height:.62em}\n.mm-li{display:flex;gap:.533em;margin:.133em 0}\n.mm-li>u{text-decoration:none;font-weight:700;opacity:.55;color:var(--m-acc);flex:0 0 auto}\n.mm-cbx{width:1.133em;height:1.133em;border-radius:99px;flex:0 0 auto;margin-top:.2em;box-shadow:inset 0 0 0 .107em var(--m-cb)}\n.mm-cbx.on{background:var(--m-acc);box-shadow:none}\n.mm-mhome{display:flex;justify-content:center;padding:.4em 0 .533em}\n.mm-mhome i{display:block;width:8.533em;height:.333em;border-radius:99px;background:var(--m-home)}\n.mm-deco{position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none;z-index:5}\n.mm-frame{position:absolute}\n.mm-title{position:absolute;font-family:var(--f-title);white-space:pre-wrap;line-height:1.2}\n.mm-sign{position:absolute;font-family:var(--f-sign);white-space:nowrap;line-height:1.2}\n.mm-orn{position:absolute;display:flex;flex-direction:column;align-items:center;gap:.35em}\n.mm-orn span{display:block;white-space:pre;font-family:var(--f-ui,sans-serif);line-height:1.1}\n.mm-art{position:absolute;margin:0;white-space:pre;letter-spacing:0;text-align:left;\n  font-family:ui-monospace,\"SF Mono\",Menlo,Consolas,\"D2Coding\",\"Courier New\",monospace;font-variant-ligatures:none}\n.mm-term-h{display:flex;justify-content:space-between;align-items:center;gap:1em;padding:.42em 1.1em;background:var(--term-bar);color:var(--term-barc);font-size:.9em;line-height:1.45;white-space:nowrap}\n.mm-term-h b{font-weight:400;flex:1 1 auto;text-align:center;overflow:hidden;text-overflow:ellipsis}\n.mm-term-h span{flex:0 0 auto}\n.mm-boxes.mm-term-win{border:.22em double var(--term-frame);margin:1.5em 1.3em .6em;padding-top:.4em}\n.mm-term-tt{position:absolute;top:-.82em;left:50%;transform:translateX(-50%);background:var(--page-bg);color:var(--term-frame);padding:0 .6em;white-space:nowrap;line-height:1.5;z-index:2}\n.mm-win{position:absolute;inset:0;border:12px solid #c0c0c0;border-top-width:56px;box-sizing:border-box;pointer-events:none}\n.mm-win::before{content:\"\";position:absolute;left:-12px;top:-56px;right:-12px;bottom:-12px;\n  box-shadow:inset 2px 2px 0 #ffffff,inset -2px -2px 0 #404040,inset 4px 4px 0 #dfdfdf,inset -4px -4px 0 #808080}\n.mm-win-in{position:absolute;inset:-4px;border:2px solid;border-color:#808080 #ffffff #ffffff #808080;\n  box-shadow:inset 2px 2px 0 #404040,inset -2px -2px 0 #dfdfdf}\n.mm-win-t{position:absolute;left:-6px;right:-6px;top:-50px;height:40px;display:flex;align-items:center;gap:10px;padding:0 6px 0 9px;\n  background:linear-gradient(90deg,#000080,#1084d0);color:#fff;font-size:20px;line-height:1;white-space:nowrap}\n.mm-win-t b{font-weight:700;letter-spacing:.02em;overflow:hidden;text-overflow:ellipsis;flex:1 1 auto;min-width:0}\n.mm-win-t .ic{display:block;width:22px;height:18px;background:#000;box-shadow:0 0 0 2px #c0c0c0,inset 0 -4px 0 #1084d0;flex:0 0 auto}\n.mm-win-t .bt{display:flex;gap:3px;flex:0 0 auto}\n.mm-win-t .bt i{display:block;position:relative;width:30px;height:27px;background:#c0c0c0;\n  box-shadow:inset -2px -2px 0 #404040,inset 2px 2px 0 #ffffff,inset -4px -4px 0 #808080}\n.mm-win-t .bt i.cl{margin-left:3px}\n.mm-win-t .bt i.mn::after{content:\"\";position:absolute;left:8px;width:12px;bottom:7px;height:3px;background:#000}\n.mm-win-t .bt i.mx::after{content:\"\";position:absolute;left:7px;top:5px;width:12px;height:11px;border:2px solid #000;border-top-width:4px}\n.mm-win-t .bt i.cl::before,.mm-win-t .bt i.cl::after{content:\"\";position:absolute;left:13px;top:5px;width:3px;height:16px;background:#000;transform:rotate(45deg)}\n.mm-win-t .bt i.cl::after{transform:rotate(-45deg)}\n.mm-term-f{padding:.5em 1.1em 1em;font-size:.92em;line-height:1.7}\n.mm-term-f .cmd{color:var(--c-text);opacity:.92}\n.mm-term-f .pr{color:var(--c-text)}\n.mm-term-f .pr i{display:inline-block;width:.62em;height:1.05em;margin-left:.3em;vertical-align:-.16em;background:#ffb000}\n.mm-stk{position:absolute;z-index:6;pointer-events:none}\n.mm-inv2{pointer-events:none!important}\n.mm-inv2,.mm-inv2 *{color:var(--inv2)!important;text-shadow:none!important;background:none!important;box-shadow:none!important;border-color:transparent!important;outline:0!important;caret-color:transparent!important}\n.mm-inv2 img,.mm-inv2 .mm-inl,.mm-inv2 .mm-fill,.mm-inv2 svg{visibility:hidden!important}\n.mm-stk img{position:absolute;display:block}\n.mm-stk-layer{position:absolute;left:0;top:0;width:0;height:0;z-index:6}\n.mm-stk-layer.back{z-index:3}";
 const MAX_PX=16000000, MAX_SIDE=16000;
 
 function fontKeys(th){ return [th.text.font,th.sp.nameFont,th.title.font,th.sign.font,'pretendard'].filter((v,i,a)=>v&&a.indexOf(v)===i); }
@@ -4790,39 +4814,122 @@ const Preview={
   },
   /* 둘째 단계: 문단 · 대사 사이마다 ＋ 가로줄 */
   inlAdds:function(o){
-    const pg=this.page, sc=Preview.scale, lastPg=S.page>=S.pages-1;
+    const sc=Preview.scale;
+    this.inlGapList().forEach(function(t){
+      const g=el('button','inl-gap','<i></i><b>+</b>'); g.title='여기에 사진';
+      g.style.left=(t.G.x*sc)+'px'; g.style.width=(t.G.w*sc)+'px'; g.style.top=(t.y*sc-11)+'px';
+      on(g,'click',()=>addInline(t.spec));
+      o.appendChild(g);
+    });
+  },
+  /* 이 장의 글 · 대사 사이 자리들 [{G:{x,w,flow}, y, spec}] — ‘사진 추가’ 의 ＋ 가로줄과 사진 옮기기가 같이 쓴다.
+     skip: 옮기는 중인 글 사이 사진(그 사진은 없는 셈 치고 앞뒤 자리를 잇는다) */
+  inlGapList:function(skip){
+    const pg=this.page, lastPg=S.page>=S.pages-1, out=[];
     const inl=S.doc.inl||[], byId=id=>inl.find(x=>x.id===id);
     const groups=[], gi=new Map();
     $$('.mm-flow>[data-k]:not(.mm-memo),.mm-flow>[data-inl],.mm-msgs>[data-k],.mm-msgs>[data-inl],.mm-mbody>[data-k],.mm-mbody>[data-inl]',pg).forEach(function(n){
+      const id=n.getAttribute('data-inl'); if(id&&id===skip) return;
       const host=n.parentNode;
-      if(!gi.has(host)){ const c=Preview.rectOf(host); gi.set(host,groups.length); groups.push({x:c.x,w:c.w,rows:[]}); }
-      const G=groups[gi.get(host)], r=Preview.rectOf(n), k=n.getAttribute('data-k'), id=n.getAttribute('data-inl');
+      if(!gi.has(host)){ const c=Preview.rectOf(host); gi.set(host,groups.length); groups.push({x:c.x,w:c.w,flow:host.classList.contains('mm-flow'),rows:[]}); }
+      const G=groups[gi.get(host)], r=Preview.rectOf(n), k=n.getAttribute('data-k');
       const p=G.rows[G.rows.length-1];
       if(k&&p&&p.k===k){ p.b=Math.max(p.b,r.y+r.h); return; }   /* 한 문단(메모)의 여러 줄은 한 덩어리 */
       G.rows.push({k:k,id:id,t:r.y,b:r.y+r.h});
     });
     const before=r=>{ if(r.k) return {at:r.k,pos:'before',first:false}; const x=byId(r.id); return x?{at:x.at,pos:x.pos||'before',beforeId:x.id}:null; };
     const after=r=>{ if(r.k) return {at:r.k,pos:'after',first:false}; const x=byId(r.id); return x?{at:x.at,pos:x.pos||'before',afterId:x.id}:null; };
-    const gap=function(G,y,spec,title){
-      if(!spec) return;
-      const g=el('button','inl-gap','<i></i><b>+</b>'); g.title=title;
-      g.style.left=(G.x*sc)+'px'; g.style.width=(G.w*sc)+'px'; g.style.top=(y*sc-11)+'px';
-      on(g,'click',()=>addInline(spec));
-      o.appendChild(g);
-    };
+    const gap=(G,y,spec)=>{ if(spec) out.push({G:G,y:y,spec:spec}); };
     groups.forEach(function(G,i){
       const R=G.rows; if(!R.length) return;
-      gap(G,R[0].t-6,i===0&&S.page===0?{at:'@top'}:before(R[0]),'여기에 사진');
+      gap(G,R[0].t-6,i===0&&S.page===0?{at:'@top'}:before(R[0]));
       for(let j=0;j<R.length-1;j++){
         const a=R[j], c=R[j+1];
         let spec;
         if(c.k) spec={at:c.k,pos:'before',first:false};
         else if(a.k) spec={at:a.k,pos:'after',first:true};
         else spec=before(c);
-        gap(G,(a.b+c.t)/2,spec,'여기에 사진');
+        gap(G,(a.b+c.t)/2,spec);
       }
-      gap(G,R[R.length-1].b+6,i===groups.length-1&&lastPg?{at:'@end'}:after(R[R.length-1]),'여기에 사진');
+      gap(G,R[R.length-1].b+6,i===groups.length-1&&lastPg?{at:'@end'}:after(R[R.length-1]));
     });
+    return out;
+  },
+  /* 1.10.6 「옮기기」 손잡이 — 사진 창 · 글 사이 사진을 고쳤을 때(꾹 · 두 번 누르기) 사진 위에. 끌면 다른 자리로(photoMove) */
+  pmGrip:function(o,r,kind,id){
+    const s=this.scale, g=el('button','pm-grip',ico('move',14)+'<span>옮기기</span>');
+    g.title='끌어서 다른 자리로 — 장 가장자리(사진 창) · 문단 사이 · 글 왼쪽/오른쪽 옆';
+    o.appendChild(g);
+    g.style.left=Math.max(4,(r.x+r.w/2)*s-g.offsetWidth/2)+'px'; g.style.top=Math.max(4,r.y*s+8)+'px';
+    on(g,'pointerdown',e=>{ e.preventDefault(); e.stopPropagation(); try{ g.setPointerCapture(e.pointerId); }catch(_){} Preview.photoMove(kind,id,e); });
+    on(g,'click',e=>e.stopPropagation());
+  },
+  /* 1.10.6 사진 옮기기 — 사진 창(장 가장자리) · 글 사이 사진을 끌어 다른 자리로.
+     장 가장자리 띠(위 · 아래 · 왼쪽 · 오른쪽) = 사진 창, 본문 = 문단 사이(글 사이 사진) · 글 칸 왼쪽 / 오른쪽 삼분의 일 = 글 옆(글이 사진 옆으로 흐른다).
+     끄는 동안은 장을 다시 그리지 않고(drag), 놓을 때 한 번에 바꾼다(되돌리기 한 칸). 놓을 자리가 없거나 손가락을 뺏기면 그대로 */
+  photoMove:function(kind,id,e){
+    if(this.pm||!this.page) return;
+    const src0=kind==='pnl'?(S.doc.panels||[]).find(p=>p.id===id):(S.doc.inl||[]).find(x=>x.id===id);
+    /* 나눈 장마다 따로 넣은 사진(pagePh)이 있으면 이 장에 보이는 그 사진 */
+    const src=src0&&kind==='pnl'?Object.assign({},src0,{asset:((typeof pagePhoto==='function'&&pagePhoto(S.doc,S.page,id))||{}).asset||src0.asset}):src0;
+    if(!src||!src.asset) return;
+    const self=this, vp=$('#viewport'), L=TH().layout, flowOk=L!=='chat'&&L!=='memo';
+    const pm=this.pm={kind:kind,id:id,pid:e.pointerId,gaps:this.inlGapList(kind==='inl'?id:null),tgt:null};
+    const ghost=el('div','pm-ghost'), gim=el('img'); gim.alt=''; gim.src=Assets.url(src.asset); ghost.appendChild(gim);
+    const lab=el('span',null,'끌어서 놓을 자리로'); ghost.appendChild(lab); document.body.appendChild(ghost);
+    const ind=el('div','pm-ind');
+    document.body.classList.add('pm-on');
+    this.drag={update:function(){}};
+    if(navigator.vibrate) try{ navigator.vibrate(10); }catch(_){}
+    const NAME={top:'위 사진 창',bottom:'아래 사진 창',left:'왼쪽 사진 창',right:'오른쪽 사진 창'};
+    const target=function(cx,cy){
+      const p=self.toPage(cx,cy), pw=self.page.offsetWidth, ph=self.page.offsetHeight;
+      const band=Math.max(30/self.scale,Math.min(pw,ph)*.07);
+      const dE={top:p.y,bottom:ph-p.y,left:p.x,right:pw-p.x};
+      let side='top', m=Infinity; Object.keys(dE).forEach(k=>{ if(dE[k]<m){ m=dE[k]; side=k; } });
+      if(m<band) return {kind:'edge',side:side};   /* 장 밖(음수)도 가장 가까운 가장자리 */
+      let best=null, bd=Infinity;
+      pm.gaps.forEach(function(t){ const G=t.G, ox=p.x<G.x?G.x-p.x:p.x>G.x+G.w?p.x-G.x-G.w:0, d=Math.abs(p.y-t.y)+ox*2; if(d<bd){ bd=d; best=t; } });
+      if(!best) return {kind:'edge',side:side};
+      let fl='';
+      if(flowOk&&best.G.flow){ const rel=(p.x-best.G.x)/Math.max(1,best.G.w); fl=rel<.3?'l':rel>.7?'r':''; }
+      return {kind:'gap',spec:best.spec,G:best.G,y:best.y,fl:fl};
+    };
+    const draw=function(t){
+      const o=self.ovl; if(!o) return; if(ind.parentNode!==o) o.appendChild(ind);
+      const pw=self.page.offsetWidth, ph=self.page.offsetHeight;
+      ind.className='pm-ind';
+      if(t.kind==='edge'){
+        const k=t.side, sz=(k==='left'||k==='right'?pw:ph)*.18;
+        const R=k==='top'?[0,0,pw,sz]:k==='bottom'?[0,ph-sz,pw,sz]:k==='left'?[0,0,sz,ph]:[pw-sz,0,sz,ph];
+        self.place(ind,R[0],R[1],R[2],R[3]); lab.textContent=NAME[k];
+      }else if(t.fl){
+        const w=t.G.w*.4, x=t.fl==='l'?t.G.x:t.G.x+t.G.w-w;
+        self.place(ind,x,t.y,w,w*1.3); ind.classList.add('fl'); lab.textContent=t.fl==='l'?'글 왼쪽 옆':'글 오른쪽 옆';
+      }else{
+        self.place(ind,t.G.x,t.y-2,t.G.w,4); ind.classList.add('line'); lab.textContent='문단 사이';
+      }
+    };
+    const move=function(ev){
+      if(ev.pointerId!==pm.pid) return;
+      ghost.style.left=(ev.clientX+14)+'px'; ghost.style.top=(ev.clientY+14)+'px';
+      /* 미리보기 위 · 아래 끝에 닿으면 조금씩 넘긴다(긴 장) */
+      if(vp){ const vr=vp.getBoundingClientRect(); if(ev.clientY<vr.top+44) vp.scrollTop-=14; else if(ev.clientY>vr.bottom-44) vp.scrollTop+=14; }
+      pm.tgt=target(ev.clientX,ev.clientY); draw(pm.tgt);
+    };
+    const tm=function(ev){ if(ev.cancelable) ev.preventDefault(); };   /* 끄는 손가락으로 화면이 밀리지 않게 */
+    const finish=function(ev){
+      if(ev&&ev.pointerId!==pm.pid) return;
+      document.removeEventListener('pointermove',move,true); document.removeEventListener('pointerup',finish,true); document.removeEventListener('pointercancel',finish,true);
+      document.removeEventListener('touchmove',tm,{capture:true,passive:false});
+      ghost.remove(); ind.remove(); document.body.classList.remove('pm-on');
+      self.pm=null; self.drag=null;
+      const t=ev&&ev.type==='pointerup'?pm.tgt:null;
+      if(t) photoPut({kind:kind,id:id},t); else scheduleRender();
+    };
+    document.addEventListener('pointermove',move,true); document.addEventListener('pointerup',finish,true); document.addEventListener('pointercancel',finish,true);
+    document.addEventListener('touchmove',tm,{capture:true,passive:false});
+    move(e);
   },
   /* 넣은 사진: 폭 · 빼기 · 원래 비율 / 아래 손잡이로 높이(잘라 보이기) · 사진을 끌어 보일 곳 */
   /* 글 사이 사진 고치기 (두 번 누르기 · 꾹): 모서리 둥글기 · 폭 · 원래 비율 · 빼기 + 높이 손잡이 · 보일 곳 */
@@ -4839,10 +4946,10 @@ const Preview={
     bar.appendChild(UI.slider({min:0,max:120,step:1,value:+x.r||0,unit:'px',noSteps:true,
       onInput:v=>{ f.style.borderRadius=v+'px'; box.style.borderRadius=(v*sc)+'px'; },
       onChange:v=>set(y=>{ if(v>0) y.r=v; else delete y.r; })}));
-    const ws=UI.seg([[100,'100%'],[75,'75%'],[50,'50%'],[35,'35%']],+x.w||100,v=>set(y=>{ y.w=+v; }));
+    const ws=x.fl?UI.seg([[50,'50%'],[40,'40%'],[30,'30%']],+x.w||40,v=>set(y=>{ y.w=+v; })):UI.seg([[100,'100%'],[75,'75%'],[50,'50%'],[35,'35%']],+x.w||100,v=>set(y=>{ y.w=+v; }));
     ws.title='폭'; bar.appendChild(ws);
     /* 폭 기준: 글 칸 / 글상자 배경까지 (글상자에 배경이 있을 때) */
-    if(n.hasAttribute('data-bleed')){
+    if(n.hasAttribute('data-bleed')&&!x.fl){
       const bs=UI.seg([['text','글 칸'],['bg','배경까지']],x.bleed?'bg':'text',v=>set(y=>{ if(v==='bg') y.bleed=true; else delete y.bleed; }));
       bs.title='폭을 글 칸에 맞출지, 글상자 배경 가장자리까지 채울지'; bs.classList.add('inl-bleed'); bar.appendChild(bs);
     }
@@ -4857,6 +4964,7 @@ const Preview={
     const xb=el('button',null,'빼기'); on(xb,'click',()=>{ S.ui.inl=null; change(d=>{ d.inl=(d.inl||[]).filter(v=>v.id!==id); }); toast('사진을 뺐습니다'); }); bar.appendChild(xb);
     const done=el('button','pri','완료'); on(done,'click',()=>{ S.ui.inl=null; scheduleRender(); }); bar.appendChild(done);
     o.appendChild(bar);
+    this.pmGrip(o,r,'inl',id);   /* 1.10.6 다른 자리로 옮기기 */
     const ph=page.offsetHeight*sc, below=(r.y+r.h)*sc+16, above=r.y*sc-bar.offsetHeight-10;
     bar.style.left=Math.max(4,((page.offsetWidth*sc-bar.offsetWidth)/2))+'px';
     bar.style.top=(below+bar.offsetHeight<ph?below:above>=6?above:ph+10)+'px';
@@ -4878,10 +4986,12 @@ const Preview={
     let hhOn=false;
     on(hh,'pointerdown',function(e){
       e.preventDefault(); e.stopPropagation(); if(hhOn) return; hhOn=true; hh.setPointerCapture(e.pointerId);
+      /* 1.10.6 — 손잡이를 만든 때가 아니라 누른 때의 크기로(사진이 그 뒤에 다 읽혀 높이가 달라졌으면 첫 움직임에 튀었다) */
+      const r=Preview.rectOf(f);
       const y0=e.clientY, h0=r.h/Math.max(1,r.w), g=slopNew(e); let h=h0;
       const mv=function(ev){
         if(!slopOk(g,ev)) return;
-        h=clamp(h0+(ev.clientY-y0)/sc/Math.max(1,r.w),.12,3);
+        h=clamp(h0+slopDY(g,ev,y0)/sc/Math.max(1,r.w),.12,3);
         im.style.aspectRatio=String(1/h); im.style.objectFit='cover'; if(!im.style.objectPosition) im.style.objectPosition='50% '+(x.oy==null?50:x.oy)+'%';
         hh.style.top=((r.y+r.w*h)*sc-9)+'px';
       };
@@ -4901,8 +5011,9 @@ const Preview={
       let panOn=false;
       on(pan,'pointerdown',function(e){
         e.preventDefault(); if(panOn) return; panOn=true; pan.setPointerCapture(e.pointerId);
+        const r=Preview.rectOf(f);
         const y0=e.clientY, oy0=x.oy==null?50:+x.oy, range=(nat-(+x.h))*r.w*sc, g=slopNew(e); let oy=oy0;
-        const mv=function(ev){ if(!slopOk(g,ev)) return; oy=clamp(oy0-(ev.clientY-y0)/Math.max(1,range)*100,0,100); im.style.objectPosition='50% '+oy+'%'; };
+        const mv=function(ev){ if(!slopOk(g,ev)) return; oy=clamp(oy0-slopDY(g,ev,y0)/Math.max(1,range)*100,0,100); im.style.objectPosition='50% '+oy+'%'; };
         const up=function(ev){
           if(ev&&ev.pointerId!==g.pid) return;
           pan.removeEventListener('pointermove',mv); pan.removeEventListener('pointerup',up); pan.removeEventListener('pointercancel',up); panOn=false;
@@ -5003,8 +5114,8 @@ const Preview={
       on(h,'pointermove',function(e){
         if(!d||!h.hasPointerCapture(e.pointerId)||!slopOk(d.g,e)) return;
         let w=d.w, hh=d.h;
-        if(/r/.test(d.k)) w=Math.round(d.w+(e.clientX-d.x)/s);
-        if(/b/.test(d.k)) hh=Math.round(d.h+(e.clientY-d.y)/s);
+        if(/r/.test(d.k)) w=Math.round(d.w+slopDX(d.g,e,d.x)/s);
+        if(/b/.test(d.k)) hh=Math.round(d.h+slopDY(d.g,e,d.y)/s);
         w=clamp(w,320,3000); hh=clamp(hh,200,6000);
         const sn=snapRatio(w,hh,d.k);
         w=sn[0]; hh=sn[1];
@@ -5068,7 +5179,7 @@ const Preview={
     on(box,'pointerdown',e=>{ e.preventDefault(); e.stopPropagation(); if(st) return; try{ box.setPointerCapture(e.pointerId); }catch(_){} const q=self.rectOf(n); st={x:e.clientX,y:e.clientY,l:q.x,t:q.y,w:q.w,h:q.h,L:q.x,T:q.y,moved:false,g:slopNew(e),kx:null,ky:null}; });
     on(box,'pointermove',e=>{
       if(!st||!slopOk(st.g,e)) return;
-      let L=clamp(st.l+(e.clientX-st.x)/s,0,Math.max(0,P.w-st.w)), T=clamp(st.t+(e.clientY-st.y)/s,0,Math.max(0,PH-st.h));
+      let L=clamp(st.l+slopDX(st.g,e,st.x)/s,0,Math.max(0,P.w-st.w)), T=clamp(st.t+slopDY(st.g,e,st.y)/s,0,Math.max(0,PH-st.h));
       const tol=8/s; let gx=null, gy=null;
       const XS=[[pd.l,pd.l],[(P.w-st.w)/2,P.w/2],[P.w-pd.r-st.w,P.w-pd.r]], YS=[[pd.t,pd.t],[(PH-st.h)/2,PH/2],[PH-pd.b-st.h,PH-pd.b]];
       st.kx=snapPick(XS,L,tol,st.kx); st.ky=snapPick(YS,T,tol,st.ky);
@@ -5144,7 +5255,7 @@ const Preview={
         /* 장 안에서만 — 장보다 큰 상자는 위 · 왼쪽 끝에 붙인 채로 (예전엔 범위가 뒤집혀 아래로 끌면 위로 튀었다) */
         const w=n.offsetWidth, h=n.offsetHeight;
         const lo=v=>Math.min(0,v), hi=v=>Math.max(0,v);
-        let dx=clamp((cx-st.x)/s,lo(0)-st.l,hi(P.w-w)-st.l), dy=flow?0:clamp((cy-st.y)/s,lo(0)-st.t,hi(P.h-h)-st.t);
+        let dx=clamp((cx-st.x-st.g.bx)/s,lo(0)-st.l,hi(P.w-w)-st.l), dy=flow?0:clamp((cy-st.y-st.g.by)/s,lo(0)-st.t,hi(P.h-h)-st.t);
         /* 가장자리(여백 안쪽) · 가운데에 가까우면 붙인다 (화면에서 8px 안) */
         const tol=8/s, L=st.l+dx, T=st.t+dy;
         const XS=[[pd.l,pd.l],[(P.w-w)/2,P.w/2],[P.w-pd.r-w,P.w-pd.r]], YS=[[pd.t,pd.t],[(P.h-h)/2,P.h/2],[P.h-pd.b-h,P.h-pd.b]];
@@ -5177,7 +5288,7 @@ const Preview={
     self._rz=false;
     on(rz,'pointerdown',e=>{ e.stopPropagation(); e.preventDefault(); if(rs) return; rz.setPointerCapture(e.pointerId); rs={x:e.clientX,w:n.offsetWidth,moved:false,g:slopNew(e)}; self._rz=true; });
     /* 폭 끌기는 글상자 옮기기와 섞이지 않게 (위로 올리지 않는다) */
-    on(rz,'pointermove',e=>{ if(!rs) return; e.stopPropagation(); if(!slopOk(rs.g,e)) return; const q=self.rectOf(n); const v=clamp(Math.round(rs.w+(e.clientX-rs.x)/s),160,Math.max(160,Math.round(P.w-q.x))); if(Math.abs(v-rs.w)>.5) rs.moved=true; n.style.width=v+'px'; inkRegion(page); sync(); });
+    on(rz,'pointermove',e=>{ if(!rs) return; e.stopPropagation(); if(!slopOk(rs.g,e)) return; const q=self.rectOf(n); const v=clamp(Math.round(rs.w+slopDX(rs.g,e,rs.x)/s),160,Math.max(160,Math.round(P.w-q.x))); if(Math.abs(v-rs.w)>.5) rs.moved=true; n.style.width=v+'px'; inkRegion(page); sync(); });
     const rend=e=>{ if(e) e.stopPropagation(); if(!rs||(e&&e.pointerId!==rs.g.pid)) return; const q=rs; rs=null; self._rz=false;
       if(e&&e.type==='pointercancel'){ if(q.moved){ n.style.width=q.w+'px'; inkRegion(page); sync(); } return; }
       if(q.moved) save(); };
@@ -5250,15 +5361,16 @@ const Preview={
       pts.set(e.pointerId,[e.clientX,e.clientY]);
       if(st.pinch){ const p=Array.from(pts.values()); if(p.length<2) return; P.set({zoom:clamp(round(st.z*Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1])/st.pinch,2),.2,5)},true); return; }
       if(!slopOk(st.g,e)) return;
-      /* 손가락을 따라 그대로: 먼저 잘려 있던 부분이 들어오고, 사진 끝을 넘으면 틀 밖으로도 (빈 곳은 바탕이 보인다) */
-      const G=st.G, X=split(G.Lx+(e.clientX-st.x)/s,G.Ax,G.ox,G.bw), Y=split(G.Ly+(e.clientY-st.y)/s,G.Ay,G.oy,G.bh);
+      /* 손가락을 따라 그대로: 먼저 잘려 있던 부분이 들어오고, 사진 끝을 넘으면 틀 밖으로도 (빈 곳은 바탕이 보인다).
+         1.11.6 — 끌기가 시작되는 순간 손가락까지 튀지 않게 문턱만큼 뺀다(slopDX · slopDY) */
+      const G=st.G, X=split(G.Lx+slopDX(st.g,e,st.x)/s,G.Ax,G.ox,G.bw), Y=split(G.Ly+slopDY(st.g,e,st.y)/s,G.Ay,G.oy,G.bh);
       P.set({ox:round(X.o*100,2),oy:round(Y.o*100,2),dx:round(X.d,2),dy:round(Y.d,2)},true);
     });
     const end=e=>{
       if(!pts.has(e.pointerId)) return;
       pts.delete(e.pointerId); if(e.type==='pointercancel') cancelled=true;
       /* 두 손가락 중 하나를 떼면, 남은 손가락으로 이어서 끌 때 튀지 않게 그 자리에서 다시 잡는다 */
-      if(pts.size===1&&st&&st.pinch){ const id=pts.keys().next().value, p=pts.get(id), v=P.get(); st={x:p[0],y:p[1],dx:+v.dx||0,dy:+v.dy||0,z:v.zoom||1,g:{pid:id,x0:p[0],y0:p[1],sl:9,go:false},G:geo()}; return; }
+      if(pts.size===1&&st&&st.pinch){ const id=pts.keys().next().value, p=pts.get(id), v=P.get(); st={x:p[0],y:p[1],dx:+v.dx||0,dy:+v.dy||0,z:v.zoom||1,g:{pid:id,x0:p[0],y0:p[1],sl:9,go:false,bx:0,by:0},G:geo()}; return; }
       if(!pts.size){ st=null; if(cancelled&&v0) P.set(v0,true); Hist.commit(); Preview.drag=null; scheduleRender(); }
     };
     on(box,'pointerup',end); on(box,'pointercancel',end);
@@ -5273,7 +5385,7 @@ const Preview={
       on(rz,'pointerdown',e=>{ e.stopPropagation(); if(rs) return; rz.setPointerCapture(e.pointerId); rs={x:e.clientX,y:e.clientY,v:+P.get().size||(panelSideSize(id)),v0:P.get().size,g:slopNew(e)}; Preview.drag={update:follow}; });
       on(rz,'pointermove',e=>{
         if(!rs||!rz.hasPointerCapture(e.pointerId)||!slopOk(rs.g,e)) return;
-        const pw=Preview.page.offsetWidth, d=hz?(e.clientX-rs.x):(e.clientY-rs.y);
+        const pw=Preview.page.offsetWidth, d=hz?slopDX(rs.g,e,rs.x):slopDY(rs.g,e,rs.y);
         const sign=(side==='left'||side==='top')?1:-1;
         P.set({size:clamp(round(rs.v+sign*d/s/pw*100,1),8,85)},true);
       });
@@ -5325,6 +5437,7 @@ const Preview={
     if(!isBg&&!/^slot:/.test(id)) bar.appendChild(btn('창 지우기',()=>{ change(d=>{ d.panels=d.panels.filter(p=>p.id!==id); const A=d.pagePh||{}; Object.keys(A).forEach(n=>{ delete A[n][id]; if(!Object.keys(A[n]).length) delete A[n]; }); }); S.ui.panel=null; scheduleRender(); }));
     const done=btn('완료',()=>{ S.ui.panel=null; scheduleRender(); }); done.className='pri'; bar.appendChild(done);
     o.appendChild(bar);
+    if(!isBg&&!/^slot:/.test(id)) this.pmGrip(o,r,'pnl',id);   /* 1.10.6 다른 자리로 옮기기(테마 사진 창은 테마 자리라 빼고) */
     const bw=bar.offsetWidth;
     bar.style.left=((r.x+r.w/2)*s-bw/2)+'px'; bar.style.top=((r.y+r.h)*s+8)+'px';
     clampBar(bar); barGrip(bar,'pnl:'+id);
@@ -5367,7 +5480,7 @@ const Preview={
       if(!self.drag) grab();
       const p=self.toPage(e.clientX,e.clientY);
       if(d.m==='mv'){
-        let x=d.sx+(e.clientX-d.x)/s, y=d.sy+(e.clientY-d.y)/s;
+        let x=d.sx+slopDX(d.g,e,d.x)/s, y=d.sy+slopDY(d.g,e,d.y)/s;
         const T=8/s*Math.max(1,s*1.2);
         /* 가운데: 한 번 붙으면 조금 더 멀어져야 떨어진다 */
         const sx=Math.abs(x-pw/2)<(d.cx?T*1.8:T), sy=Math.abs(y-ph/2)<(d.cy?T*1.8:T); d.cx=sx; d.cy=sy;
@@ -5410,13 +5523,13 @@ const Preview={
       function mv(e){
         if(!g||!slopOk(g.s,e)) return;
         if(g.m==='mv'){
-          let x=round(g.bx+(e.clientX-g.x)/s), y=round(g.by+(e.clientY-g.y)/s);
+          let x=round(g.bx+slopDX(g.s,e,g.x)/s), y=round(g.by+slopDY(g.s,e,g.y)/s);
           if(th[key].ah==='center'&&Math.abs(x)<10/s) x=0;
           if(th[key].av==='middle'&&Math.abs(y)<10/s) y=0;
           if(th[key].ah==='right') x=Math.min(x,0);
           setOv(key+'.x',x,true); if(fixed||key==='box2'||y) setOv(key+'.y',y,true);
         }else{
-          const dx=(e.clientX-g.x)/s*g.side*(g.center?2:1);
+          const dx=slopDX(g.s,e,g.x)/s*g.side*(g.center?2:1);
           setOv(key+'.w',Math.max(120,round(g.w+dx)),true);
         }
       }
@@ -5530,12 +5643,19 @@ const Preview={
    손 떨림 · 터치 튐에 안 흔들리게: 처음 누른 손가락만 따르고(두 번째 손가락은 무시),
    조금(터치 9px · 마우스 3px) 움직인 뒤부터 끈다 — 눌렀다 떼기만 하면 아무것도 바뀌지 않는다.
    브라우저가 끌기를 가져가면(pointercancel) 처음대로 되돌린다 */
-function slopNew(e){ return {pid:e?e.pointerId:null,x0:e?e.clientX:0,y0:e?e.clientY:0,sl:e&&e.pointerType==='mouse'?3:9,go:false}; }
+function slopNew(e){ return {pid:e?e.pointerId:null,x0:e?e.clientX:0,y0:e?e.clientY:0,sl:e&&e.pointerType==='mouse'?3:9,go:false,bx:0,by:0}; }
+/* 1.10.6 — 끌기가 시작되는 순간 잡은 것이 손가락까지 한 번에 튀던 것(폰 9px)을 없앤다: 문턱을 넘은 만큼(bx · by)을 빼고 그 자리에서부터 따라온다.
+   끄는 쪽은 (지금 − 누른 곳 − g.bx) 로 잰다 — slopDX · slopDY */
 function slopOk(g,e){
   if(!g||(g.pid!=null&&e.pointerId!==g.pid)) return false;
-  if(!g.go&&Math.hypot(e.clientX-g.x0,e.clientY-g.y0)>=g.sl) g.go=true;
+  if(!g.go){
+    const dx=e.clientX-g.x0, dy=e.clientY-g.y0, d=Math.hypot(dx,dy);
+    if(d>=g.sl){ g.go=true; g.bx=d?dx*g.sl/d:0; g.by=d?dy*g.sl/d:0; }
+  }
   return g.go;
 }
+function slopDX(g,e,x){ return e.clientX-x-((g&&g.bx)||0); }
+function slopDY(g,e,y){ return e.clientY-y-((g&&g.by)||0); }
 /* 붙는 자리(가장자리 · 가운데): 한 번 붙으면 조금 더 멀어져야 떨어진다 — 손을 뗄 때의 떨림으로 어긋나지 않게 */
 function snapPick(list,v,tol,prev){
   if(prev!=null&&list[prev]&&Math.abs(v-list[prev][0])<tol*1.8) return prev;
@@ -5605,9 +5725,13 @@ function barGrip(bar,key){
     if(e.target!==bar&&!e.target.closest('.bar-grip,.pnl-hint')) return;
     e.preventDefault(); e.stopPropagation();
     try{ bar.setPointerCapture(e.pointerId); }catch(_){}
-    const r=bar.getBoundingClientRect(), st={x:e.clientX,y:e.clientY,l:r.left,t:r.top,moved:false,grip:!!e.target.closest('.bar-grip')};
-    const mv=ev=>{ const dx=ev.clientX-st.x, dy=ev.clientY-st.y; if(!st.moved&&Math.hypot(dx,dy)<5) return; st.moved=true; bar.classList.add('dragging'); bar._moved=true; barPlace(bar,st.l+dx,st.t+dy); };
+    const r=bar.getBoundingClientRect(), st={x:e.clientX,y:e.clientY,l:r.left,t:r.top,moved:false,grip:!!e.target.closest('.bar-grip'),pid:e.pointerId,bx:0,by:0};
+    /* 1.10.6 — 잡은 손가락만 · 문턱(5px)을 넘은 자리에서부터 따라온다(한 번에 튀지 않게) */
+    const mv=ev=>{ if(ev.pointerId!==st.pid) return; const dx=ev.clientX-st.x, dy=ev.clientY-st.y, d=Math.hypot(dx,dy);
+      if(!st.moved){ if(d<5) return; st.bx=dx*5/d; st.by=dy*5/d; }
+      st.moved=true; bar.classList.add('dragging'); bar._moved=true; barPlace(bar,st.l+dx-st.bx,st.t+dy-st.by); };
     const up=ev=>{
+      if(ev.pointerId!==st.pid) return;
       bar.removeEventListener('pointermove',mv); bar.removeEventListener('pointerup',up); bar.removeEventListener('pointercancel',up);
       bar.classList.remove('dragging');
       const cur=S.ui.barPos&&S.ui.barPos.key===key?S.ui.barPos:{key:key};
@@ -5693,6 +5817,50 @@ async function addInline(spec){
     if(i>=0&&i<d.inl.length) d.inl.splice(i,0,it); else d.inl.push(it);
   });
   toast('사진을 넣었습니다 — 아래 손잡이로 높이, 사진 옆 % 로 폭, ✕ 로 빼기');
+}
+/* 1.10.6 사진 옮기기 놓기 — src {kind:'pnl'|'inl', id} → t {kind:'edge', side} | {kind:'gap', spec, fl:''|'l'|'r'}.
+   사진 창 → 사진 창: 쪽만 바꾸고(가로 ↔ 세로가 바뀌면 크기 · 자르기 위치는 처음대로), 글 사이 사진 → 글 사이 사진: 폭 · 높이 · 모서리를 지킨다.
+   옮긴 사진을 그대로 고치는 중으로 둔다 */
+function photoPut(src,t){
+  const hz=k=>k==='left'||k==='right', chat=TH().layout==='chat';
+  let nid=null, kind=null;
+  if(src.kind==='pnl'&&t.kind==='edge'){ const p0=(S.doc.panels||[]).find(p=>p.id===src.id); if(p0&&p0.side===t.side){ scheduleRender(); return null; } }
+  change(function(d){
+    d.panels=d.panels||[]; d.inl=d.inl||[];
+    let P=null, I=null;
+    if(src.kind==='pnl'){
+      const i=d.panels.findIndex(p=>p.id===src.id); if(i<0) return; P=d.panels.splice(i,1)[0];
+      /* 이 장에 따로 넣은 사진이 있으면 그 사진으로 옮긴다 */
+      const own=typeof pagePhoto==='function'?pagePhoto(d,S.page,P.id):null; if(own&&own.asset&&t.kind!=='edge') P=Object.assign({},P,{asset:own.asset});
+      /* 사진 창이 글 사이 사진이 되면 장마다 따로 넣어 둔 것도 걷는다(창 지우기와 같게) */
+      if(t.kind!=='edge'){ const A=d.pagePh||{}; Object.keys(A).forEach(n=>{ delete A[n][src.id]; if(!Object.keys(A[n]).length) delete A[n]; }); }
+    }
+    else{ const i=d.inl.findIndex(x=>x.id===src.id); if(i<0) return; I=d.inl.splice(i,1)[0]; }
+    const asset=(P||I).asset;
+    if(t.kind==='edge'){
+      let np;
+      if(P){ np=Object.assign({},P,{side:t.side}); if(hz(P.side)!==hz(t.side)){ np.size=hz(t.side)?36:40; np.dx=0; np.dy=0; np.zoom=1; np.ox=50; np.oy=50; } }
+      else np={id:'p'+uid(5),side:t.side,size:hz(t.side)?36:40,fade:'end',fadeSize:45,asset:asset,ox:50,oy:50,zoom:1,filter:'none'};
+      d.panels.push(np); nid=np.id; kind='pnl';
+    }else{
+      const it=I?Object.assign({},I):{id:'i'+uid(5),asset:asset,w:chat?75:100};
+      it.at=t.spec.at; it.pos=t.spec.pos||'before';
+      if(t.fl){ if(!it.fl&&!(+it.w<=60)) it.w=40; it.fl=t.fl; delete it.bleed; }
+      else if(it.fl){ delete it.fl; if(+it.w===40) it.w=chat?75:100; }
+      const sp=t.spec; let i=-1;
+      if(sp.beforeId) i=d.inl.findIndex(v=>v.id===sp.beforeId);
+      else if(sp.afterId){ i=d.inl.findIndex(v=>v.id===sp.afterId); if(i>=0) i++; }
+      else if(sp.first) i=d.inl.findIndex(v=>v.at===it.at&&(v.pos||'before')===it.pos);
+      if(i>=0&&i<d.inl.length) d.inl.splice(i,0,it); else d.inl.push(it);
+      nid=it.id; kind='inl';
+    }
+  });
+  if(!nid){ scheduleRender(); return null; }
+  S.ui.sel=null; S.ui.rgn=false; S.ui.addPhoto=false;
+  if(kind==='pnl'){ S.ui.inl=null; S.ui.panel=nid; } else { S.ui.panel=null; S.ui.inl=nid; }
+  toast(t.kind==='edge'?{top:'위',bottom:'아래',left:'왼쪽',right:'오른쪽'}[t.side]+' 사진 창으로 옮겼습니다':t.fl?'글 '+(t.fl==='l'?'왼쪽':'오른쪽')+' 옆으로 옮겼습니다':'문단 사이로 옮겼습니다');
+  scheduleRender();
+  return nid;
 }
 async function addPanel(side){
   const asset=await PhotoPick.open({kind:'photos',crop:'new',title:{top:'위',bottom:'아래',left:'왼쪽',right:'오른쪽'}[side]+'에 사진 창 더하기'});
@@ -6002,6 +6170,8 @@ function wireStage(){
   on(vp,'scroll',()=>{ Preview.zbPlace(); const b=$('.inl-ebar'); if(b&&b._anchor&&innerWidth<=860) clampBar(b); },{passive:true});
   on(window,'resize',debounce(()=>Preview.zbPlace(),120));
   let hold=0, hx=0, hy=0, hpid=null, holdTarget=null, swipe=null, holdWho=0, whoTap=0, bubTap=0;   /* hpid: 꾹 누른 손가락 */
+  /* 1.10.6 꾹 눌러 사진을 고르고 손가락을 떼지 않은 채 끌면 그대로 옮기기 — 글상자 옮기기와 같은 손짓 */
+  let pmHold=null;
   on(document,'pointerdown',function(e){
     if(!S.ui.sel) return;
     const t=e.target; if(!t||!t.closest) return;
@@ -6057,28 +6227,29 @@ function wireStage(){
     if(e.pointerType!=='mouse'){
       holdTarget=ph; hx=e.clientX; hy=e.clientY; hpid=e.pointerId;
       clearTimeout(hold); hold=setTimeout(()=>{ hold=0;
-        if(ip){ holdWho=Date.now(); openInlEdit(ip.getAttribute('data-inl')); }
+        if(ip){ holdWho=Date.now(); openInlEdit(ip.getAttribute('data-inl')); if(navigator.vibrate) try{ navigator.vibrate(12); }catch(_){} pmHold={kind:'inl',id:ip.getAttribute('data-inl'),pid:hpid,x:hx,y:hy}; }
         else if(tt){ holdWho=Date.now(); openTtlEdit(); }
         else if(wh&&rg&&rg.hasAttribute('data-flow')){ holdWho=Date.now(); openProfile(wh.getAttribute('data-who')); }
         else if(rg){ holdWho=Date.now(); openRgnEdit(); if(Preview.rgnDrag){ Preview.rgnDrag.start(hx,hy); if(Preview._rgnSt) Preview._rgnSt.g.pid=hpid; } }
         else if(wh){ holdWho=Date.now(); openProfile(wh.getAttribute('data-who')); }
-        else if(holdTarget) openPanelEdit(holdTarget); },480);
+        else if(holdTarget){ openPanelEdit(holdTarget); const pid=holdTarget.getAttribute('data-panel'); if(pid&&(S.doc.panels||[]).some(p=>p.id===pid)) pmHold={kind:'pnl',id:pid,pid:hpid,x:hx,y:hy}; } },480);
     }
     if(e.pointerType!=='mouse'&&S.pages>1) swipe={x:e.clientX,y:e.clientY,t:Date.now()};
   });
   on(host,'pointermove',function(e){
     if(hold&&Math.hypot(e.clientX-hx,e.clientY-hy)>9){ clearTimeout(hold); hold=0; }
+    if(pmHold&&e.pointerId===pmHold.pid&&Math.hypot(e.clientX-pmHold.x,e.clientY-pmHold.y)>10){ const h=pmHold; pmHold=null; Preview.photoMove(h.kind,h.id,e); return; }
     /* 꾹 누른 손가락을 떼지 않고 바로 끌기 */
     if(S.ui.rgn&&Preview.rgnDrag&&Preview.rgnDrag.live()){ e.preventDefault(); Preview.rgnDrag.move(e.clientX,e.clientY,e); }
   });
   on(host,'pointerup',function(e){
-    clearTimeout(hold); hold=0;
+    clearTimeout(hold); hold=0; pmHold=null;
     if(S.ui.rgn&&Preview.rgnDrag&&Preview.rgnDrag.live()){ Preview.rgnDrag.end(); swipe=null; return; }
     if(swipe){ const dx=e.clientX-swipe.x, dy=e.clientY-swipe.y; if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5&&Date.now()-swipe.t<600) gotoPage(S.page+(dx<0?1:-1)); swipe=null; }
   });
-  on(host,'pointercancel',()=>{ clearTimeout(hold); hold=0; swipe=null; if(Preview.rgnDrag&&Preview.rgnDrag.live()) Preview.rgnDrag.end(true); });
+  on(host,'pointercancel',()=>{ clearTimeout(hold); hold=0; swipe=null; pmHold=null; if(Preview.rgnDrag&&Preview.rgnDrag.live()) Preview.rgnDrag.end(true); });
   /* 꾹 누른 뒤에는 그 손가락으로 화면이 밀리지 않게 — 그래야 바로 끌 수 있다 */
-  on(host,'touchmove',e=>{ if(S.ui.rgn&&Preview.rgnDrag&&Preview.rgnDrag.live()&&e.cancelable) e.preventDefault(); },{passive:false});
+  on(host,'touchmove',e=>{ if(((S.ui.rgn&&Preview.rgnDrag&&Preview.rgnDrag.live())||pmHold||Preview.pm)&&e.cancelable) e.preventDefault(); },{passive:false});
   on(host,'dblclick',function(e){
     clearTimeout(bubTap);
     if(!S.ui.mark){ const s0=getSelection(); if(s0&&!s0.isCollapsed&&Preview.page&&Preview.page.contains(s0.anchorNode)) s0.removeAllRanges(); }   /* 두 번 누르기면 대사 한 번 누르기(모아보기 ↔ 따로보기)는 취소 */
@@ -12118,12 +12289,16 @@ function sameClip(doc,c){ return !!(doc&&doc.raw&&c&&String(c.text||'').trim()&&
 /* 넘겨받은 새 글도 직전 글의 사진 꾸밈을 그대로 — 테마 사진 · 사진 손질(위치 · 배율 · 효과) · 가장자리 사진 창은
    글(문서)마다 저장돼, 앱 · 확장이 새 발췌를 넘기면(편집기로 · 바로 내보내기) 사진이 비고 무늬로 돌아갔다 */
 const LOOK_KEYS=['mainPhoto','photoT','photoAdj','panels'];   /* 판화 글 자리(rgnT)는 글 길이에 따라 달라 새 글로 넘기지 않는다 */
+/* 1.11.6 — 앱이 넣은 방 배경 사진(로판 뷰어앱 「배경 에셋 함께 내보내기」: id rfbg… · 예전 pcv… , 앱이 들인 사진 cv…)은 그 방 그 발췌의 것이라
+   다음 글로 넘기지 않는다(배경을 끄고 다른 방 글을 넘겨도 앞 방 배경이 남던 것). 사람이 넣은 사진 창은 그대로 넘긴다 */
+const appBgPart=x=>!!(x&&typeof x.id==='string'&&/^(rfbg|pcv)/.test(x.id)&&String(x.asset||'').indexOf('cv')===0);
 function carryLook(d,prev){
   if(!prev||typeof prev!=='object') return d;
   let p=null;
   try{ p=migrateDoc(merge(newDoc(),clone(prev))); }catch(e){ p=null; }
   if(!p) return d;
   LOOK_KEYS.forEach(k=>{ if(p[k]!=null) d[k]=clone(p[k]); });
+  if(Array.isArray(d.panels)) d.panels=d.panels.filter(x=>!appBgPart(x));
   return d;
 }
 function docFromClip(c,prev){
@@ -12359,7 +12534,7 @@ function clipResponses(clip,paras){
 window.MM={
   ready:null,
   /* 앱 · 확장이 사이트가 할 줄 아는 것을 알 수 있게 — txSpeaker: 텍스트 발췌가 블록의 화자 표식(data-speaker)을 읽는다 */
-  caps:{txSpeaker:true,rules:true,assets:true,openClip:true,flush:true},
+  caps:{txSpeaker:true,rules:true,assets:true,openClip:true,flush:true,panels:true,swapParts:true},
   /* 앱이 먼백업 창을 벗어날 때: 지금 판을 📁 모음에 남기고, 깃헙 연결돼 있으면 바뀐 것을 바로 올린다(떠날 때의 숨김과 같은 일) */
   flush:async function(){ await this.ready; await leaveSync(); return true; },
   /* 이미 떠 있는 페이지에서 새 글을 편집기로 연다 — 앱이 「발췌기로 이동」 마다 페이지를 처음부터 다시 열던 것(시작에 수 초)을 건너뛴다.
@@ -12388,6 +12563,36 @@ window.MM={
     saveDoc(); Hist.commit(); refreshAll();
     return inl.length;
   },
+  /* 지금 열린 글에 사진 창(가장자리 사진)을 더한다 — 로판 뷰어앱 「배경 에셋 함께 내보내기」 가 그 방 배경 사진을 고른 쪽(위 · 아래 · 왼쪽 · 오른쪽)에.
+     문서 사진 창(doc.panels)과 같은 꼴 {id, side, size, fade, fadeSize, asset, ox, oy, zoom, filter} — ‘사진 추가’ 의 가장자리 ＋ 와 같다 */
+  addPanels:async function(panels){
+    await this.ready;
+    if(!Array.isArray(panels)||!panels.length) return 0;
+    const ok=panels.filter(p=>p&&p.asset&&/^(top|bottom|left|right)$/.test(p.side));
+    if(!ok.length) return 0;
+    S.doc.panels=(Array.isArray(S.doc.panels)?S.doc.panels:[]).concat(ok); S.doc.t=Date.now();
+    saveDoc(); Hist.commit(); refreshAll();
+    return ok.length;
+  },
+  /* 앱이 넣어 둔 사진 창 · 글 사이 사진을 새것으로 바꾼다(한 번에 그리고 되돌리기 한 칸) — 로판 뷰어앱 「배경 에셋 함께 내보내기」 가
+     같은 글을 발췌기로 다시 옮길 때마다 사진이 쌓이던 것(addPanels · addInline 은 더하기만 한다).
+     o.drop: 걷을 id 머리들, o.dropAsset: 그 가운데 사진 칸 id 가 이것으로 시작하는 것만(앱이 들인 사진 — 사람이 넣은 사진은 그대로),
+     o.panels · o.inl: 새로 넣을 것(addPanels · addInline 과 같은 꼴) */
+  swapParts:async function(o){
+    await this.ready;
+    o=o||{};
+    const pre=(Array.isArray(o.drop)?o.drop:[]).filter(s=>typeof s==='string'&&s.length>=3), ap=typeof o.dropAsset==='string'?o.dropAsset:'';
+    const gone=x=>!!(x&&typeof x.id==='string'&&pre.some(p=>x.id.indexOf(p)===0)&&String(x.asset||'').indexOf(ap)===0);
+    const pans=(Array.isArray(o.panels)?o.panels:[]).filter(p=>p&&p.asset&&/^(top|bottom|left|right)$/.test(p.side));
+    const inl=(Array.isArray(o.inl)?o.inl:[]).filter(x=>x&&x.asset);
+    const P0=Array.isArray(S.doc.panels)?S.doc.panels:[], I0=Array.isArray(S.doc.inl)?S.doc.inl:[];
+    const P1=P0.filter(x=>!gone(x)), I1=I0.filter(x=>!gone(x));
+    const dropped=P0.length-P1.length+I0.length-I1.length;
+    if(!dropped&&!pans.length&&!inl.length) return {dropped:0,panels:0,inl:0};
+    S.doc.panels=P1.concat(pans); S.doc.inl=I1.concat(inl); S.doc.t=Date.now();
+    saveDoc(); Hist.commit(); refreshAll();
+    return {dropped:dropped,panels:pans.length,inl:inl.length};
+  },
   /* 바로 내보내기 전에: 프로필이 없는 화자가 있는지 */
   analyze:async function(clip,o){
     await this.ready;
@@ -12413,7 +12618,10 @@ window.MM={
     o=o||{};
     const doc=docFromClip(clip,await lastDoc()), id=clip.theme||Settings.ext.quickTheme||Settings.defaultTheme;
     doc.theme=Themes.exists(id)?id:'novel';
-    if(o.doc) Object.assign(doc,o.doc);
+    if(o.doc){ const x=Object.assign({},o.doc);
+      /* 1.11.6 — 앱이 이번에 넣는 사진 창(배경)은 넘겨받은 사진 창에 더한다(통째로 바꾸면 직전 글의 사진 창이 빠졌다) */
+      if(Array.isArray(x.panels)) x.panels=(doc.panels||[]).filter(q=>!appBgPart(q)).concat(x.panels);
+      Object.assign(doc,x); }
     let th=Themes.eff(doc.theme);
     if(o.ov) th=merge(JSON.parse(JSON.stringify(th)),o.ov);   /* 이번 한 번만 바꿔 그리기 */
     const files=await exportDoc(doc,th,{scale:o.scale||Settings.ext.quickScale||2,noMissing:!!o.noMissing,name:clip.title||'발췌'});

@@ -119,12 +119,16 @@ function sameClip(doc,c){ return !!(doc&&doc.raw&&c&&String(c.text||'').trim()&&
 /* 넘겨받은 새 글도 직전 글의 사진 꾸밈을 그대로 — 테마 사진 · 사진 손질(위치 · 배율 · 효과) · 가장자리 사진 창은
    글(문서)마다 저장돼, 앱 · 확장이 새 발췌를 넘기면(편집기로 · 바로 내보내기) 사진이 비고 무늬로 돌아갔다 */
 const LOOK_KEYS=['mainPhoto','photoT','photoAdj','panels'];   /* 판화 글 자리(rgnT)는 글 길이에 따라 달라 새 글로 넘기지 않는다 */
+/* 1.11.6 — 앱이 넣은 방 배경 사진(로판 뷰어앱 「배경 에셋 함께 내보내기」: id rfbg… · 예전 pcv… , 앱이 들인 사진 cv…)은 그 방 그 발췌의 것이라
+   다음 글로 넘기지 않는다(배경을 끄고 다른 방 글을 넘겨도 앞 방 배경이 남던 것). 사람이 넣은 사진 창은 그대로 넘긴다 */
+const appBgPart=x=>!!(x&&typeof x.id==='string'&&/^(rfbg|pcv)/.test(x.id)&&String(x.asset||'').indexOf('cv')===0);
 function carryLook(d,prev){
   if(!prev||typeof prev!=='object') return d;
   let p=null;
   try{ p=migrateDoc(merge(newDoc(),clone(prev))); }catch(e){ p=null; }
   if(!p) return d;
   LOOK_KEYS.forEach(k=>{ if(p[k]!=null) d[k]=clone(p[k]); });
+  if(Array.isArray(d.panels)) d.panels=d.panels.filter(x=>!appBgPart(x));
   return d;
 }
 function docFromClip(c,prev){
@@ -360,7 +364,7 @@ function clipResponses(clip,paras){
 window.MM={
   ready:null,
   /* 앱 · 확장이 사이트가 할 줄 아는 것을 알 수 있게 — txSpeaker: 텍스트 발췌가 블록의 화자 표식(data-speaker)을 읽는다 */
-  caps:{txSpeaker:true,rules:true,assets:true,openClip:true,flush:true},
+  caps:{txSpeaker:true,rules:true,assets:true,openClip:true,flush:true,panels:true,swapParts:true},
   /* 앱이 먼백업 창을 벗어날 때: 지금 판을 📁 모음에 남기고, 깃헙 연결돼 있으면 바뀐 것을 바로 올린다(떠날 때의 숨김과 같은 일) */
   flush:async function(){ await this.ready; await leaveSync(); return true; },
   /* 이미 떠 있는 페이지에서 새 글을 편집기로 연다 — 앱이 「발췌기로 이동」 마다 페이지를 처음부터 다시 열던 것(시작에 수 초)을 건너뛴다.
@@ -389,6 +393,36 @@ window.MM={
     saveDoc(); Hist.commit(); refreshAll();
     return inl.length;
   },
+  /* 지금 열린 글에 사진 창(가장자리 사진)을 더한다 — 로판 뷰어앱 「배경 에셋 함께 내보내기」 가 그 방 배경 사진을 고른 쪽(위 · 아래 · 왼쪽 · 오른쪽)에.
+     문서 사진 창(doc.panels)과 같은 꼴 {id, side, size, fade, fadeSize, asset, ox, oy, zoom, filter} — ‘사진 추가’ 의 가장자리 ＋ 와 같다 */
+  addPanels:async function(panels){
+    await this.ready;
+    if(!Array.isArray(panels)||!panels.length) return 0;
+    const ok=panels.filter(p=>p&&p.asset&&/^(top|bottom|left|right)$/.test(p.side));
+    if(!ok.length) return 0;
+    S.doc.panels=(Array.isArray(S.doc.panels)?S.doc.panels:[]).concat(ok); S.doc.t=Date.now();
+    saveDoc(); Hist.commit(); refreshAll();
+    return ok.length;
+  },
+  /* 앱이 넣어 둔 사진 창 · 글 사이 사진을 새것으로 바꾼다(한 번에 그리고 되돌리기 한 칸) — 로판 뷰어앱 「배경 에셋 함께 내보내기」 가
+     같은 글을 발췌기로 다시 옮길 때마다 사진이 쌓이던 것(addPanels · addInline 은 더하기만 한다).
+     o.drop: 걷을 id 머리들, o.dropAsset: 그 가운데 사진 칸 id 가 이것으로 시작하는 것만(앱이 들인 사진 — 사람이 넣은 사진은 그대로),
+     o.panels · o.inl: 새로 넣을 것(addPanels · addInline 과 같은 꼴) */
+  swapParts:async function(o){
+    await this.ready;
+    o=o||{};
+    const pre=(Array.isArray(o.drop)?o.drop:[]).filter(s=>typeof s==='string'&&s.length>=3), ap=typeof o.dropAsset==='string'?o.dropAsset:'';
+    const gone=x=>!!(x&&typeof x.id==='string'&&pre.some(p=>x.id.indexOf(p)===0)&&String(x.asset||'').indexOf(ap)===0);
+    const pans=(Array.isArray(o.panels)?o.panels:[]).filter(p=>p&&p.asset&&/^(top|bottom|left|right)$/.test(p.side));
+    const inl=(Array.isArray(o.inl)?o.inl:[]).filter(x=>x&&x.asset);
+    const P0=Array.isArray(S.doc.panels)?S.doc.panels:[], I0=Array.isArray(S.doc.inl)?S.doc.inl:[];
+    const P1=P0.filter(x=>!gone(x)), I1=I0.filter(x=>!gone(x));
+    const dropped=P0.length-P1.length+I0.length-I1.length;
+    if(!dropped&&!pans.length&&!inl.length) return {dropped:0,panels:0,inl:0};
+    S.doc.panels=P1.concat(pans); S.doc.inl=I1.concat(inl); S.doc.t=Date.now();
+    saveDoc(); Hist.commit(); refreshAll();
+    return {dropped:dropped,panels:pans.length,inl:inl.length};
+  },
   /* 바로 내보내기 전에: 프로필이 없는 화자가 있는지 */
   analyze:async function(clip,o){
     await this.ready;
@@ -414,7 +448,10 @@ window.MM={
     o=o||{};
     const doc=docFromClip(clip,await lastDoc()), id=clip.theme||Settings.ext.quickTheme||Settings.defaultTheme;
     doc.theme=Themes.exists(id)?id:'novel';
-    if(o.doc) Object.assign(doc,o.doc);
+    if(o.doc){ const x=Object.assign({},o.doc);
+      /* 1.11.6 — 앱이 이번에 넣는 사진 창(배경)은 넘겨받은 사진 창에 더한다(통째로 바꾸면 직전 글의 사진 창이 빠졌다) */
+      if(Array.isArray(x.panels)) x.panels=(doc.panels||[]).filter(q=>!appBgPart(q)).concat(x.panels);
+      Object.assign(doc,x); }
     let th=Themes.eff(doc.theme);
     if(o.ov) th=merge(JSON.parse(JSON.stringify(th)),o.ov);   /* 이번 한 번만 바꿔 그리기 */
     const files=await exportDoc(doc,th,{scale:o.scale||Settings.ext.quickScale||2,noMissing:!!o.noMissing,name:clip.title||'발췌'});

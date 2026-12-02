@@ -54,6 +54,24 @@ function singleStarSpans(t){
   }
   return out;
 }
+/* 1.10.6 — 지문 별표가 여러 문단에 걸쳐 열리고 닫히면(「*첫 문단 지문.」 ⏎⏎ 「둘째 문단 지문.*」) 줄마다 읽는 파서가
+   둘째 줄부터 대사로 읽었다(닫는 별표를 새로 여는 것으로). 여는 줄 끝을 닫고, 사이 줄은 감싸고, 닫는 줄 앞을 연다 → 지문 문단 둘.
+   닫는 줄이 없거나(20줄 안) HTML 줄을 만나면 그대로 둔다. ** 굵게 는 세지 않는다 */
+function starCount(t){ let n=0; for(let i=0;i<t.length;i++){ if(t[i]==='*'&&t[i+1]!=='*'&&t[i-1]!=='*') n++; } return n; }
+function balanceStars(src){
+  const L=String(src).split('\n'), html=t=>/^\s*</.test(t);
+  for(let i=0;i<L.length;i++){
+    if(html(L[i])||starCount(L[i])%2===0) continue;
+    let j=i+1;
+    while(j<L.length&&j-i<=20&&!html(L[j])&&starCount(L[j])%2===0) j++;
+    if(j>=L.length||j-i>20||html(L[j])) continue;
+    L[i]=L[i].replace(/\s*$/,m=>'*'+m);
+    for(let k=i+1;k<j;k++) if(L[k].trim()) L[k]=L[k].replace(/^(\s*)([\s\S]*?)(\s*)$/,(m,a,b,c)=>a+'*'+b+'*'+c);
+    L[j]=L[j].replace(/^(\s*)/,'$1*');
+    i=j;
+  }
+  return L.join('\n');
+}
 function detectMode(text){
   const spans=singleStarSpans(text);
   if(!spans.length) return 'quote';
@@ -585,6 +603,7 @@ function htmlBlock(html,opt){
   return {type:'html',kind:'x',html:s.html,css:s.css,scope:scope,text:'',who:''};
 }
 function parseTextDoc(src,opt,known){
+  src=balanceStars(src);
   const mode=opt.mode&&opt.mode!=='auto'?opt.mode:detectMode(src);
   const lines=src.split('\n');
   const seps=learnSeps(lines);

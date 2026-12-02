@@ -370,13 +370,16 @@ function nowMemoLabel(){
   return d.getFullYear()+'년 '+(d.getMonth()+1)+'월 '+d.getDate()+'일 '+(h<12?'오전 ':'오후 ')+((h%12)||12)+':'+('0'+d.getMinutes()).slice(-2);
 }
 /* ---------- 레이아웃별 ---------- */
-/* 글 · 대사 사이에 넣은 사진 (카톡 · 메모): doc.inl=[{id,asset,at:'@top'|'@end'|블록키,pos:'before'|'after',w}] */
+/* 글 · 대사 사이에 넣은 사진 (카톡 · 메모): doc.inl=[{id,asset,at:'@top'|'@end'|블록키,pos:'before'|'after',w, fl?:'l'|'r'}]
+   fl(1.10.6) = 글 옆 사진: 글 흐름(카톡 · 메모 밖) 안에서 왼쪽 / 오른쪽에 띄우고 그 뒤 글이 옆으로 흐른다(w = 글 칸 폭의 %) */
 function inlPhotos(ctx,at,pos){
   return (ctx.doc.inl||[]).filter(x=>x&&x.asset&&x.at===at&&(at==='@top'||at==='@end'||(x.pos||'before')===pos));
 }
 /* bleed: 글상자 배경 가장자리까지의 거리 {l,r} — 있으면 ‘배경까지’ 채우기를 고를 수 있다 */
-function inlEl(x,ctx,side,bleed){
-  const w=el('div','mm-inl'+(side?' '+side:'')); w.setAttribute('data-inl',x.id);
+function inlEl(x,ctx,side,bleed,flow){
+  const fl=flow&&!side&&(x.fl==='l'||x.fl==='r')?x.fl:'';
+  const w=el('div','mm-inl'+(side?' '+side:'')+(fl?' fl-'+fl:'')); w.setAttribute('data-inl',x.id);
+  if(fl) bleed=null;
   if(bleed&&(bleed.l>0||bleed.r>0)){
     w.setAttribute('data-bleed','1');
     if(x.bleed){ w.style.marginLeft=(-bleed.l)+'px'; w.style.marginRight=(-bleed.r)+'px'; }
@@ -384,14 +387,15 @@ function inlEl(x,ctx,side,bleed){
   const im=el('img'); im.alt=''; im.src=Assets.url(x.asset);
   /* 높이를 정해 두면 글상자 폭을 채운 채 위아래를 잘라 보인다 (h = 높이 ÷ 폭) */
   if(+x.h>0){ im.style.aspectRatio=String(1/(+x.h)); im.style.objectFit='cover'; im.style.objectPosition='50% '+(x.oy==null?50:+x.oy)+'%'; }
-  const f=el('div','mm-inl-f'); f.style.width=(x.w||100)+'%'; f.appendChild(im); w.appendChild(f);
+  const f=el('div','mm-inl-f'); f.appendChild(im); w.appendChild(f);
+  if(fl){ w.style.width=(x.w||40)+'%'; f.style.width='100%'; } else f.style.width=(x.w||100)+'%';
   if(+x.r>0) f.style.borderRadius=(+x.r)+'px';   /* 모서리 둥글기 (기본은 각지게) */
   return w;
 }
 /* 카톡 · 메모 밖의 테마: 글 흐름 안 문단 앞뒤에 끼운다 */
 function inlInto(flow,ctx,first,last,bleed){
   const L=ctx.doc.inl||[]; if(!L.length) return;
-  const mk=x=>inlEl(x,ctx,"",bleed);
+  const mk=x=>inlEl(x,ctx,"",bleed,true);
   const rows=Array.prototype.filter.call(flow.children,n=>n.getAttribute&&n.getAttribute('data-k'));
   const firstOf={}, lastOf={};
   rows.forEach(n=>{ const k=n.getAttribute('data-k'); if(!firstOf[k]) firstOf[k]=n; lastOf[k]=n; });
