@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.10.2-5d577331 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.10.3-dba710bf (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.10.2-5d577331';
+const VERSION='1.10.3-dba710bf';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -11840,6 +11840,18 @@ function kbWatch(){
   on(document,'focusin',()=>soon(60));
   on(document,'focusout',()=>soon(150));
   if(vv) on(vv,'resize',()=>soon(60));
+  imeGuard(FIELD);
+}
+/* 글자판이 끊긴 입력 칸: 앱이 이 화면을 살려 둔 채 다른 화면과 바꿔 보여 주거나(탭처럼) 다른 창 · 앱에 다녀오면,
+   전에 눌러 둔 입력 칸이 ‘눌린 채’ 남아 휴대폰 글자판의 연결만 낡는다 — 한글 조합 글자는 어디에도 안 들어가고
+   글쇠로 가는 띄어쓰기 · 지우기만 들어가는 증상(다시 켜면 됨). 화면을 떠날 때 입력 칸에서 손을 떼 두면,
+   돌아와 칸을 누를 때 새로 눌린 것이 되어 글자판이 다시 이어진다 (떼는 순간 쓰던 값은 평소처럼 저장된다) */
+function imeGuard(FIELD){
+  const drop=function(){ const a=document.activeElement; if(a&&a!==document.body&&a.matches&&a.matches(FIELD)){ try{ a.blur(); }catch(e){} } };
+  on(document,'visibilitychange',()=>{ if(document.visibilityState==='hidden') drop(); });
+  on(window,'pagehide',drop);
+  /* 터치 기기: 창 자체가 초점을 잃을 때도 (앱이 다른 화면을 앞으로 · 알림 창 등) — PC 는 창을 오가도 그대로 둔다 */
+  on(window,'blur',()=>{ if(IS_TOUCH) drop(); });
 }
 async function boot(){
   Store.init();
