@@ -406,15 +406,27 @@ const Crop={
 };
 
 /* ---------- 사진 · 스티커 고르기 (목록에 추가 / 이번만) ---------- */
+/* 올려 둔 사진 · 스티커 목록 — 하나씩 따로(lp:종류:id) 남겨, 기기끼리 · 깃헙 백업을 불러올 때 하나하나 합쳐진다.
+   예전에는 목록 한 덩어리(lib:종류)라 다른 기기 목록이 더 새것이면 통째로 밀려 이 기기에서 올린 사진이 목록에서 빠졌다
+   — 그 목록은 읽을 때마다 아직 없는 것만 옮겨 오고(지운 것은 지운 표시가 남아 되살아나지 않음), 예전 판이 읽게 계속 같이 적는다 */
 const Lib={
-  photos:[], stickers:[], t:{},
+  photos:[], stickers:[], m:{photos:{},stickers:{}},
   load:function(items){
-    if(items['lib:photos']) this.photos=(items['lib:photos'].ids||[]).slice();
-    if(items['lib:stickers']) this.stickers=(items['lib:stickers'].ids||[]).slice();
+    const self=this;
+    Object.keys(items).forEach(function(k){ const mm=k.match(/^lp:(photos|stickers):(.+)$/); if(mm&&items[k]) self.m[mm[1]][mm[2]]=items[k]; });
+    ['photos','stickers'].forEach(function(kind){
+      const L=items['lib:'+kind];
+      if(L&&Array.isArray(L.ids)){
+        const base=+L.t||Date.now();
+        L.ids.forEach(function(id,i){ if(!id||self.m[kind][id]) return; const v={ct:base-i,t:Date.now()}; self.m[kind][id]=v; Store.set('lp:'+kind+':'+id,v); });
+      }
+      self.list(kind);
+    });
   },
+  list:function(kind){ const M=this.m[kind]; this[kind]=Object.keys(M).filter(id=>M[id]&&!M[id].del).sort((a,b)=>(M[b].ct||0)-(M[a].ct||0)); return this[kind]; },
   save:function(kind){ Store.set('lib:'+kind,{ids:this[kind],t:Date.now()}); },
-  add:function(kind,id){ if(this[kind].indexOf(id)<0){ this[kind].unshift(id); this.save(kind); } },
-  remove:function(kind,id){ this[kind]=this[kind].filter(x=>x!==id); this.save(kind); }
+  add:function(kind,id){ const M=this.m[kind]; if(M[id]&&!M[id].del) return; const v={ct:Date.now(),t:Date.now()}; M[id]=v; Store.set('lp:'+kind+':'+id,v); this.list(kind); this.save(kind); },
+  remove:function(kind,id){ const v={del:true,t:Date.now()}; this.m[kind][id]=v; Store.set('lp:'+kind+':'+id,v); this.list(kind); this.save(kind); }
 };
 const PhotoPick={
   builtins:null,

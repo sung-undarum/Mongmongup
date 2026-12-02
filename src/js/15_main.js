@@ -141,7 +141,7 @@ async function lastDoc(){
 }
 async function loadLibrary(){
   const items=await Store.all()||{};
-  Set_.load(items); Themes.load(items); Chars.load(items); Assets.load(items); Fonts.loadUser(items); Lib.load(items); SiteRules.load(items);
+  Set_.load(items); Themes.load(items); Chars.load(items); Assets.load(items); Fonts.loadUser(items); Lib.load(items); SiteRules.load(items); Skins.load(items);
   return items;
 }
 function injectRenderCss(){

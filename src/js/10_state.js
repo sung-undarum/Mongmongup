@@ -55,6 +55,31 @@ const Chars={
   remove:function(id){ delete this.map[id]; PCache.k=''; return Store.set('char:'+id,{del:true,t:Date.now()}); }
 };
 
+/* 내가 저장한 색 조합(채팅 · 메모 · 판화) — 하나씩 따로(skin:id) 남겨, 기기끼리 · 깃헙 백업을 불러올 때 하나하나 합쳐진다.
+   예전에는 설정 한 덩어리(Settings.skins)에 있어서, 다른 기기 설정이 더 새것이면 통째로 밀려 저장한 색이 사라졌다
+   — 그 목록은 읽을 때마다 아직 없는 것만 옮겨 온다(지운 것은 지운 표시가 남아 되살아나지 않음) */
+const Skins={
+  map:{},
+  load:function(items){
+    const self=this;
+    Object.keys(items).forEach(function(k){ if(k.indexOf('skin:')!==0) return; const v=items[k]; if(v) self.map[k.slice(5)]=v; });
+    this.migrate();
+  },
+  migrate:function(){
+    const old=(typeof Settings!=='undefined'&&Settings.skins)||{}, self=this, now=Date.now(); let i=0;
+    ['chat','memo','print'].forEach(function(kind){
+      (Array.isArray(old[kind])?old[kind]:[]).forEach(function(s){
+        if(!s||!s.id||self.map[s.id]) return;
+        const v=Object.assign({},s,{kind:kind,ct:now-100000+(i++),t:now});
+        self.map[s.id]=v; Store.set('skin:'+s.id,v);
+      });
+    });
+  },
+  list:function(kind){ const M=this.map; return Object.keys(M).map(k=>M[k]).filter(s=>s&&!s.del&&s.kind===kind).sort((a,b)=>(a.ct||0)-(b.ct||0)); },
+  add:function(kind,o){ const v=Object.assign({id:'k'+uid(6),kind:kind,ct:Date.now()},o||{},{t:Date.now()}); this.map[v.id]=v; Store.set('skin:'+v.id,v); return v; },
+  remove:function(id){ const v={del:true,t:Date.now()}; this.map[id]=v; Store.set('skin:'+id,v); }
+};
+
 /* 한 번만: 기본 테마를 ‘기본(붙여넣은 그대로)’으로, 즐겨찾기 맨 앞에도 */
 function settingsMigrate(){
   if(Settings.defV===2) return false;
