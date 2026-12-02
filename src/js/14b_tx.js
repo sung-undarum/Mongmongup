@@ -1,6 +1,6 @@
 /* ============================================================
    TEXT — 텍스트 발췌
-   붙여넣은 채팅 · 백업 파일(MHT · HTML · Markdown · TXT) → 정리 → 검토(중복 · OOC · 특정 글자)
+   붙여넣은 채팅 · 백업 파일(MHT · HTML · Markdown · TXT) → 정리 → 검토(중복 · OOC · 삭제 키워드)
    → 이름으로 구분(유저 인풋 · 여러 화자) → TXT · HTML · Markdown · EPUB
    처리의 바탕은 TXL(옮겨 온 처리), 화자 나누기 · 출력 · 화면은 여기.
    ============================================================ */
@@ -137,6 +137,14 @@ function txKnown(){
   txNames().forEach(n=>add(n.name,n.aliases));
   add(sp.user.name); add(sp.char.name);
   try{ Chars.known().forEach(c=>add(c.name,c.aliases)); }catch(e){}
+  return out;
+}
+/* 화자 구분에 쓰는 말 — 삭제 키워드에서 뺀다 (소문자) */
+function txSpeakerWords(){
+  const out=new Set(), add=n=>{ n=String(n||'').trim().toLowerCase(); if(n) out.add(n); };
+  const sp=(TX.st&&TX.st.sp)||{};
+  add(sp.user&&sp.user.name); add(sp.char&&sp.char.name); add(sp.narr&&sp.narr.name);
+  try{ txKnown().forEach(c=>{ add(c.name); (c.aliases||[]).forEach(add); }); }catch(e){}
   return out;
 }
 function txCanon(nm,known){ const c=matchName(nm,known); return c?c.name:String(nm||'').trim(); }

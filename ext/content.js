@@ -35,7 +35,7 @@
   const isCoarse = () => { try { return matchMedia('(pointer:coarse)').matches; } catch (e) { return false; } };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const loadRule = () => chrome.runtime.sendMessage({ type: 'rule-get', host: location.hostname }).then(r => { rule = (r && r.rule) || null; ruleSkip = !!(r && r.skip); }).catch(() => {});
-  loadRule();
+  const ruleReady = loadRule();   /* 1.13.7 뷰어 설정이 규칙(응답 상자)을 안 뒤에 칠하게 */
 
   const loadCfg = () => chrome.runtime.sendMessage({ type: 'labels' }).then(r => { if (r) cfg = Object.assign(cfg, r, { labels: Object.assign({}, cfg.labels, r.labels || {}) }); lookApply(); }).catch(() => {});
   /* 라벨 색: 어둡게(기본) · 흰색 */
@@ -76,7 +76,7 @@
     return dark ? [26, 26, 28] : [255, 255, 255];
   }
   loadCfg();
-  chrome.storage.onChanged.addListener((ch, area) => { if (area !== 'local') return; if (ch.settings || ch['local:update']) loadCfg(); if (ch.siterules || ch['local:ruleskip']) loadRule(); });
+  chrome.storage.onChanged.addListener((ch, area) => { if (area !== 'local') return; if (ch.settings || ch['local:update']) loadCfg(); if (ch.siterules || ch['local:ruleskip']) loadRule().then(() => vwRe()); });
 
   function ui() {
     if (host) return;
@@ -96,6 +96,14 @@
       'button:hover{background:rgba(255,255,255,.14)}' +
       'button.pri{background:#0a84ff}button.pri:hover{background:#2a94ff}' +
       'button.x{width:26px;padding:0;justify-content:center;opacity:.6}' +
+      'button.vwg{width:26px;padding:0;justify-content:center;opacity:.75}button.vwg.on{opacity:1;color:#0a84ff}' +
+      'svg.vi{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block;flex:none;pointer-events:none}' +
+      '.vw-ttl{font-weight:700;font-size:13px;padding:0 4px}' +
+      '.vw-r{display:flex;align-items:center;gap:8px;padding:5px 6px;min-width:268px}.vw-r .lab{min-width:54px}' +
+      '.vw-r input[type=range]{flex:1;min-width:110px;accent-color:#0a84ff;cursor:pointer}' +
+      '.vw-r .vv{min-width:58px;text-align:right;font-variant-numeric:tabular-nums;opacity:.85}' +
+      '.vw-r select{flex:1;min-width:150px;height:30px;border-radius:8px;border:0;padding:0 8px;font:inherit;background:rgba(255,255,255,.12);color:inherit}' +
+      ':host(.light) .vw-r select{background:rgba(0,0,0,.06)}.vw-r select option{color:#1c1c1e;background:#fff}' +
       'button.th{background:rgba(255,255,255,.1)}button.th:hover{background:rgba(255,255,255,.2)}button.th.def{box-shadow:inset 0 0 0 1.5px #0a84ff}' +
       'button.th b{color:#ffd43b;font-weight:700}' +
       '.mark{width:22px;height:22px;margin:0 3px 0 3px;border-radius:6px;background:url(data:image/png;base64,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) center/contain no-repeat}' +
@@ -232,7 +240,7 @@
     box = root.querySelector('.bar');
     lookApply();
     (document.documentElement || document.body).appendChild(host);
-    box.addEventListener('mousedown', e => { const t = e.composedPath()[0]; if (t && t.tagName === 'INPUT') return; e.preventDefault(); });   /* 라벨을 눌러도 선택이 풀리지 않게 (입력 칸만 빼고) */
+    box.addEventListener('mousedown', e => { const t = e.composedPath()[0]; if (t && /^(INPUT|SELECT|OPTION)$/.test(t.tagName)) return; e.preventDefault(); });   /* 라벨을 눌러도 선택이 풀리지 않게 (입력 칸만 빼고) */
     try { new ResizeObserver(() => { if (!box.hidden && box.classList.contains('lb') && lastRect) place(lastRect); }).observe(box); } catch (e) { }
   }
   function hide() { pinned = false; pinSig = ''; if (box) { box.hidden = true; box.className = 'bar'; } clipNow = null; themeNow = ''; breaksNow = null; rangeNow = null; shownSig = ''; clearHL(); }
@@ -303,6 +311,7 @@
       /* ✕: 이 판 알림은 그만 (더 새 판이 나오면 다시) */
       const ux = btn('✕', async () => { cfg.update = ''; u.remove(); ux.remove(); try { await chrome.runtime.sendMessage({ type: 'update-dismiss' }); } catch (e) { } }, 'chip upd ux'); ux.title = '새 버전 알림 닫기'; top.appendChild(ux);
     }
+    top.appendChild(vwGear());   /* 1.13.7 뷰어 설정(✕ 왼쪽) */
     top.appendChild(btn('✕', hide, 'x'));
     if (!isCrack && !isRofan && (!rule || rule.partial) && !ruleSkip) {   /* 처음 온 채팅 사이트: 응답 나뉨 · 방제 · 이름 받는 법을 알려 달라고 (한 번) — 로판은 규칙이 들어 있다 */
       const o = row('ask');
@@ -835,7 +844,7 @@
     const parts = t.split(/ +x +/i);
     const title = String((p.oriChatData && p.oriChatData.chat_title) || (p.chatData && p.chatData.chat_title) || t || '').trim();
     const char = String((p.oriChatData && p.oriChatData.char) || (p.chatData && p.chatData.char) || nm(p.botDetail) || nm(p.oriBotDetail) || nm(p.botData) || nm(p.oriBotData) || (parts.length > 1 ? parts[0] : '') || '').trim();
-    const user = String((p.oriChatData && p.oriChatData.user) || (p.chatData && p.chatData.user) || nm(p.userCharacter) || nm(p.oriUserCharacter) || nm(p.chatUser) || nm(p.userDetail) || (parts.length > 1 ? parts[1] : '') || '').trim();
+    const user = String((p.oriChatData && p.oriChatData.user) || (p.chatData && p.chatData.user) || nm(p.userCharacter) || nm(p.oriUserCharacter) || nm(p.chatUser) || (parts.length > 1 ? parts[1] : '') || '').trim();   /* 1.13.7 화자는 그 방의 {{user}} — 계정 닉네임(userDetail)은 쓰지 않는다 */
     return { title, char, user };
   }
   /** 지금 방의 방제 · 유저 · 캐릭터. 페이지 데이터가 다른 방 것(사이트 안 이동)이면 지금 주소의 페이지를 받아 읽는다 */
@@ -847,7 +856,9 @@
     rfMeta.pending = (async () => {
       let p = rfProps(document);
       const inData = String(p.chatId || (p.oriChatData && p.oriChatData.chat_id) || (p.chatData && p.chatData.chat_id) || '');
-      if (id && inData && inData !== id) {
+      /* 1.13.7 — 목록에서 방으로 들어오면 페이지 데이터가 목록 것(방 번호 없음)이라 이름이 비었다: 방 번호가 없거나 다르거나 이름이 비면 지금 주소의 페이지를 받아 */
+      const n0 = rfNamesOf(p);
+      if (id && (inData !== id || !n0.user || !n0.char)) {
         try {
           const html = await (await fetch(location.href, { credentials: 'include' })).text();
           p = rfProps(new DOMParser().parseFromString(html, 'text/html'));
@@ -1994,7 +2005,7 @@
   }
   let mePrepAt = '';
   function check() {
-    if (dead() || !cfg.enabled || rng || panel || teach || isPinned() || (T && T.active())) return;   /* 고정된 라벨은 새로 끌어 골라도 그대로 (선택 취소로 푼다) */
+    if (dead() || !cfg.enabled || rng || panel || teach || isPinned() || vwOpen() || (T && T.active())) return;   /* 1.13.7 뷰어 설정 창은 선택이 풀려도 그대로 · 고정된 라벨은 새로 끌어 골라도 그대로 (선택 취소로 푼다) */
     if (host && document.activeElement === host) return;   /* 라벨의 입력 칸에 쓰는 중 */
     const sel = getSelection();
     if (!sel || sel.isCollapsed || !sel.rangeCount) { if (box && !box.hidden && !box.querySelector('.msg') && !(lastRanged && clipNow)) hide(); return; }
@@ -2077,7 +2088,7 @@
     }, isCoarse() ? 450 : 320);
   });
   document.addEventListener('mousedown', e => { if (ours(e) || rng || panel || teach || isPinned()) return; if (box && !box.hidden && !box.querySelector('.msg')) hide(); }, true);
-  window.addEventListener('scroll', () => { if (hovBox && teach) hovBox.hidden = true; if (rng || panel || teach || isPinned()) return; if (box && !box.hidden && !box.querySelector('.msg')) hide(); }, { passive: true });
+  window.addEventListener('scroll', () => { if (hovBox && teach) hovBox.hidden = true; if (rng || panel || teach || isPinned() || vwOpen()) return; if (box && !box.hidden && !box.querySelector('.msg')) hide(); }, { passive: true });
   /* 채팅 목록이 안쪽 상자에서 스크롤돼도: 알약 · 확인 칠을 따라 옮긴다 */
   document.addEventListener('scroll', () => {
     if (rng && rng.pills) pillsSoon();
@@ -2090,4 +2101,178 @@
     hovXY = [e.clientX, e.clientY];
     if (!hovRaf) hovRaf = requestAnimationFrame(() => { hovRaf = 0; if (rng && rng.pills && hovXY) pillHover(pillRowAt(hovXY[0], hovXY[1])); });
   }, { capture: true, passive: true });
+
+  /* ── 1.13.7 뷰어 설정: 이 사이트의 채팅 글에만 글꼴 · 글자 크기 · 굵기 · 굵은 글 (뷰어앱의 뷰어 설정처럼) ──
+     사용자: 확장앱에도 뷰어 설정 · ✕ 왼쪽 · 글꼴 · 글자 크기는 채팅창 안의 내용만.
+     대상 = 이 확장이 아는 응답(메시지) 상자(msgNodes: 크랙 · 로판 · 알려 준 사이트 규칙)뿐 — 사이트 머리 · 입력칸 · 목록은 그대로.
+     글자 크기는 글이 든 요소마다 원래 크기를 재 두고(--mm-fz · --mm-lh) 그 배율로 — 제목 · 작은 글의 크기 차이가 그대로 남는다.
+     새로 그려진 메시지는 MutationObserver 로(타이머 없이) 이어서 칠한다. 사이트(host)마다 chrome.storage.local 'viewer' 에 기억 */
+  const VW_BASE = 'https://sung-undarum.github.io/Mongmongup/';
+  const VW0 = { font: '', size: 100, wt: 0, bold: 0 };
+  let VW = Object.assign({}, VW0), vwObs = null, vwRaf = 0, vwPend = new Set(), vwFonts = null, vwFaces = {};
+  const vwHost = () => String(location.hostname || '').replace(/^www\./, '');
+  const vwOn = () => !!(VW.font || VW.size !== 100 || VW.wt || VW.bold);
+  const vwOpen = () => !!(box && !box.hidden && box.querySelector('.vw-r'));
+  function vwRe() { if (vwOn()) vwApply(); }
+  async function vwLoad() {
+    try { await ruleReady; } catch (e) { }
+    try { const r = await chrome.storage.local.get('viewer'); const v = r && r.viewer && r.viewer[vwHost()]; if (v) VW = Object.assign({}, VW0, v); } catch (e) { }
+    vwApply();
+  }
+  let vwSaveT = 0;
+  function vwSave() {
+    clearTimeout(vwSaveT);
+    vwSaveT = setTimeout(async () => { try { const r = await chrome.storage.local.get('viewer'); const all = (r && r.viewer) || {}; if (vwOn()) all[vwHost()] = Object.assign({}, VW); else delete all[vwHost()]; await chrome.storage.local.set({ viewer: all }); } catch (e) { } }, 250);
+  }
+  function vwStyle() {
+    let st = document.getElementById('mm-vw-style');
+    if (!st) { st = document.createElement('style'); st.id = 'mm-vw-style'; (document.head || document.documentElement).appendChild(st); }
+    return st;
+  }
+  async function vwFontList() {
+    if (vwFonts) return vwFonts;
+    try { const r = await fetch(VW_BASE + 'fonts/fonts.json'); vwFonts = ((await r.json()).fonts || []).filter(f => f && f.key && f.family && f.slices); }
+    catch (e) { vwFonts = []; }
+    return vwFonts;
+  }
+  /* 글꼴 조각(유니코드 범위마다) — 먼백업 사이트의 묶음 글꼴을 그 주소에서. 사이트 정책(CSP)이 막으면 자주 쓰는 조각만 받아 FontFace 로 */
+  /* 조각마다 유니코드 범위 — 먼백업 편집기(src/js/02_fonts.js FontScheme)와 같은 나눔. 한글은 KS X 1001 자주 쓰는 글자 표(tools/ksx1001.b64 와 같은 값)로
+     자주 쓰는 글자 4조각 · 드문 글자 8조각 — 브라우저가 화면 글자에 든 조각만 받는다 */
+  const VW_RANGES = (function () {
+    const bin = atob('kwf/PhGwAxMBKBARAACTBXseEbADlwE7EhGgAJOVazBRsAIRATIwEbACEQEKMHm4BhMBMBAAgAATAQsQEQAAkwMrEAAAAJMFa3RRsCMTATswEAAAAAAAcBGwAxMAKRARgCEBAAAwFbAOAwEwMAAAAhEBIxAAAAATgWsQEAADEwETEBEwAAEAADBVuCIAAAAwEbAClwf7OhGwAxMBIQAAAAAbDTs4EbADEwEzEQEAABMFKxwRAAEAAAAQEbAAEwEqMBmwAgEAEBAAAAARAQMwEDACEwdrFBEAABMFK3T5uI8TATsQAAAAAAAAcNmwShMBOxARAAMRAAAwWbEqEQEAEAAAAREBCxAAAAATASsQAAABAQAgEBGgAhEBITBZsAIBAAAwGbAHEwE7OBGwAwAAAAAAAAATDTs4EbADAQAQAAAAABMBIBAQAAABAAAQAQAAAAAAMBEYAgAAABAAAAARASMAAAAAkwELEBEwABEBKzARsMcTATswAYACAAAAMBGwgxMBKzARsAMRAAowEbACEQAgAAAAAREBKxARoAITASsQAAABAQAAMBGQAhMBKzARsGYAAAAwEbAC0wdrOhGwBwMBIAAAAAATBWs4EbADEwG4EAAAABsFKxABAAMAAAAQEaACEQEKcHmwohEBChAAAAARAQAQEZAAEQEJAAAAAJMFu/L5sCITATsyASAAAAAAMFmwBpMBOzARoCMRAABwEbACEQAQEAAAARMBAxABAACTBysWEAABAQAAMBEAAhEBKTARsAAAAAAwUbAOEwU7OBGwAwMAAQAAAACTATkQAAACAwA7AAAAABMBIwAAAAAAAAAQAAAAAQAgMBGQAgAAAAAAAAAAAAAQAAACEQEDAAAAABMBK7B5sCMTATswEbACEQEh8NmwQxMBOzARsAMRASBwUbAiEwEgEBGQAREBCzARsAKTAasWAAABEwEhMBGwAgMBKTAxsAIAAAAwGbhCGwEzOBEwAwAAIAAAAAATBTMQEQAAAAAAAAEAAJMFIzABAAEBABAQETAAAQAAMBEwAgEAEBAAAAARAAAAAAACE4UDEBEQABMBKzB3uGMTATswkbCiEQECMHvwVxMBK3DR8OMRARswcbkKEwE7MAGQAhMBKzARsAITByswETADEwEjMBGwAhMBqzARtP4RAQkwcbhH0wV7MBGwA1MBIRARAAATBWswEbACEQEzEAAAABMF6zgQoAIBADAQEbACEwAgMHGwAgEAEBAAAAATAQsQERAAEwErAAAAAJMFazaVsAMTATsQAQACAAAAMBGwAwEAIBAAAAEAAAAwEbAKAwEQEAAAAREBAwAAAAITASMQAAADAAAAEAAAAAEAABAAkAIAAAAwETCGUwF7MBGwA1EBIQAAAAATATswEbACEQAQEAEAAhMBKxARAAIAAAAQEbACAQABMBGwAgEAEBABAAARASsQERACEwErAAAAAJMDKzARsAITATswAAACAAAAMBmwAxMBKxARsAMBAAAwEbACEwEhEAAAAgEBABAAAAATASsQEQACAQAgMBGwAhEBATARMAIAAAAwEbACEwM7MBGwAwEAIAAAAAATBTswEbACEQAQEAEAABMBKxQBAAABAAAQAYACAQAAMBGwAgEAEBAAAAATASMQERACkwULEBEwABMBK3BRsCMTATswAAAAAAAAMBGwAxMBKxARMAMBAQowEbACAQAgAAAAABEAABARoACTBSsQAAACAAAAEBGQABEBKRARsAAAAAAwEbACEyErMBGwAwEAIAAAAAATBSswEbACEwE7EBEgABMhKzIRgAITACgwEaACEQEKMBGSAhEBITARAAITASswEZAC0wMrEhEwAhMBKwA='), C = [], Rr = [];
+    for (let i = 0; i < 11172; i++) (((bin.charCodeAt(i >> 3) >> (i & 7)) & 1) ? C : Rr).push(0xAC00 + i);
+    const CS = Math.ceil(C.length / 4), RS = Math.ceil(Rr.length / 8), JS = Math.ceil((0xA000 - 0x4E00) / 6);
+    const toR = cps => { const o = []; cps.forEach(c => { const l = o[o.length - 1]; if (l && c === l[1] + 1) l[1] = c; else o.push([c, c]); }); return o; };
+    const R = { 'latin': [[0x0, 0x24F]], 'latin-ext': [[0x250, 0x52F]], 'jamo': [[0x1100, 0x11FF], [0x3000, 0x303F], [0x3130, 0x318F], [0xA960, 0xA97F], [0xD7B0, 0xD7FF], [0xFF00, 0xFFEF]], 'kana': [[0x3040, 0x30FF], [0x3190, 0x33FF]], 'marks': [[0x2000, 0x2BFF]] };
+    for (let i = 0; i < 6; i++) R['cjk-' + (i + 1)] = [[0x4E00 + i * JS, Math.min(0x9FFF, 0x4E00 + (i + 1) * JS - 1)]];
+    for (let i = 0; i < 4; i++) R['hangul-common-' + (i + 1)] = toR(C.slice(i * CS, (i + 1) * CS));
+    for (let i = 0; i < 8; i++) R['hangul-rare-' + (i + 1)] = toR(Rr.slice(i * RS, (i + 1) * RS));
+    const taken = []; Object.keys(R).forEach(k => R[k].forEach(r => taken.push(r))); taken.sort((a, b) => a[0] - b[0]);
+    const sym = []; let cur = 0x20; taken.forEach(r => { if (r[0] > cur) sym.push([cur, r[0] - 1]); cur = Math.max(cur, r[1] + 1); }); if (cur <= 0x10FFFF) sym.push([cur, 0x10FFFF]);
+    R.symbols = sym;
+    const out = {}; Object.keys(R).forEach(k => { out[k] = R[k].map(p => p[0] === p[1] ? 'U+' + p[0].toString(16) : 'U+' + p[0].toString(16) + '-' + p[1].toString(16)).join(','); });
+    return out;
+  })();
+  function vwFaceCss(f) {
+    if (vwFaces[f.key]) return vwFaces[f.key];
+    const css = f.slices.map(n => VW_RANGES[n] ? '@font-face{font-family:"' + f.family + '";font-weight:' + (f.weight || 400) + ';font-display:swap;src:url("' + VW_BASE + 'fonts/' + f.key + '/' + f.key + '-' + n + '.woff2") format("woff2");unicode-range:' + VW_RANGES[n] + '}' : '').join('');
+    vwFaces[f.key] = css;
+    return css;
+  }
+  /* 사이트가 글꼴 주소를 막았으면(securitypolicyviolation) 자주 쓰는 조각을 받아 FontFace 로 넣는다(데이터라 막히지 않는다) */
+  const vwFF = {};
+  document.addEventListener('securitypolicyviolation', e => {
+    const u = String(e.blockedURI || ''); if (u.indexOf(VW_BASE + 'fonts/') !== 0) return;
+    const m = /fonts\/([^/]+)\//.exec(u); if (!m || vwFF[m[1]]) return; vwFF[m[1]] = true;
+    const f = (vwFonts || []).find(x => x.key === m[1]); if (!f) return;
+    f.slices.filter(n => /^(latin|hangul-common|marks|jamo)/.test(n) && VW_RANGES[n]).forEach(async n => {
+      try { const b = await (await fetch(VW_BASE + 'fonts/' + f.key + '/' + f.key + '-' + n + '.woff2')).arrayBuffer();
+        const ff = new FontFace(f.family, b, { weight: String(f.weight || 400), unicodeRange: VW_RANGES[n] }); await ff.load(); document.fonts.add(ff); } catch (x) { }
+    });
+  });
+  function vwCss() {
+    const o = 'html:not(.mm-vw-off) ', A = '[data-mm-vw]', out = [];
+    const f = VW.font && (vwFonts || []).find(x => x.key === VW.font);
+    if (f) { out.push(vwFaceCss(f)); out.push(o + A + ',' + o + A + ' *:not(svg):not(svg *){font-family:"' + f.family + '",' + (/명조|바탕|궁서/.test((f.cat || '') + f.label) ? 'serif' : 'sans-serif') + '!important}'); }
+    if (VW.size !== 100) {
+      const k = (VW.size / 100).toFixed(3);
+      out.push(o + A + '[data-mm-fz],' + o + A + ' [data-mm-fz]{font-size:calc(var(--mm-fz) * ' + k + ')!important}');
+      out.push(o + A + '[data-mm-lh],' + o + A + ' [data-mm-lh]{line-height:calc(var(--mm-lh) * ' + k + ')!important}');
+    }
+    if (VW.wt) out.push(o + A + ',' + o + A + ' *:not(b):not(strong):not(svg):not(svg *){font-weight:' + VW.wt + '!important}');
+    if (VW.bold) out.push(o + A + ' :is(b,strong),' + o + A + ' :is(b,strong) *{font-weight:' + VW.bold + '!important}');
+    return out.join('\n');
+  }
+  /* 글이 든 요소마다 원래 크기 · 줄 높이를 재 둔다 — 잴 때는 배율을 잠깐 끈다(새 글이 이미 키운 부모를 물려받아 두 번 커지지 않게) */
+  function vwMeasure(roots) {
+    const todo = [];
+    roots.forEach(r => { [r].concat(Array.from(r.querySelectorAll('*'))).forEach(e => {
+      if (e.hasAttribute('data-mm-fz') || /^(svg|path|img|video|canvas|script|style|button|input|textarea)$/i.test(e.tagName)) return;
+      for (const c of e.childNodes) if (c.nodeType === 3 && c.nodeValue.trim()) { todo.push(e); break; }
+    }); });
+    if (!todo.length) return;
+    const H = document.documentElement; H.classList.add('mm-vw-off');
+    const got = todo.map(e => { const cs = getComputedStyle(e); return [e, cs.fontSize, cs.lineHeight]; });
+    got.forEach(([e, fz, lh]) => { e.style.setProperty('--mm-fz', fz); e.setAttribute('data-mm-fz', ''); if (lh && lh !== 'normal') { e.style.setProperty('--mm-lh', lh); e.setAttribute('data-mm-lh', ''); } });
+    H.classList.remove('mm-vw-off');
+  }
+  /* pend 가 있으면(새로 그려진 것만) — 응답이 흘러나오는 동안 매 장면 모든 응답을 다시 훑지 않게: 새 응답 상자 + 응답 안에 새로 붙은 요소만 잰다 */
+  function vwMark(pend) {
+    let ms = []; try { ms = msgNodes(); } catch (e) { ms = []; }
+    const fresh = [];
+    ms.forEach(n => { if (!n.hasAttribute('data-mm-vw')) { n.setAttribute('data-mm-vw', ''); fresh.push(n); } });
+    if (VW.size === 100) return;
+    if (!pend) { vwMeasure(ms); return; }
+    const roots = fresh.slice();
+    pend.forEach(e => { if (!e.isConnected) return; const m = e.closest('[data-mm-vw]'); if (m && fresh.indexOf(m) < 0) roots.push(e); });
+    vwMeasure(roots);
+  }
+  async function vwApply() {
+    if (!vwOn()) {
+      const st = document.getElementById('mm-vw-style'); if (st) st.remove();
+      if (vwObs) { vwObs.disconnect(); vwObs = null; }
+      document.querySelectorAll('[data-mm-vw]').forEach(n => n.removeAttribute('data-mm-vw'));
+      return;
+    }
+    if (VW.font) await vwFontList();
+    vwMark();
+    vwStyle().textContent = vwCss();
+    if (!vwObs && document.body) {
+      vwObs = new MutationObserver(recs => {
+        let any = false;
+        recs.forEach(r => {
+          if (host && (r.target === host || host.contains(r.target))) return;
+          if (r.removedNodes.length) any = true;
+          r.addedNodes.forEach(n => { any = true; const e = n.nodeType === 1 ? n : n.parentElement; if (e) vwPend.add(e); });
+        });
+        if (!any || vwRaf) return;
+        vwRaf = requestAnimationFrame(() => { vwRaf = 0; const p = vwPend; vwPend = new Set(); if (vwOn()) vwMark(p); });
+      });
+      vwObs.observe(document.body, { childList: true, subtree: true });
+    }
+  }
+  function vwGear() {
+    const b = btn('', () => vwPanel(), 'vwg' + (vwOn() ? ' on' : ''));
+    b.innerHTML = '<svg class="vi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span class="gi-t">뷰어 설정</span>';
+    b.title = '뷰어 설정 — 이 사이트 채팅 글의 글꼴 · 글자 크기 · 굵기'; b.setAttribute('aria-label', '뷰어 설정');
+    return b;
+  }
+  async function vwPanel() {
+    ui(); clearTimeout(hideT);
+    try { if (!clipNow) clipNow = capture(); } catch (e) { }   /* 돌아가기 — 슬라이더를 만지면 페이지 선택이 풀리니 고른 글을 먼저 담아 둔다(탭 바꿀 때처럼) */
+    box.innerHTML = ''; box.className = 'bar lb';
+    const top = row(); top.appendChild(el2('span', 'mark')); top.appendChild(el2('span', 'vw-ttl', '뷰어 설정')); top.appendChild(el2('span', 'sp'));
+    if (lastRect) top.appendChild(btn('돌아가기', () => show(lastRect, lastRanged, true), 'chip'));
+    top.appendChild(btn('✕', hide, 'x'));
+    let known = 0; try { known = msgNodes().length; } catch (e) { }
+    row('dimrow').appendChild(el2('span', 'dim2', known ? '이 사이트의 채팅 글에만 — 사이트 머리 · 입력칸은 그대로'
+      : '이 사이트는 아직 응답 상자를 몰라요 — 라벨의 「응답 단위」 로 한 번 알려 주면 채팅 글에 적용돼요'));
+    const fr = row('vw-r'); fr.appendChild(el2('span', 'lab', '글꼴'));
+    const sel = document.createElement('select'); sel.setAttribute('aria-label', '글꼴'); sel.dataset.vw = 'font';
+    const add = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); };
+    add('', '사이트 그대로');
+    (await vwFontList()).forEach(f => add(f.key, f.label + (f.cat ? ' · ' + f.cat : '')));
+    sel.value = VW.font || '';
+    sel.addEventListener('change', () => { VW.font = sel.value; vwSave(); vwApply(); vwGearPaint(); });
+    fr.appendChild(sel);
+    const slider = (lab, key, min, max, step, fmt) => {
+      const r = row('vw-r'); r.appendChild(el2('span', 'lab', lab));
+      const i = document.createElement('input'); i.type = 'range'; i.min = min; i.max = max; i.step = step; i.dataset.vw = key; i.setAttribute('aria-label', lab);
+      i.value = key === 'size' ? VW.size : (VW[key] || min);
+      const v = el2('span', 'vv', fmt(+i.value));
+      i.addEventListener('input', () => { const n = +i.value; VW[key] = key === 'size' ? n : (n <= min ? 0 : n); v.textContent = fmt(n); vwApply(); vwGearPaint(); });
+      i.addEventListener('change', vwSave);
+      ['pointerdown', 'mousedown', 'touchstart'].forEach(t => i.addEventListener(t, e => e.stopPropagation()));
+      r.appendChild(i); r.appendChild(v);
+    };
+    slider('글자 크기', 'size', 80, 160, 5, n => n + '%');
+    slider('굵기', 'wt', 250, 900, 50, n => n <= 250 ? '사이트' : String(n));
+    slider('굵은 글', 'bold', 450, 900, 50, n => n <= 450 ? '사이트' : String(n));
+    const a = row(); a.appendChild(el2('span', 'sp'));
+    a.appendChild(btn('기본으로', () => { VW = Object.assign({}, VW0); vwSave(); vwApply(); vwPanel(); }, 'chip'));
+    box.hidden = false;
+    if (lastRect) place(lastRect); else { box.style.left = '12px'; box.style.top = '12px'; }
+  }
+  function vwGearPaint() { if (!box) return; const g = box.querySelector('button.vwg'); if (g) g.classList.toggle('on', vwOn()); }
+  vwLoad();
 })();
