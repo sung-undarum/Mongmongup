@@ -137,7 +137,8 @@ const verNum = v => String(v || '0').split('.').map(n => parseInt(n, 10) || 0);
 const verNewer = (a, b) => { const x = verNum(a), y = verNum(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 async function checkUpdate(force) {
   const o = await chrome.storage.local.get('local:update'), u = o['local:update'] || {};
-  if (!force && u.t && Date.now() - u.t < 6 * 3600e3) return u;
+  /* 30분 안에 본 것이면 그대로 — 그래도 아이콘 NEW 는 다시 건다(브라우저를 다시 켜면 아이콘 표시가 지워진다) */
+  if (!force && u.t && Date.now() - u.t < 30 * 60e3 && u.mine === chrome.runtime.getManifest().version) { await updBadge(u); return u; }
   let latest = u.latest || '';
   try { const r = await fetch(UPD_URL + 'manifest.json?t=' + Date.now(), { cache: 'no-store' }); if (r.ok) latest = (await r.json()).version || latest; } catch (e) { /* 오프라인 */ }
   const mine = chrome.runtime.getManifest().version;
@@ -389,6 +390,11 @@ chrome.runtime.onInstalled.addListener(function () {
 });
 chrome.runtime.onStartup.addListener(registerScripts);
 chrome.runtime.onStartup.addListener(() => { checkUpdate(false).catch(() => {}); });
+/* 새 판 확인: 한 시간마다 (브라우저를 오래 켜 두어도 새 판이 나오면 아이콘이 NEW 로) */
+function updAlarm() { try { chrome.alarms.create('mm-upd', { periodInMinutes: 60, delayInMinutes: 1 }); } catch (e) { } }
+chrome.runtime.onInstalled.addListener(updAlarm);
+chrome.runtime.onStartup.addListener(updAlarm);
+try { chrome.alarms.onAlarm.addListener(a => { if (a && a.name === 'mm-upd') checkUpdate(true).catch(() => {}); }); } catch (e) { }
 chrome.runtime.onStartup.addListener(() => buildMenus(true));
 chrome.permissions.onAdded.addListener(registerScripts);
 chrome.permissions.onRemoved.addListener(registerScripts);
