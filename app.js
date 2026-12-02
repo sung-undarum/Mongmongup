@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.8.9-c437e47f (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.9.0-eb6ac3f8 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.8.9-c437e47f';
+const VERSION='1.9.0-eb6ac3f8';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -323,7 +323,7 @@ const Bridge={
     });
     return this.ask({type:'hello'},600).then(function(r){
       if(!r) return false;
-      self.on=true;
+      self.on=true; self.isExt=!!r.ext; self.caps=r.caps||{};   /* 확장앱 다리: 다운로드 폴더에 저장할 수 있다 */
       Store._out=function(items){ self.post({type:'push',items:items}); };
       return true;
     });
@@ -3793,6 +3793,100 @@ function showOutputs(files){
 }
 
 /* ============================================================
+   SAVE — PC 저장 폴더 (이미지 · 텍스트 따로)
+   1) ‘폴더 고르기’로 고른 폴더가 있으면 그 폴더에 바로 (이 브라우저 · 이 페이지에서 고른 것 — File System Access)
+   2) 확장앱이 있으면(확장 안 편집기 · 다리가 깔린 사이트) 다운로드 안의 먼백업_이미지 / 먼백업_텍스트 폴더에
+   3) 둘 다 없으면 브라우저 다운로드 (폴더는 브라우저가 정함)
+   폰 · 앱 화면은 지금처럼 (그쪽 저장 방식을 건드리지 않는다)
+   ============================================================ */
+const SaveDir={
+  NAMES:{img:'먼백업_이미지',txt:'먼백업_텍스트'},
+  pc:function(){ const fine=typeof matchMedia==='function'&&matchMedia('(any-pointer:fine)').matches; return (fine||!IS_TOUCH)&&!(typeof Bridge!=='undefined'&&Bridge.on&&!Bridge.isExt); },
+  fsOk:function(){ return typeof window!=='undefined'&&typeof window.showDirectoryPicker==='function'&&this.pc(); },
+  _db:null,
+  db:function(){
+    if(this._db) return this._db;
+    this._db=new Promise(function(res,rej){
+      const r=indexedDB.open('mm-savedir',1);
+      r.onupgradeneeded=()=>r.result.createObjectStore('h');
+      r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error);
+    });
+    return this._db;
+  },
+  tx:async function(mode,fn){ const d=await this.db(); return new Promise(function(res,rej){ const t=d.transaction('h',mode), s=t.objectStore('h'); const q=fn(s); t.oncomplete=()=>res(q&&q.result); t.onerror=()=>rej(t.error); }); },
+  get:async function(kind){ try{ return await this.tx('readonly',s=>s.get(kind)); }catch(e){ return null; } },
+  put:function(kind,h){ return this.tx('readwrite',s=>s.put(h,kind)); },
+  del:function(kind){ return this.tx('readwrite',s=>s.delete(kind)); },
+  /* 확장앱으로 다운로드 폴더 안에 저장할 수 있나 */
+  extDirect:function(){ return !!(ENV.ext&&typeof chrome!=='undefined'&&chrome.downloads&&chrome.downloads.download); },
+  extBridge:function(){ return !!(typeof Bridge!=='undefined'&&Bridge.on&&Bridge.isExt&&Bridge.caps&&Bridge.caps.download); },
+  /* 지금 어디에 저장되나 (설정 · 알림 글) */
+  where:async function(kind){
+    const h=this.fsOk()?await this.get(kind):null;
+    if(h){ let perm='granted'; try{ perm=await h.queryPermission({mode:'readwrite'}); }catch(e){} return {k:'dir',label:'📁 '+h.name,perm:perm}; }
+    if(this.extDirect()||this.extBridge()) return {k:'ext',label:'다운로드/'+this.NAMES[kind]};
+    return {k:'dl',label:'브라우저 다운로드 폴더'};
+  },
+  pick:async function(kind){
+    if(!this.fsOk()){ toast('이 브라우저에서는 폴더를 고를 수 없습니다 (PC 크롬 · 엣지에서 됩니다)','warn'); return false; }
+    try{
+      const h=await window.showDirectoryPicker({id:'mm-'+kind,mode:'readwrite',startIn:'downloads'});
+      await this.put(kind,h); return true;
+    }catch(e){ if(e&&e.name!=='AbortError') toast('폴더를 고르지 못했습니다 — '+e.message,'warn'); return false; }
+  },
+  /* 누른 순간에 미리 권한을 받아 둔다 (그림을 다 그린 뒤에는 브라우저가 다시 묻게 해 주지 않는다) */
+  ready:async function(kind){
+    if(!this.fsOk()) return;
+    const h=await this.get(kind); if(!h) return;
+    try{ if(await h.queryPermission({mode:'readwrite'})!=='granted') await h.requestPermission({mode:'readwrite'}); }catch(e){}
+  },
+  uniq:async function(dir,name){
+    const m=/^(.*?)(\.[^.]+)?$/.exec(name), base=m[1], ext=m[2]||'';
+    for(let i=0;i<200;i++){
+      const n=i?base+' ('+(i+1)+')'+ext:name;
+      try{ await dir.getFileHandle(n); }catch(e){ return n; }
+    }
+    return base+'_'+Date.now().toString(36)+ext;
+  },
+  /* files: [{blob, name}] → {k, label} */
+  save:async function(files,kind){
+    kind=kind==='txt'?'txt':'img';
+    if(this.pc()){
+      /* 1) 고른 폴더 */
+      const h=this.fsOk()?await this.get(kind):null;
+      if(h){
+        let p='prompt'; try{ p=await h.queryPermission({mode:'readwrite'}); if(p!=='granted') p=await h.requestPermission({mode:'readwrite'}); }catch(e){}
+        if(p==='granted'){
+          try{
+            for(const f of files){ const n=await this.uniq(h,safeFile(f.name)); const fh=await h.getFileHandle(n,{create:true}); const w=await fh.createWritable(); await w.write(f.blob); await w.close(); }
+            return {k:'dir',label:'📁 '+h.name};
+          }catch(e){ console.warn('save dir',e); toast('고른 폴더에 쓰지 못해 다른 곳에 저장합니다 — '+e.message,'warn'); }
+        }else toast('고른 폴더에 쓸 권한이 없어 다른 곳에 저장합니다 — 설정 → 저장에서 폴더를 다시 골라 주세요','warn');
+      }
+      /* 2) 확장앱: 다운로드 안의 먼백업_이미지 / 먼백업_텍스트 */
+      if(this.extDirect()){
+        try{
+          for(const f of files){
+            const u=URL.createObjectURL(f.blob);
+            await new Promise((res,rej)=>chrome.downloads.download({url:u,filename:this.NAMES[kind]+'/'+safeFile(f.name),conflictAction:'uniquify',saveAs:false},id=>{ if(chrome.runtime.lastError||id==null) rej(new Error(chrome.runtime.lastError?chrome.runtime.lastError.message:'download')); else res(id); }));
+            setTimeout(()=>URL.revokeObjectURL(u),60000);
+          }
+          return {k:'ext',label:'다운로드/'+this.NAMES[kind]};
+        }catch(e){ console.warn('ext download',e); }
+      }
+      if(this.extBridge()){
+        const r=await Bridge.ask({type:'download',kind:kind,files:files.map(f=>({name:safeFile(f.name),blob:f.blob}))},60000);
+        if(r&&r.ok) return {k:'ext',label:'다운로드/'+this.NAMES[kind]};
+      }
+    }
+    /* 3) 브라우저 다운로드 */
+    for(let i=0;i<files.length;i++){ downloadBlob(files[i].blob,files[i].name); if(i<files.length-1) await sleep(380); }
+    return {k:'dl',label:'다운로드'};
+  }
+};
+function safeFile(n){ return String(n||'file').replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_'); }
+
+/* ============================================================
    UI 부품 — 모달 · 슬라이더 · 토글 · 색 칸 · 폼 · 자르기 · 사진 고르기
    ============================================================ */
 const Modal={
@@ -7159,6 +7253,26 @@ function paneSettings(){
   gs.body.appendChild(UI.fld('배율',UI.seg([[1,'1×'],[2,'2×'],[3,'3×']],Settings.scale,v=>Set_.set('scale',+v))));
   gs.body.appendChild(UI.fld('파일 형식',UI.seg([['auto','자동'],['png','PNG'],['jpg','JPG']],Settings.fmt||'auto',v=>Set_.set('fmt',v))));
   gs.body.appendChild(el('p','hint','자동: 사진이 든 장(사진 배경 · 판화 · 반쪽 사진 · 글 사이 사진)은 JPG — 사진을 PNG 로 굳히면 파일이 10MB 넘게 커지고 만드는 데 몇 배 걸립니다. 사진 없는 장은 PNG.'));
+  /* PC 저장 폴더: 이미지 · 텍스트 따로 — 고르지 않으면 다운로드/먼백업_이미지 · 먼백업_텍스트 (확장앱이 있을 때) */
+  if(SaveDir.pc()){
+    [['img','이미지 폴더'],['txt','텍스트 폴더']].forEach(function(k){
+      const row=el('div','row wrap sv-row'), lab=el('span','sv-where','…');
+      SaveDir.where(k[0]).then(w=>{
+        lab.textContent=w.label; lab.title=w.k==='dir'?'이 브라우저에서 고른 폴더':w.k==='ext'?'확장앱이 다운로드 폴더 안에 만들어 저장합니다':'확장앱이 없으면 브라우저가 정한 다운로드 폴더로';
+        /* 고른 폴더의 쓰기 권한이 끊겼으면(브라우저를 다시 켬 등) 여기서 다시 이어 준다 — 크롬은 이때 ‘방문할 때마다 허용’도 묻는다 */
+        if(w.k==='dir'&&w.perm&&w.perm!=='granted'){
+          lab.textContent=w.label+' · 권한 끊김';
+          row.insertBefore(UI.btn('다시 잇기',async()=>{ const h=await SaveDir.get(k[0]); let r='denied'; try{ r=h?await h.requestPermission({mode:'readwrite'}):'denied'; }catch(e){} toast(r==='granted'?k[1]+'에 다시 바로 저장합니다':'권한을 받지 못했습니다',r==='granted'?'':'warn'); paneSettings(); },'sm'),lab.nextSibling);
+        }
+      });
+      row.appendChild(lab);
+      const pk=SaveDir.fsOk()?UI.btn('폴더 고르기',async()=>{ if(await SaveDir.pick(k[0])){ toast(k[1]+'를 정했습니다'); paneSettings(); } },'ghost sm'):null;
+      if(pk) row.appendChild(pk);
+      SaveDir.get(k[0]).then(h=>{ if(!h) return; if(pk) pk.textContent='바꾸기'; row.appendChild(UI.btn('기본으로',async()=>{ await SaveDir.del(k[0]); paneSettings(); },'ghost sm')); });
+      gs.body.appendChild(UI.fld(k[1],row,{stack:true}));
+    });
+    gs.body.appendChild(el('p','hint','고른 폴더가 없으면 다운로드 폴더 안의 <b>먼백업_이미지</b> · <b>먼백업_텍스트</b> 폴더에 모아 저장합니다(먼백업 확장앱이 깔려 있을 때 — 없으면 브라우저가 정한 다운로드 폴더). 확장앱의 바로 내보내기는 확장 관리 화면에서 고른 폴더를 씁니다.'));
+  }
   gs.body.appendChild(UI.fld('기본 테마',UI.select(Themes.all().map(t=>({v:t.id,l:t.name})),Settings.defaultTheme,v=>{ Set_.set('defaultTheme',v); paneTheme(); })));
   p.appendChild(gs);
 
@@ -7778,7 +7892,7 @@ function extPane(){
   }
   g.body.appendChild(UI.fld('확장앱 켜기',UI.toggle(X.enabled,v=>{ X.enabled=v; Set_.save(); extNotify(); })));
   g.body.appendChild(UI.fld('바로 내보내기 테마',UI.select([{v:'',l:'기본 테마 따라가기'}].concat(Themes.all().map(t=>({v:t.id,l:t.name}))),X.quickTheme,v=>{ X.quickTheme=v; Set_.save(); })));
-  g.body.appendChild(UI.fld('내보낼 때 ★ 테마 중에 고르기',UI.toggle(X.quickPick!==false,v=>{ X.quickPick=v; Set_.save(); paneSettings(); }),{hint:'긁고 ‘바로 내보내기’를 누르면 별표 해 둔 테마가 줄지어 뜨고, 누른 테마로 저장합니다. 우클릭 메뉴에도 같은 목록이 붙습니다.'}));
+  g.body.appendChild(UI.fld('내보낼 때 ★ 테마 중에 고르기',UI.toggle(X.quickPick!==false,v=>{ X.quickPick=v; Set_.save(); paneSettings(); }),{hint:'긁으면 라벨의 테마 줄에 별표 해 둔 테마가 뜨고, 고른 테마로 바로 내보내기 · 편집 · 사이트로 보냅니다. 우클릭 메뉴에도 같은 목록이 붙습니다.'}));
   if(X.quickPick!==false){
     /* 고를 테마: 별표 (위 테마 줄 · 테마 탭의 별표와 같은 것) */
     const fw=el('div','fav-pick');
@@ -10340,16 +10454,20 @@ async function txEpub(){
     (cover?'<meta name="cover" content="cover-img"/>':'')+'<meta property="dcterms:modified">'+mod+'</meta></metadata><manifest>'+man.join('')+'</manifest><spine toc="ncx">'+spine.join('')+'</spine></package>';
   files.push({name:'OEBPS/content.opf',data:opf});
   const blob=TXL.createZipBlob(files,'application/epub+zip');
-  downloadBlob(blob,txSafeName(txFileBase())+'.epub');
+  await SaveDir.save([{blob:blob,name:txSafeName(txFileBase())+'.epub'}],'txt');
   toast('EPUB 을 저장했습니다'+(chs.length>1?' · '+chs.length+'장':''));
 }
-function txDownload(kind){
+async function txDownload(kind){
   if(!TX.res||!TX.res.items.length){ toast('먼저 글을 넣어 주세요','warn'); return; }
+  await SaveDir.ready('txt');   /* 고른 폴더 권한은 누른 순간에 */
   const base=txSafeName(txFileBase());
-  if(kind==='txt') downloadBlob(new Blob([TX.res.text],{type:'text/plain;charset=utf-8'}),base+'.txt');
-  else if(kind==='html') downloadBlob(new Blob([txHtmlDoc()],{type:'text/html'}),base+'.html');
-  else if(kind==='md') downloadBlob(new Blob([txMd()],{type:'text/markdown;charset=utf-8'}),base+'.md');
-  else if(kind==='epub') return txEpub();
+  if(kind==='epub') return txEpub();
+  const f=kind==='txt'?{blob:new Blob([TX.res.text],{type:'text/plain;charset=utf-8'}),name:base+'.txt'}
+    :kind==='html'?{blob:new Blob([txHtmlDoc()],{type:'text/html'}),name:base+'.html'}
+    :kind==='md'?{blob:new Blob([txMd()],{type:'text/markdown;charset=utf-8'}),name:base+'.md'}:null;
+  if(!f) return;
+  const w=await SaveDir.save([f],'txt');   /* PC: 고른 폴더 / 다운로드/먼백업_텍스트 */
+  if(w.k!=='dl') toast('저장했습니다 · '+w.label);
 }
 async function txCopy(){
   if(!TX.res||!TX.res.text){ toast('복사할 글이 없습니다','warn'); return; }
@@ -10376,6 +10494,9 @@ function txLoadClip(c){
   TX.st.src={html:html,name:c.title||''};
   TX.st.dec={dup:{},ooc:{},kw:{}};
   TX.st.file=(c.title||'').trim();
+  /* 확장앱 라벨에서 정한 유저 이름(내 이름) — 유저 응답의 이름 없는 대사에 붙는다 */
+  if(c.user&&String(c.user).trim()){ TX.st.sp.user=Object.assign({},TX.st.sp.user||{},{name:String(c.user).trim()}); }
+  if(c.title&&TX.st.epub&&!String(TX.st.epub.title||'').trim()) TX.st.epub.title=String(c.title).trim();
   TX.st.range={start:'',end:''};
   TX.save(); txSrcPaint(); txRun();
   toast('가져왔습니다 — '+(TX.res?TX.res.items.length:0)+'문단');
@@ -11267,12 +11388,13 @@ async function doExport(o){
     if(!v) return;
     if(v==='pick'){ const slot=Themes.slots(th)[0]; if(slot) choosePhoto('slot:'+slot); return; }
   }
+  await SaveDir.ready('img');   /* 고른 폴더 권한은 누른 순간에 받아 둔다 */
   busy(true,'이미지를 만드는 중…');
   try{
     const files=await exportDoc(S.doc,th,{scale:Settings.scale,only:o.only,progress:(i,n)=>busy(true,'이미지를 만드는 중… ('+(i+1)+'/'+n+')')});
-    for(let i=0;i<files.length;i++){ downloadBlob(files[i].blob,files[i].name); if(i<files.length-1) await sleep(380); }
-    if(files.length>1||IS_TOUCH) showOutputs(files);
-    else toast('저장했습니다 · '+files[0].w+'×'+files[0].h);
+    const w=await SaveDir.save(files,'img');
+    if(w.k==='dl'&&(files.length>1||IS_TOUCH)) showOutputs(files);
+    else toast('저장했습니다'+(files.length>1?' ('+files.length+'장)':' · '+files[0].w+'×'+files[0].h)+' · '+w.label);
     if(files.some(f=>f.scale<(Settings.scale||2)-.01)) toast('장이 너무 커서 배율을 '+files[0].scale+'× 로 낮췄습니다','warn');
   }catch(e){
     console.error(e);
@@ -11398,6 +11520,8 @@ async function boot(){
   refreshAll();
   saveDoc();
   if(freshClip&&S.doc.raw) setTimeout(onFreshText,300);
+  /* 확장 라벨의 프로필 칩에서 왔으면: 그 캐릭터 프로필 창을 바로 연다 */
+  try{ const pn=new URLSearchParams(location.search).get('prof'); if(pn) setTimeout(()=>{ if(typeof openProfile==='function') openProfile(pn); },500); }catch(e){}
   /* 다른 쪽(확장 ↔ 사이트)에서 바뀐 것 */
   Store.onChange(function(items){
     const lib={}; Object.keys(items).forEach(k=>{ if(!/^local:|^clip:/.test(k)) lib[k]=items[k]; });
@@ -11406,7 +11530,10 @@ async function boot(){
   });
   Store.after=()=>Backup.auto();
   if(!ENV.popup) setTimeout(()=>Backup.visit(),1200);
-  if(ENV.manage){ const g=$$('.grp.fold').find(x=>/확장앱/.test(x.textContent)); if(g){ g.classList.add('open'); g.scrollIntoView(); } }
+  if(ENV.manage){
+    if(/save/.test(location.hash)){ const g=$$('.sv-row')[0]; if(g) g.scrollIntoView({block:'center'}); }
+    else{ const g=$$('.grp.fold').find(x=>/확장앱/.test(x.textContent)); if(g){ g.classList.add('open'); g.scrollIntoView(); } }
+  }
 }
 function wire(){
   $$('#tabs button').forEach(b=>on(b,'click',()=>setTab(b.getAttribute('data-tab'))));
@@ -11557,13 +11684,24 @@ window.MM={
     return inl.length;
   },
   /* 바로 내보내기 전에: 프로필이 없는 화자가 있는지 */
-  analyze:async function(clip){
+  analyze:async function(clip,o){
     await this.ready;
+    o=o||{};
     const doc=docFromClip(clip), id=clip.theme||Settings.ext.quickTheme||Settings.defaultTheme;
     doc.theme=Themes.exists(id)?id:'novel';
     const th=Themes.eff(doc.theme);
     const sp=docSpeakers(doc,th);
-    return {theme:doc.theme,themeName:th.name,avatar:Themes.usesAvatar(th),missing:sp.filter(s=>s.missing).map(s=>s.name),speakers:sp.map(s=>s.name)};
+    const out={theme:doc.theme,themeName:th.name,avatar:Themes.usesAvatar(th),missing:sp.filter(s=>s.missing).map(s=>s.name),speakers:sp.map(s=>s.name)};
+    /* 확장 라벨의 프로필 줄: 이름 · 색 · 작은 프사 */
+    if(o.chips){
+      out.chips=[];
+      for(const s of sp.slice(0,12)){
+        let av='';
+        if(s.av){ try{ av=await this.thumb(s.av,40); }catch(e){ av=''; } }
+        out.chips.push({name:s.name,color:s.color,av:av,missing:!!s.missing,me:!!s.me,ini:initials(s.name)});
+      }
+    }
+    return out;
   },
   render:async function(clip,o){
     await this.ready;
@@ -11579,6 +11717,22 @@ window.MM={
     return out;
   },
   reload:async function(){ await loadLibrary(); },
+  /* 확장 바로 내보내기: 관리 화면에서 고른 폴더가 있고 권한이 살아 있으면 거기에 (묻지 않는다 — 안 되면 확장이 다운로드 폴더로) */
+  saveToDir:async function(files,kind){
+    await this.ready;
+    const h=await SaveDir.get(kind==='txt'?'txt':'img'); if(!h) return {ok:false};
+    try{ if(await h.queryPermission({mode:'readwrite'})!=='granted') return {ok:false,reason:'perm',name:h.name}; }catch(e){ return {ok:false}; }
+    try{
+      for(const f of files){ const b=await (await fetch(f.url)).blob(); const n=await SaveDir.uniq(h,safeFile(f.name)); const fh=await h.getFileHandle(n,{create:true}); const w=await fh.createWritable(); await w.write(b); await w.close(); }
+    }catch(e){ return {ok:false,reason:String(e&&e.message||e)}; }
+    return {ok:true,label:'📁 '+h.name};
+  },
+  thumb:async function(url,max){
+    if(!url) return '';
+    const im=await loadImage(url), s=Math.min(1,(max||240)/Math.max(im.naturalWidth||1,im.naturalHeight||1));
+    const c=document.createElement('canvas'); c.width=Math.max(1,Math.round(im.naturalWidth*s)); c.height=Math.max(1,Math.round(im.naturalHeight*s));
+    c.getContext('2d').drawImage(im,0,0,c.width,c.height); return c.toDataURL('image/jpeg',.82);
+  },
   /* 바로 내보내기 전에: 문단 높이를 재서 어디서 나눌 수 있는지 (긴 글이면 나누기 창) */
   /* 문단 열쇠 · 글만(그리지 않는다) — 앱이 글 사이 사진 자리를 고를 때. plan 은 장을 한 번 그려 높이까지 잰다 */
   paras:async function(clip){

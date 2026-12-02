@@ -568,16 +568,20 @@ async function txEpub(){
     (cover?'<meta name="cover" content="cover-img"/>':'')+'<meta property="dcterms:modified">'+mod+'</meta></metadata><manifest>'+man.join('')+'</manifest><spine toc="ncx">'+spine.join('')+'</spine></package>';
   files.push({name:'OEBPS/content.opf',data:opf});
   const blob=TXL.createZipBlob(files,'application/epub+zip');
-  downloadBlob(blob,txSafeName(txFileBase())+'.epub');
+  await SaveDir.save([{blob:blob,name:txSafeName(txFileBase())+'.epub'}],'txt');
   toast('EPUB 을 저장했습니다'+(chs.length>1?' · '+chs.length+'장':''));
 }
-function txDownload(kind){
+async function txDownload(kind){
   if(!TX.res||!TX.res.items.length){ toast('먼저 글을 넣어 주세요','warn'); return; }
+  await SaveDir.ready('txt');   /* 고른 폴더 권한은 누른 순간에 */
   const base=txSafeName(txFileBase());
-  if(kind==='txt') downloadBlob(new Blob([TX.res.text],{type:'text/plain;charset=utf-8'}),base+'.txt');
-  else if(kind==='html') downloadBlob(new Blob([txHtmlDoc()],{type:'text/html'}),base+'.html');
-  else if(kind==='md') downloadBlob(new Blob([txMd()],{type:'text/markdown;charset=utf-8'}),base+'.md');
-  else if(kind==='epub') return txEpub();
+  if(kind==='epub') return txEpub();
+  const f=kind==='txt'?{blob:new Blob([TX.res.text],{type:'text/plain;charset=utf-8'}),name:base+'.txt'}
+    :kind==='html'?{blob:new Blob([txHtmlDoc()],{type:'text/html'}),name:base+'.html'}
+    :kind==='md'?{blob:new Blob([txMd()],{type:'text/markdown;charset=utf-8'}),name:base+'.md'}:null;
+  if(!f) return;
+  const w=await SaveDir.save([f],'txt');   /* PC: 고른 폴더 / 다운로드/먼백업_텍스트 */
+  if(w.k!=='dl') toast('저장했습니다 · '+w.label);
 }
 async function txCopy(){
   if(!TX.res||!TX.res.text){ toast('복사할 글이 없습니다','warn'); return; }
@@ -604,6 +608,9 @@ function txLoadClip(c){
   TX.st.src={html:html,name:c.title||''};
   TX.st.dec={dup:{},ooc:{},kw:{}};
   TX.st.file=(c.title||'').trim();
+  /* 확장앱 라벨에서 정한 유저 이름(내 이름) — 유저 응답의 이름 없는 대사에 붙는다 */
+  if(c.user&&String(c.user).trim()){ TX.st.sp.user=Object.assign({},TX.st.sp.user||{},{name:String(c.user).trim()}); }
+  if(c.title&&TX.st.epub&&!String(TX.st.epub.title||'').trim()) TX.st.epub.title=String(c.title).trim();
   TX.st.range={start:'',end:''};
   TX.save(); txSrcPaint(); txRun();
   toast('가져왔습니다 — '+(TX.res?TX.res.items.length:0)+'문단');

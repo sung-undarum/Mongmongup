@@ -74,9 +74,9 @@ async function saveClip(clip) {
   if (clips.length > 20) await chrome.storage.local.remove(clips.slice(20));
   return id;
 }
-async function openEditor(clip) {
+async function openEditor(clip, prof) {
   const id = await saveClip(clip);
-  await chrome.windows.create({ url: chrome.runtime.getURL('index.html?mode=popup&clip=' + id), type: 'popup', width: 480, height: 860 });
+  await chrome.windows.create({ url: chrome.runtime.getURL('index.html?mode=popup&clip=' + id + (prof ? '&prof=' + encodeURIComponent(prof) : '')), type: 'popup', width: 480, height: 860 });
 }
 /* 텍스트 발췌: 텍스트 발췌기 탭으로 (사이트 주소가 있으면 사이트, 없으면 확장 안 편집기) */
 async function openText(clip) {
@@ -92,10 +92,12 @@ async function openSite(clip) {
   await chrome.tabs.create({ url });
 }
 
-/* 한글 파일 이름을 거절하는 환경이 있다 — 그러면 영문 이름으로 */
-async function saveDownload(f, i) {
-  const clean = f.name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_');
-  const tries = ['먼백업/' + clean, clean, 'mongmongup/mongmongup_' + Date.now().toString(36) + '_' + i + '.png'];
+/* 다운로드 안의 먼백업_이미지 / 먼백업_텍스트 폴더로. 한글 파일 이름을 거절하는 환경이 있다 — 그러면 영문 이름으로 */
+const DIRS = { img: '먼백업_이미지', txt: '먼백업_텍스트' };
+async function saveDownload(f, i, kind) {
+  const clean = f.name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_'), dir = DIRS[kind] || DIRS.img;
+  const ext = (/\.[a-z0-9]+$/i.exec(clean) || ['.png'])[0];
+  const tries = [dir + '/' + clean, clean, 'mongmongup/mongmongup_' + Date.now().toString(36) + '_' + i + ext];
   for (const name of tries) {
     try { return await chrome.downloads.download({ url: f.url, filename: name, saveAs: false, conflictAction: 'uniquify' }); }
     catch (e) { /* next */ }
@@ -103,6 +105,7 @@ async function saveDownload(f, i) {
   throw new Error('다운로드를 시작하지 못했습니다');
 }
 
+let analyzeFresh = 0;
 /* ---------- 메시지 ---------- */
 async function handle(msg, sender) {
   switch (msg && msg.type) {
@@ -127,15 +130,31 @@ async function handle(msg, sender) {
         if (a && a.avatar && a.missing && a.missing.length) return { need: 'choice', missing: a.missing, themeName: a.themeName };
       }
       const files = await toOffscreen({ type: 'mm-render', clip, noMissing: !!msg.noMissing, scale: X.quickScale || 2, doc: Array.isArray(msg.breaks) ? { breaks: msg.breaks } : null });
-      let i = 0;
-      for (const f of (files || [])) {
-        await saveDownload(f, ++i);
-      }
-      return { ok: true, n: (files || []).length };
+      /* 관리 화면에서 고른 폴더가 있으면 거기에 (권한이 살아 있을 때) — 아니면 다운로드/먼백업_이미지 */
+      let where = null;
+      let dirPerm = '';
+      try { const r = await toOffscreen({ type: 'mm-savedir', kind: 'img', files: files || [] }); if (r && r.ok) where = r.label; else if (r && r.reason === 'perm') dirPerm = r.name || '고른 폴더'; } catch (e) { where = null; }
+      if (!where) { let i = 0; for (const f of (files || [])) await saveDownload(f, ++i, 'img'); where = '다운로드/' + DIRS.img; }
+      /* 라벨에 작게 보여 줄 첫 장 */
+      let thumb = '';
+      try { thumb = (await toOffscreen({ type: 'mm-thumb', url: (files && files[0] && files[0].url) || '', max: 260 })) || ''; } catch (e) { thumb = ''; }
+      return { ok: true, n: (files || []).length, where, dirPerm, thumb, w: files && files[0] && files[0].w, h: files && files[0] && files[0].h };
     }
-    case 'edit': await openEditor(msg.clip); return true;
+    case 'open-manage': await chrome.tabs.create({ url: chrome.runtime.getURL('index.html?mode=manage#save') }); return true;
+    case 'save-files': { let i = 0; for (const f of (msg.files || [])) await saveDownload(f, ++i, msg.kind === 'txt' ? 'txt' : 'img'); return { ok: true }; }
+    case 'edit': await openEditor(Object.assign({}, msg.clip, msg.theme ? { theme: msg.theme } : {}), msg.prof || ''); return true;
     case 'text': await openText(msg.clip); return true;
-    case 'open-site': await openSite(msg.clip); return true;
+    case 'open-site': await openSite(Object.assign({}, msg.clip, msg.theme ? { theme: msg.theme } : {})); return true;
+    /* 라벨의 프로필 줄: 글에서 찾은 화자 · 프사 (고른 ★ 테마 기준) */
+    case 'analyze': {
+      const X = await extSettings();
+      const clip = Object.assign({}, msg.clip, { theme: msg.theme || X.quickTheme || '' });
+      if (!analyzeFresh || Date.now() - analyzeFresh > 20000) { await toOffscreen({ type: 'mm-reload' }); analyzeFresh = Date.now(); }
+      return await toOffscreen({ type: 'mm-analyze', clip, chips: true });
+    }
+    /* 텍스트 발췌: 사이트마다 마지막으로 쓴 유저 이름 */
+    case 'txmeta-get': { const o = await chrome.storage.local.get('local:txmeta'); const m = o['local:txmeta'] || {}; return m[msg.host] || {}; }
+    case 'txmeta-set': { const o = await chrome.storage.local.get('local:txmeta'); const m = o['local:txmeta'] || {}; m[msg.host] = { user: msg.user || '', t: Date.now() }; await chrome.storage.local.set({ 'local:txmeta': m }); return true; }
     default: return undefined;
   }
 }

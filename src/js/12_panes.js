@@ -1202,6 +1202,26 @@ function paneSettings(){
   gs.body.appendChild(UI.fld('배율',UI.seg([[1,'1×'],[2,'2×'],[3,'3×']],Settings.scale,v=>Set_.set('scale',+v))));
   gs.body.appendChild(UI.fld('파일 형식',UI.seg([['auto','자동'],['png','PNG'],['jpg','JPG']],Settings.fmt||'auto',v=>Set_.set('fmt',v))));
   gs.body.appendChild(el('p','hint','자동: 사진이 든 장(사진 배경 · 판화 · 반쪽 사진 · 글 사이 사진)은 JPG — 사진을 PNG 로 굳히면 파일이 10MB 넘게 커지고 만드는 데 몇 배 걸립니다. 사진 없는 장은 PNG.'));
+  /* PC 저장 폴더: 이미지 · 텍스트 따로 — 고르지 않으면 다운로드/먼백업_이미지 · 먼백업_텍스트 (확장앱이 있을 때) */
+  if(SaveDir.pc()){
+    [['img','이미지 폴더'],['txt','텍스트 폴더']].forEach(function(k){
+      const row=el('div','row wrap sv-row'), lab=el('span','sv-where','…');
+      SaveDir.where(k[0]).then(w=>{
+        lab.textContent=w.label; lab.title=w.k==='dir'?'이 브라우저에서 고른 폴더':w.k==='ext'?'확장앱이 다운로드 폴더 안에 만들어 저장합니다':'확장앱이 없으면 브라우저가 정한 다운로드 폴더로';
+        /* 고른 폴더의 쓰기 권한이 끊겼으면(브라우저를 다시 켬 등) 여기서 다시 이어 준다 — 크롬은 이때 ‘방문할 때마다 허용’도 묻는다 */
+        if(w.k==='dir'&&w.perm&&w.perm!=='granted'){
+          lab.textContent=w.label+' · 권한 끊김';
+          row.insertBefore(UI.btn('다시 잇기',async()=>{ const h=await SaveDir.get(k[0]); let r='denied'; try{ r=h?await h.requestPermission({mode:'readwrite'}):'denied'; }catch(e){} toast(r==='granted'?k[1]+'에 다시 바로 저장합니다':'권한을 받지 못했습니다',r==='granted'?'':'warn'); paneSettings(); },'sm'),lab.nextSibling);
+        }
+      });
+      row.appendChild(lab);
+      const pk=SaveDir.fsOk()?UI.btn('폴더 고르기',async()=>{ if(await SaveDir.pick(k[0])){ toast(k[1]+'를 정했습니다'); paneSettings(); } },'ghost sm'):null;
+      if(pk) row.appendChild(pk);
+      SaveDir.get(k[0]).then(h=>{ if(!h) return; if(pk) pk.textContent='바꾸기'; row.appendChild(UI.btn('기본으로',async()=>{ await SaveDir.del(k[0]); paneSettings(); },'ghost sm')); });
+      gs.body.appendChild(UI.fld(k[1],row,{stack:true}));
+    });
+    gs.body.appendChild(el('p','hint','고른 폴더가 없으면 다운로드 폴더 안의 <b>먼백업_이미지</b> · <b>먼백업_텍스트</b> 폴더에 모아 저장합니다(먼백업 확장앱이 깔려 있을 때 — 없으면 브라우저가 정한 다운로드 폴더). 확장앱의 바로 내보내기는 확장 관리 화면에서 고른 폴더를 씁니다.'));
+  }
   gs.body.appendChild(UI.fld('기본 테마',UI.select(Themes.all().map(t=>({v:t.id,l:t.name})),Settings.defaultTheme,v=>{ Set_.set('defaultTheme',v); paneTheme(); })));
   p.appendChild(gs);
 

@@ -63,12 +63,13 @@ async function doExport(o){
     if(!v) return;
     if(v==='pick'){ const slot=Themes.slots(th)[0]; if(slot) choosePhoto('slot:'+slot); return; }
   }
+  await SaveDir.ready('img');   /* 고른 폴더 권한은 누른 순간에 받아 둔다 */
   busy(true,'이미지를 만드는 중…');
   try{
     const files=await exportDoc(S.doc,th,{scale:Settings.scale,only:o.only,progress:(i,n)=>busy(true,'이미지를 만드는 중… ('+(i+1)+'/'+n+')')});
-    for(let i=0;i<files.length;i++){ downloadBlob(files[i].blob,files[i].name); if(i<files.length-1) await sleep(380); }
-    if(files.length>1||IS_TOUCH) showOutputs(files);
-    else toast('저장했습니다 · '+files[0].w+'×'+files[0].h);
+    const w=await SaveDir.save(files,'img');
+    if(w.k==='dl'&&(files.length>1||IS_TOUCH)) showOutputs(files);
+    else toast('저장했습니다'+(files.length>1?' ('+files.length+'장)':' · '+files[0].w+'×'+files[0].h)+' · '+w.label);
     if(files.some(f=>f.scale<(Settings.scale||2)-.01)) toast('장이 너무 커서 배율을 '+files[0].scale+'× 로 낮췄습니다','warn');
   }catch(e){
     console.error(e);
@@ -194,6 +195,8 @@ async function boot(){
   refreshAll();
   saveDoc();
   if(freshClip&&S.doc.raw) setTimeout(onFreshText,300);
+  /* 확장 라벨의 프로필 칩에서 왔으면: 그 캐릭터 프로필 창을 바로 연다 */
+  try{ const pn=new URLSearchParams(location.search).get('prof'); if(pn) setTimeout(()=>{ if(typeof openProfile==='function') openProfile(pn); },500); }catch(e){}
   /* 다른 쪽(확장 ↔ 사이트)에서 바뀐 것 */
   Store.onChange(function(items){
     const lib={}; Object.keys(items).forEach(k=>{ if(!/^local:|^clip:/.test(k)) lib[k]=items[k]; });
@@ -202,7 +205,10 @@ async function boot(){
   });
   Store.after=()=>Backup.auto();
   if(!ENV.popup) setTimeout(()=>Backup.visit(),1200);
-  if(ENV.manage){ const g=$$('.grp.fold').find(x=>/확장앱/.test(x.textContent)); if(g){ g.classList.add('open'); g.scrollIntoView(); } }
+  if(ENV.manage){
+    if(/save/.test(location.hash)){ const g=$$('.sv-row')[0]; if(g) g.scrollIntoView({block:'center'}); }
+    else{ const g=$$('.grp.fold').find(x=>/확장앱/.test(x.textContent)); if(g){ g.classList.add('open'); g.scrollIntoView(); } }
+  }
 }
 function wire(){
   $$('#tabs button').forEach(b=>on(b,'click',()=>setTab(b.getAttribute('data-tab'))));
@@ -353,13 +359,24 @@ window.MM={
     return inl.length;
   },
   /* 바로 내보내기 전에: 프로필이 없는 화자가 있는지 */
-  analyze:async function(clip){
+  analyze:async function(clip,o){
     await this.ready;
+    o=o||{};
     const doc=docFromClip(clip), id=clip.theme||Settings.ext.quickTheme||Settings.defaultTheme;
     doc.theme=Themes.exists(id)?id:'novel';
     const th=Themes.eff(doc.theme);
     const sp=docSpeakers(doc,th);
-    return {theme:doc.theme,themeName:th.name,avatar:Themes.usesAvatar(th),missing:sp.filter(s=>s.missing).map(s=>s.name),speakers:sp.map(s=>s.name)};
+    const out={theme:doc.theme,themeName:th.name,avatar:Themes.usesAvatar(th),missing:sp.filter(s=>s.missing).map(s=>s.name),speakers:sp.map(s=>s.name)};
+    /* 확장 라벨의 프로필 줄: 이름 · 색 · 작은 프사 */
+    if(o.chips){
+      out.chips=[];
+      for(const s of sp.slice(0,12)){
+        let av='';
+        if(s.av){ try{ av=await this.thumb(s.av,40); }catch(e){ av=''; } }
+        out.chips.push({name:s.name,color:s.color,av:av,missing:!!s.missing,me:!!s.me,ini:initials(s.name)});
+      }
+    }
+    return out;
   },
   render:async function(clip,o){
     await this.ready;
@@ -375,6 +392,22 @@ window.MM={
     return out;
   },
   reload:async function(){ await loadLibrary(); },
+  /* 확장 바로 내보내기: 관리 화면에서 고른 폴더가 있고 권한이 살아 있으면 거기에 (묻지 않는다 — 안 되면 확장이 다운로드 폴더로) */
+  saveToDir:async function(files,kind){
+    await this.ready;
+    const h=await SaveDir.get(kind==='txt'?'txt':'img'); if(!h) return {ok:false};
+    try{ if(await h.queryPermission({mode:'readwrite'})!=='granted') return {ok:false,reason:'perm',name:h.name}; }catch(e){ return {ok:false}; }
+    try{
+      for(const f of files){ const b=await (await fetch(f.url)).blob(); const n=await SaveDir.uniq(h,safeFile(f.name)); const fh=await h.getFileHandle(n,{create:true}); const w=await fh.createWritable(); await w.write(b); await w.close(); }
+    }catch(e){ return {ok:false,reason:String(e&&e.message||e)}; }
+    return {ok:true,label:'📁 '+h.name};
+  },
+  thumb:async function(url,max){
+    if(!url) return '';
+    const im=await loadImage(url), s=Math.min(1,(max||240)/Math.max(im.naturalWidth||1,im.naturalHeight||1));
+    const c=document.createElement('canvas'); c.width=Math.max(1,Math.round(im.naturalWidth*s)); c.height=Math.max(1,Math.round(im.naturalHeight*s));
+    c.getContext('2d').drawImage(im,0,0,c.width,c.height); return c.toDataURL('image/jpeg',.82);
+  },
   /* 바로 내보내기 전에: 문단 높이를 재서 어디서 나눌 수 있는지 (긴 글이면 나누기 창) */
   /* 문단 열쇠 · 글만(그리지 않는다) — 앱이 글 사이 사진 자리를 고를 때. plan 은 장을 한 번 그려 높이까지 잰다 */
   paras:async function(clip){

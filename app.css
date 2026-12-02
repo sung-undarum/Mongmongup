@@ -1,4 +1,4 @@
-/* 먼백업 — 빌드 1.8.9-c437e47f */
+/* 먼백업 — 빌드 1.9.0-eb6ac3f8 */
 /* ══════════════════════════════════════════════════════════
    먼백업 — 앱 화면: 연회색 바탕 · 반투명 레일 · 12px 라운드.
    용지(발췌 이미지)는 render.css 가 따로 그린다.
@@ -115,6 +115,8 @@ html.dark .tabsw button.on{background:rgba(255,255,255,.16);box-shadow:none}
 .grp-t .sp{flex:1}
 .grp-t small{font-weight:500;color:var(--label);font-size:11px}
 .grp-t .src-meta{margin-right:6px}
+.sv-row{align-items:center;gap:6px}
+.sv-where{font-size:12px;color:var(--ink-2);margin-right:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* 내용 탭 서명 칸: 다른 칸과 같은 글씨 크기 (아이폰은 확대 막으려 16px) */
 #signBox input.tx{font-size:13.5px;height:30px}
 @supports (-webkit-touch-callout:none){ #signBox input.tx{font-size:16px} }

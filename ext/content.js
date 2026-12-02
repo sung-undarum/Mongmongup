@@ -7,6 +7,9 @@
   let host = null, root = null, box = null, hintEl = null, panel = null;
   let cfg = { enabled: true, labels: { quick: true, text: true, edit: true, site: true, range: true }, pick: true, favs: [], quickTheme: '' };
   let clipNow = null, hideT = 0, themeNow = '', breaksNow = null, rng = null;
+  /* 라벨: 맨 위 [이미지 | 텍스트] (처음은 늘 이미지), 이미지에서 고른 ★ 테마, 텍스트의 방제 · 유저 이름 */
+  let tabNow = 'img', themeSel = '', lastRect = null, lastRanged = false, rangeNow = null, profSeq = 0;
+  const meta = { title: '', user: '', typed: {} };
 
   const loadCfg = () => chrome.runtime.sendMessage({ type: 'labels' }).then(r => { if (r) cfg = Object.assign(cfg, r, { labels: Object.assign({}, cfg.labels, r.labels || {}) }); }).catch(() => {});
   loadCfg();
@@ -32,6 +35,22 @@
       'button.th b{color:#ffd43b;font-weight:700}' +
       '.mark{width:20px;height:20px;margin:0 3px 0 4px;background:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAFLUlEQVR42q2Xa4hVVRTHf2ufc+5jRkdnGh9ImqlpPoqMpAyKSMFeSFSC9kCiwiI/SB+CKPRbaF+il0FWRKF9UKIHhuKjyKCSmvA1pimipuZjfM3z3nPP3n1Y53ju3HndCx0Y7pl7z17rv9b/v/97HcE5QcQBPL3DPeuEF2zErVjqAGGQSwBHVZcTjy4R9jv4ZMM8WaffOpFVq5xpvY+6oMQXfo5HbQmicPDIAohAyYJn9NkhgQh4AZgASj1sDh1PbZzPVcE5WbKVr/PNLOy+QMmBEcGUrzXSu9rIQSGChgA6QvCNPjNkG8BisXWj8LsusDW6ysOyeKtbmqnns2InoUBQmdjGyUo2/S5jYOl0uHMM7LkA61qH4KoSiCPMDicodvCiL47lNsTh8IgrTcrtCCHvw/RGmDICxg2DxiyMzsMNwzXY/dfD8Xb45hgMCxQwQ9PhRSEWx3LfwawoREQQEYgsWKvtXjABHpwAExv6xrBO/4zA+GF6X20XBExUAITpvgg54sWFEozIatDnZsBdY3ondGXbwkjK+9h6CIxqQwScq5oNz0+CdZXg7rGaOGOgPkirEukrsos9Sk/Og1lN8PIt8N5eyPngSZVUgKrdOV302GTlOEluRJNXBita2HkKzvfo75FTLbxym8YqRBqvmstPSLEOukINYOkdoLL6wMATk8v6GIO4Z5wK9O098G8XDA/0+yE7IPHe/vGUVlSeryOE749DaPs6YHnsBMS0RnhzLsxuhivF1EMGBWAd1PsKoPViuv8Tem5uVLNxqaGoNioVFa9rysLKObBoinY16agMBCBpc9HCnxfSJADDMzCpoXfCQSuSeK3AM9NgRayL9lA7VEmnX2aT+AaOXunLe/n2sw7aemBkVrUw0FmRWPa946A5B18dhRMdujbnp1vVlO/zbAygrae395ffn+uGt1pSTQymsYSSGU3wxhxYPVfpLJRUa70AEHfgUgF+P5eCqqxqVB5evR3q/KHpuEaJU8BNOXhyamxY9APAxVvsh39SH+ivqlF5arskpetk+wAiTCrO+3DoMvxxXlH252iuhtyJm17sgQ/3w/rD6p7W9QOgvG2bjgxsItUeOonq24uwugW+O5aeF/12IEFc58PBS7DtpAaIXG0dd3FyT+BUJ6zcDUcuQ3N+EB/oD8SGw3C2SwNVe8IlLfcEdp+F13+FE+16vpRslQAST+gowgf74uQyNPeJcEMLn/8Fa1qgu6S6GqiLpj/+EzerD2BvG3zUmtryQImTtfvb4LVfYNNRNRx/iKPZr6y8M9RPTxR5yeqU1J8rJv+beEL+8m8dzXAwIlOddvyKYZFlM3XU/um0VvPIRFg2K61eykAknwcuassPXtIjWGoQ7jUAyTw4eQTcNBLmj4djV/UgKjelth64Lqc8+wa2n4R390LWS6uuYSTDOCgk5YiocH47qz9Oaki5PdOpglyxS1UdGK1+ywm9z3m1b1cg8gUOeAGzSwVc1mDOdSuPd4zWJ853w7fH4OczcLWoVa9pgYU36ul2vF3FVktyB9bLQFTkkC+w1gR8TEHfigIDgaQj2Tt7dEZoyurc72JQa/dpZ+r82loeI4j8DEFUZK2scs4c3sLm/Cge6D5PyQnGGMzjk7TCXaf7moiUDR62lsodDkdU14zf3cbOqVkWCM7Jou00ZIQNXo6HbFFfTjtD3Q15r7bDZ9CXgAC8DIQFtoUhizcu4JKUv54v2eFe8oTnrWWmsWQciP1/sjsxhOLRiuPT9fN4H8ThnPwHhEEwQT0eW84AAAAASUVORK5CYII=) center/contain no-repeat}' +
       '.msg{padding:6px 8px;font-weight:500;line-height:1.45;max-width:300px}' +
+      /* 여러 줄 라벨 */
+      '.bar.lb{flex-direction:column;align-items:stretch;gap:5px;padding:6px;width:min(410px,calc(100vw - 16px))}' +
+      '.r{display:flex;flex-wrap:wrap;gap:4px;align-items:center;min-width:0}.r .sp{flex:1 1 auto}' +
+      '.tabs{display:inline-flex;gap:2px;padding:2px;border-radius:9px;background:rgba(255,255,255,.1)}' +
+      '.tabs button{height:24px;padding:0 12px;border-radius:7px;color:#c7c7cc;font-size:12px}.tabs button.on{background:#3a3a40;color:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3)}' +
+      '.lab{font-size:11px;color:#a1a1aa;font-weight:600;margin:0 2px 0 4px;white-space:nowrap}' +
+      '.chip{height:24px;padding:0 9px;border-radius:99px;background:rgba(255,255,255,.1);font-size:11.5px;font-weight:600}.chip:hover{background:rgba(255,255,255,.2)}' +
+      '.chip.on{background:rgba(10,132,255,.28);box-shadow:inset 0 0 0 1.5px #0a84ff}.chip b{color:#ffd43b;font-weight:700}' +
+      '.who{height:24px;padding:0 9px 0 3px;border-radius:99px;background:rgba(255,255,255,.1);font-size:11.5px;font-weight:600;gap:5px}.who:hover{background:rgba(255,255,255,.2)}' +
+      '.who img,.who i{width:18px;height:18px;border-radius:99px;flex:0 0 18px;object-fit:cover;display:grid;place-items:center;font-style:normal;font-size:9px;color:#fff}' +
+      '.who.miss i{box-shadow:inset 0 0 0 1.2px rgba(255,255,255,.55);background:transparent!important;color:#c7c7cc}' +
+      '.dim2{font-size:11px;color:#8e8e93;font-weight:500;padding:0 4px}' +
+      '.inp{all:unset;box-sizing:border-box;height:26px;padding:0 8px;border-radius:7px;background:rgba(255,255,255,.1);color:#fff;font:500 12px/26px -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;min-width:0;flex:1 1 90px;cursor:text}' +
+      '.inp:focus{box-shadow:inset 0 0 0 1.5px #0a84ff}.inp::placeholder{color:#8e8e93}' +
+      '.saved{display:flex;gap:10px;align-items:center;padding:4px;font-weight:500;line-height:1.45}.saved small{color:#a1a1aa;font-size:11px}.saved small.warn{color:#ffd43b}' +
+      '.shot{display:block;max-width:120px;max-height:150px;border-radius:6px;box-shadow:0 0 0 1px rgba(255,255,255,.15)}' +
       '.msg b{font-weight:700}' +
       '.sep{width:1px;height:18px;background:rgba(255,255,255,.2);margin:0 2px}' +
       /* 범위 지정 안내 */
@@ -61,9 +80,9 @@
       '</style><div class="bar" hidden></div>';
     box = root.querySelector('.bar');
     (document.documentElement || document.body).appendChild(host);
-    box.addEventListener('mousedown', e => e.preventDefault());   /* 라벨을 눌러도 선택이 풀리지 않게 */
+    box.addEventListener('mousedown', e => { const t = e.composedPath()[0]; if (t && t.tagName === 'INPUT') return; e.preventDefault(); });   /* 라벨을 눌러도 선택이 풀리지 않게 (입력 칸만 빼고) */
   }
-  function hide() { if (box) box.hidden = true; clipNow = null; themeNow = ''; breaksNow = null; clearHL(); }
+  function hide() { if (box) { box.hidden = true; box.className = 'bar'; } clipNow = null; themeNow = ''; breaksNow = null; rangeNow = null; clearHL(); }
   function place(rect) {
     const bw = box.offsetWidth || 300, bh = box.offsetHeight || 40;
     let x = Math.min(Math.max(8, rect.right - bw), innerWidth - bw - 8);
@@ -76,19 +95,95 @@
     b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); fn(); });
     return b;
   }
-  function show(rect, ranged) {
+  function row(cls) { const r = document.createElement('div'); r.className = 'r' + (cls ? ' ' + cls : ''); box.appendChild(r); return r; }
+  function el2(tag, cls, html) { const n = document.createElement(tag); if (cls) n.className = cls; if (html != null) n.innerHTML = html; return n; }
+  function show(rect, ranged, keepTab) {
     ui();
-    box.innerHTML = '';
-    const m = document.createElement('span'); m.className = 'mark'; box.appendChild(m);
-    const L = cfg.labels || {};
-    if (L.quick !== false) box.appendChild(btn('바로 내보내기', () => pickOrQuick(), 'pri'));
-    if (L.text !== false) box.appendChild(btn('텍스트 발췌', () => send('text')));
-    if (L.edit !== false) box.appendChild(btn('발췌 이미지 편집', () => send('edit')));
-    if (L.site !== false) box.appendChild(btn('발췌짤 사이트로', () => send('open-site')));
-    if (L.range !== false) { const s = document.createElement('span'); s.className = 'sep'; box.appendChild(s); box.appendChild(btn(ranged ? '다시 지정' : '범위 지정', rangeBegin)); }
-    box.appendChild(btn('✕', hide, 'x'));
+    if (!keepTab) tabNow = 'img';
+    clearTimeout(hideT);   /* 앞서 띄운 알림의 ‘잠시 뒤 닫기’ 가 새 라벨을 닫지 않게 */
+    lastRect = rect; lastRanged = !!ranged;
+    box.innerHTML = ''; box.className = 'bar lb';
+    /* 맨 위: [이미지 | 텍스트] */
+    const top = row();
+    top.appendChild(el2('span', 'mark'));
+    const tabs = el2('span', 'tabs');
+    [['img', '이미지'], ['txt', '텍스트']].forEach(t => tabs.appendChild(btn(t[1], () => { if (tabNow === t[0]) return; clipNow = clipNow || capture(); tabNow = t[0]; show(lastRect, lastRanged, true); }, tabNow === t[0] ? 'on' : '')));
+    top.appendChild(tabs);
+    top.appendChild(el2('span', 'sp'));
+    top.appendChild(btn('✕', hide, 'x'));
+    if (tabNow === 'img') imgRows(ranged); else txtRows(ranged);
     box.hidden = false;
     place(rect);
+  }
+  /* 이미지: ★ 테마 고르기 · 글에서 찾은 프로필(누르면 고치기) · 내보내기 */
+  function imgRows(ranged) {
+    const L = cfg.labels || {}, favs = (cfg.pick !== false && cfg.favs) || [];
+    if (!themeSel || !favs.some(f => f.id === themeSel)) themeSel = favs.some(f => f.id === cfg.quickTheme) ? cfg.quickTheme : (favs[0] ? favs[0].id : '');
+    if (favs.length > 1) {
+      const r = row(); r.appendChild(el2('span', 'lab', '테마'));
+      favs.forEach(f => { const c = btn('', () => { themeSel = f.id; show(lastRect, lastRanged, true); }, 'chip' + (f.id === themeSel ? ' on' : '')); c.innerHTML = '<b>★</b> ' + esc(f.name); r.appendChild(c); });
+    }
+    const pr = row(); pr.appendChild(el2('span', 'lab', '프로필')); pr.appendChild(el2('span', 'dim2', '읽는 중…'));
+    loadProfiles(pr);
+    const a = row();
+    if (L.quick !== false) a.appendChild(btn('바로 내보내기', () => { themeNow = themeSel; breaksNow = null; quick(); }, 'pri'));
+    if (L.edit !== false) a.appendChild(btn('편집', () => send('edit', { theme: themeSel })));
+    if (L.site !== false) a.appendChild(btn('사이트로', () => send('open-site', { theme: themeSel })));
+    if (L.range !== false) { a.appendChild(el2('span', 'sep')); a.appendChild(btn(ranged ? '다시 지정' : '범위 지정', rangeBegin)); }
+  }
+  async function loadProfiles(r) {
+    const seq = ++profSeq, clip = clipNow || capture();
+    if (!clip) { r.lastChild.textContent = '고른 글이 없습니다'; return; }
+    clipNow = clip;
+    let a = null;
+    try { a = await chrome.runtime.sendMessage({ type: 'analyze', clip, theme: themeSel }); } catch (e) { a = null; }
+    if (seq !== profSeq || !r.isConnected) return;
+    r.lastChild.remove();
+    const chips = (a && a.chips) || [];
+    if (!chips.length) { r.appendChild(el2('span', 'dim2', a && a.error ? '읽지 못했습니다' : '글에서 찾은 화자가 없습니다')); return; }
+    chips.slice(0, 8).forEach(c => {
+      const miss = a.avatar && c.missing;
+      const b = btn('', () => send('edit', { theme: themeSel, prof: c.name }), 'who' + (miss ? ' miss' : ''));
+      b.innerHTML = (c.av ? '<img alt="" src="' + c.av + '">' : '<i style="background:' + esc(c.color || '#636366') + '">' + esc(c.ini || '') + '</i>') + esc(c.name);
+      b.title = c.name + (miss ? ' — 프로필 사진 없음' : '') + ' · 눌러서 프로필 고치기';
+      r.appendChild(b);
+    });
+    if (chips.length > 8) r.appendChild(el2('span', 'dim2', '외 ' + (chips.length - 8)));
+  }
+  /* 텍스트: 방제 · 유저 이름을 채워 텍스트 발췌기로 */
+  function txtRows(ranged) {
+    const L = cfg.labels || {};
+    const mk = (k, ph) => {
+      const i = document.createElement('input'); i.className = 'inp'; i.placeholder = ph; i.value = meta[k] || ''; i.dataset.k = k;
+      i.addEventListener('input', () => { meta[k] = i.value; meta.typed[k] = true; });
+      ['keydown', 'keyup', 'keypress'].forEach(ev => i.addEventListener(ev, e => { e.stopPropagation(); if (ev === 'keydown' && e.key === 'Enter') sendText(); }));
+      return i;
+    };
+    const r1 = row(); r1.appendChild(el2('span', 'lab', '방제')); r1.appendChild(mk('title', '방 제목'));
+    const r2 = row(); r2.appendChild(el2('span', 'lab', '유저')); r2.appendChild(mk('user', '내 이름 (유저)'));
+    const a = row();
+    if (L.text !== false) a.appendChild(btn('텍스트 발췌기로', sendText, 'pri'));
+    if (L.range !== false) { a.appendChild(el2('span', 'sep')); a.appendChild(btn(ranged ? '다시 지정' : '범위 지정', rangeBegin)); }
+    loadMeta();
+  }
+  function fillMeta() { if (!box) return; box.querySelectorAll('input.inp').forEach(i => { const k = i.dataset.k; if (!meta.typed[k] && document.activeElement !== host) i.value = meta[k] || ''; }); }
+  async function loadMeta() {
+    const m = await pageMeta().catch(() => ({}));
+    if (!meta.typed.title && m.title) meta.title = m.title;
+    if (!meta.typed.user && m.user) meta.user = m.user;
+    fillMeta();
+  }
+  async function sendText() {
+    const base = clipNow || capture();
+    if (!base) { hide(); return; }
+    const clip = Object.assign({}, base);
+    const crack = rangeNow && crackHtml(rangeNow, meta.title || base.title);
+    if (crack) clip.html = crack;
+    clip.title = (meta.title || base.title || '').trim();
+    clip.user = (meta.user || '').trim();
+    try { if (clip.user) await chrome.runtime.sendMessage({ type: 'txmeta-set', host: location.hostname, user: clip.user }); } catch (e) { }
+    clipNow = clip;
+    send('text');
   }
   function note(html, buttons, ms) {
     ui();
@@ -102,14 +197,62 @@
   function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
   /* 고른 글 → 표시 글 (기울임 = *지문*, 굵게 = **…**, 문단 = 줄바꿈) + 서식째 HTML (텍스트 발췌가 응답 · 화자를 나눌 때 씀) */
+  /* 줄바꿈: 화면에 보이는 것만 남긴다.
+     글자 노드의 \n 은 white-space 가 pre · pre-wrap · pre-line 일 때만 진짜 줄바꿈이고,
+     보통 문단 안의 \n(소스 줄맞춤)은 띄어쓰기 — 그대로 넘기면 한 문장이 두 줄로 쪼개진다 */
+  const nlCache = new WeakMap();
+  function keepNL(t) {
+    const p = t.parentElement; if (!p) return false;
+    if (nlCache.has(p)) return nlCache.get(p);
+    let v = false;
+    try { const cs = getComputedStyle(p); v = /^(preserve|preserve-breaks|break-spaces)$/.test(cs.whiteSpaceCollapse || '') || /^(pre|pre-wrap|pre-line|break-spaces)$/.test(cs.whiteSpace || ''); } catch (e) { v = false; }
+    nlCache.set(p, v); return v;
+  }
+  /* 범위에 걸린 원본 글자 노드들(문서 순서) — 복제본의 글자 노드와 하나씩 짝이 맞는다 */
+  function nlMap(range) {
+    const out = [];
+    try {
+      const root = range.commonAncestorContainer;
+      if (root.nodeType === 3) return [keepNL(root)];
+      const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let t = w.nextNode(); t; t = w.nextNode()) if (range.intersectsNode(t)) out.push(keepNL(t));
+    } catch (e) { return null; }
+    return out;
+  }
+  function fixNL(frag, map) {
+    const w = document.createTreeWalker(frag, NodeFilter.SHOW_TEXT), ts = [];
+    for (let t = w.nextNode(); t; t = w.nextNode()) ts.push(t);
+    const ok = !!map && map.length === ts.length;
+    ts.forEach((t, i) => {
+      const v = t.nodeValue; if (!/[\r\n]/.test(v)) return;
+      t.nodeValue = ok && map[i] ? v.replace(/\r\n?/g, '\n') : v.replace(/[ \t]*[\r\n]+[ \t]*/g, ' ');
+    });
+  }
+  /* 고른 범위의 처음 · 끝에 걸린 빈 문단 · 빈 줄(앞 문단 끝에서 시작했거나 다음 문단 첫머리에서 끝난 경우) */
+  function trimEdges(el) {
+    const empty = n => n.nodeType === 3 ? !n.nodeValue.trim() : n.nodeType === 1 ? (n.tagName === 'BR' || (!n.textContent.trim() && !n.querySelector('img,br,hr'))) : true;
+    for (const side of ['firstChild', 'lastChild']) {
+      let host = el;
+      for (let d = 0; host && d < 12; d++) {
+        while (host[side] && empty(host[side]) && !(host[side].nodeType === 1 && /^(IMG|HR)$/.test(host[side].tagName))) host[side].remove();
+        const c = host[side];
+        if (!c) break;
+        if (c.nodeType === 3) { c.nodeValue = side === 'firstChild' ? c.nodeValue.replace(/^\s+/, '') : c.nodeValue.replace(/\s+$/, ''); break; }
+        host = c;
+      }
+    }
+  }
   function capture() {
     const sel = getSelection();
     if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
     const div = document.createElement('div');
-    for (let i = 0; i < sel.rangeCount; i++) div.appendChild(sel.getRangeAt(i).cloneContents());
+    let map = [];
+    for (let i = 0; i < sel.rangeCount; i++) { const r = sel.getRangeAt(i); const m = nlMap(r); map = map && m ? map.concat(m) : null; div.appendChild(r.cloneContents()); }
+    fixNL(div, map);
+    try { rangeNow = sel.getRangeAt(0).cloneRange(); } catch (e) { rangeNow = null; }
     let out = '';
     (function walk(n) {
-      if (n.nodeType === 3) { out += n.nodeValue.replace(/[ \t\r\n]+/g, ' '); return; }
+      if (n.nodeType === 3) { out += n.nodeValue.replace(/[ \t]+/g, ' '); return; }
       if (n.nodeType !== 1) return;
       const t = n.tagName;
       if (/^(SCRIPT|STYLE|BUTTON|SVG|NOSCRIPT|TEXTAREA|INPUT|MM-MONGMONGUP)$/.test(t)) return;
@@ -141,26 +284,84 @@
     return { text, html, title: document.title.replace(/\s*[|·\-–—]\s*[^|·\-–—]*$/, '').trim() || document.title, url: location.href };
   }
 
+  /* ---------- 방제 · 유저 이름 ----------
+     wrtn 채팅: 방 정보(사이트가 쓰는 것과 같은 요청 · 같은 토큰 쿠키)의 제목 · 내 프로필 이름, 안 되면 문서 제목.
+     다른 사이트: 문서 제목에서 사이트 이름을 뗀 것. 유저 이름은 이 사이트에서 마지막으로 쓴 이름 */
+  const isCrack = /(^|\.)wrtn\.ai$/.test(location.hostname);
+  function cookie(n) { const m = String(document.cookie || '').match(new RegExp('(?:^|;\\s*)' + n + '=([^;]*)')); if (!m) return ''; try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; } }
+  function crackRoute() {
+    const p = String(location.pathname || ''); let m;
+    if ((m = p.match(/^\/stories\/([^/]+)\/episodes\/([^/?#]+)/))) return { id: m[2], chat: '/v3/chats/' + m[2] };
+    if ((m = p.match(/^\/characters\/([^/]+)\/chats\/([^/?#]+)/))) return { id: m[2], chat: '/character-chats/' + m[2] };
+    if ((m = p.match(/^\/u\/([^/]+)\/c\/([^/?#]+)/))) return { id: m[2], chat: '/v3/chats/' + m[2] };
+    return null;
+  }
+  const crackInfo = {};
+  async function crackChat(r) {
+    if (crackInfo[r.id]) return crackInfo[r.id];
+    const h = { 'wrtn-locale': 'ko-KR' }, a = cookie('access_token'), rf = cookie('refresh_token');
+    if (a) h.Authorization = 'Bearer ' + a; if (rf) h.Refresh = rf;
+    const res = await fetch('https://crack-api.wrtn.ai/character-chat' + r.chat, { headers: h, credentials: 'include' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const b = await res.json(); const o = b && typeof b === 'object' && 'data' in b ? b.data : b;
+    return (crackInfo[r.id] = o || {});
+  }
+  function docTitle() {
+    const t = String(document.title || '').replace(/\s*[|·\-–—]\s*(\uD06C\uB799|crack|wrtn|\uB93C\uD2BC)\s*$/i, '').replace(/\s*[|·\-–—]\s*[^|·\-–—]{1,20}$/, '').trim();
+    return /^(\uD06C\uB799|crack)$/i.test(t) ? '' : t;
+  }
+  async function pageMeta() {
+    const out = { title: docTitle(), user: '' };
+    try { const r = await chrome.runtime.sendMessage({ type: 'txmeta-get', host: location.hostname }); if (r && r.user) out.user = r.user; } catch (e) { }
+    if (isCrack) {
+      const r = crackRoute();
+      if (r) {
+        try {
+          const o = await crackChat(r);
+          const t = String(o.title || (o.story && o.story.name) || (o.character && o.character.name) || o.name || '').trim();
+          const u = String((o.chatProfile && o.chatProfile.name) || (o.userChatProfile && o.userChatProfile.name) || (o.profile && o.profile.name) || '').trim();
+          if (!out.title && t) out.title = t;
+          if (u) out.user = u;
+        } catch (e) { /* 방 정보를 못 받아도 문서 제목으로 */ }
+      }
+    }
+    return out;
+  }
+  /* wrtn 채팅: 고른 범위에 걸친 메시지마다 한 덩어리(유저 / 캐릭터) — 메시지끼리 붙지 않고, 처음 · 끝 메시지는 고른 곳까지만.
+     텍스트 발췌기가 덩어리마다 화자를 나눈다 */
+  function crackHtml(range, title) {
+    if (!isCrack || !range) return '';
+    let nodes = [];
+    try { nodes = Array.from(document.querySelectorAll('[data-search-message-id]')).filter(n => { const id = n.getAttribute('data-search-message-id') || ''; return id && !/^(temp|error-message)/.test(id) && !(n.parentElement && n.parentElement.closest('[data-search-message-id]')); }); } catch (e) { return ''; }
+    const picked = nodes.filter(n => { try { return range.intersectsNode(n); } catch (e) { return false; } });
+    if (!picked.length) return '';
+    const out = [];
+    picked.forEach((n, i) => {
+      const r = document.createRange(); r.selectNodeContents(n);
+      try {
+        if (range.compareBoundaryPoints(Range.START_TO_START, r) > 0) r.setStart(range.startContainer, range.startOffset);
+        if (range.compareBoundaryPoints(Range.END_TO_END, r) < 0) r.setEnd(range.endContainer, range.endOffset);
+      } catch (e) { }
+      const m = nlMap(r);
+      const d = document.createElement('div'); d.appendChild(r.cloneContents());
+      fixNL(d, m);
+      d.querySelectorAll('script,style,noscript,template,svg,canvas,iframe,video,audio,input,textarea,select,button,[role=button],[data-search-ignore],img,mm-mongmongup').forEach(x => x.remove());
+      d.querySelectorAll('details').forEach(x => x.setAttribute('open', ''));
+      d.querySelectorAll('[hidden],[aria-hidden]').forEach(x => { x.removeAttribute('hidden'); x.removeAttribute('aria-hidden'); });
+      trimEdges(d);
+      if (!d.textContent.replace(/\s+/g, '')) return;
+      const owner = /(^|\s)items-end(\s|$)/.test(String(n.className || '')) ? 'user' : 'character';
+      out.push('<div class="rofan-block" data-block-id="selected-' + i + '-' + owner + '" data-owner="' + owner + '" data-kind="html">' + d.innerHTML + '</div>');
+    });
+    if (!out.length) return '';
+    return '<main data-rofan-export="selection-dom"><h1>' + esc(title || '') + '</h1>' + out.join('') + '</main>';
+  }
+
   async function send(type, extra) {
     const clip = clipNow || capture();
     if (!clip) { hide(); return; }
     try { await chrome.runtime.sendMessage(Object.assign({ type, clip }, extra || {})); } catch (e) { note('확장앱과 연결이 끊겼습니다. 페이지를 새로 고쳐 주세요.', [], 3500); return; }
     hide();
-  }
-  /* ★ 테마가 둘 이상이면 먼저 고른다 */
-  function pickOrQuick() {
-    const favs = (cfg.pick !== false && cfg.favs) || [];
-    const clip = clipNow || capture();
-    if (!clip) { hide(); return; }
-    clipNow = clip; breaksNow = null;
-    if (favs.length < 2) { themeNow = favs.length === 1 ? favs[0].id : ''; quick(); return; }
-    const bs = favs.map(f => {
-      const b = btn('', () => { themeNow = f.id; quick(); }, 'th' + (f.id === cfg.quickTheme ? ' def' : ''));
-      b.innerHTML = '<b>★</b>' + esc(f.name);
-      return b;
-    });
-    bs.push(btn('✕', hide, 'x'));
-    note('어느 테마로?', bs);
   }
   async function quick(noMissing) {
     const clip = clipNow || capture();
@@ -187,7 +388,11 @@
       return;
     }
     if (r && r.error) { note('만들지 못했습니다 — ' + esc(r.error), [btn('✕', hide, 'x')], 6000); return; }
-    note('저장했습니다' + (r && r.n > 1 ? ' (' + r.n + '장)' : '') + ' · 다운로드 폴더의 먼백업', [], 2600);
+    /* 작게 미리보기 — 이렇게 저장됐습니다 */
+    note('<div class="saved">' + (r && r.thumb ? '<img class="shot" alt="" src="' + r.thumb + '">' : '') +
+      '<span>이렇게 저장했습니다' + (r && r.n > 1 ? ' (' + r.n + '장 중 첫 장)' : '') + '<br><small>' + esc((r && r.where) || '다운로드/먼백업_이미지') + (r && r.w ? ' · ' + r.w + '×' + r.h : '') + '</small>' +
+      (r && r.dirPerm ? '<br><small class="warn">고른 폴더(' + esc(r.dirPerm) + ')에 쓸 권한이 끊겨 다운로드 폴더에 저장했습니다</small>' : '') + '</span></div>',
+      (r && r.dirPerm ? [btn('폴더 다시 잇기', () => { try { chrome.runtime.sendMessage({ type: 'open-manage' }); } catch (e) { } hide(); })] : []).concat([btn('✕', hide, 'x')]), r && r.dirPerm ? 15000 : 8000);
     clipNow = null; themeNow = ''; breaksNow = null; clearHL();
   }
 
@@ -284,7 +489,7 @@
     hintEl.hidden = false;
   }
   function rangeBegin() {
-    const sel = getSelection(); if (sel) sel.removeAllRanges();
+    const sel = getSelection(); if (sel) sel.removeAllRanges(); rangeNow = null;
     box && (box.hidden = true); clipNow = null; clearHL();
     rng = { step: 1, start: null };
     hint('<b>시작할 곳</b>을 드래그하거나 누르세요 <i>· 스크롤해도 됩니다 · Esc 그만두기</i>');
@@ -333,7 +538,7 @@
       if (!clipNow) { note('고른 곳에 글이 없습니다', [], 2400); return; }
       const rc = r.getClientRects(), last = rc[rc.length - 1] || { left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY };
       const saved = clipNow;
-      show({ left: last.left, right: Math.min(innerWidth - 8, last.right), top: Math.max(0, Math.min(innerHeight - 60, last.top)), bottom: Math.max(40, Math.min(innerHeight - 50, last.bottom)) }, true);
+      show({ left: last.left, right: Math.min(innerWidth - 8, last.right), top: Math.max(0, Math.min(innerHeight - 60, last.top)), bottom: Math.max(40, Math.min(innerHeight - 50, last.bottom)) }, true, true);   /* 고르던 탭 그대로 */
       clipNow = saved;
       const m = box.querySelector('.mark'); if (m) m.title = clipNow.text.length.toLocaleString() + '자';
     } catch (e3) { rangeEnd(); note('범위를 잡지 못했습니다 — 다시 해 주세요', [], 2600); }
