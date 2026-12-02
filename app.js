@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.8.6-c3bffbe5 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.8.9-c437e47f (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.8.6-c3bffbe5';
+const VERSION='1.8.9-c437e47f';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -103,6 +103,8 @@ const ICONS={
   copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
   flip:'<path d="M12 3v18M8 7L3 12l5 5zM16 7l5 5-5 5z"/>',
   trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  grad:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 4v16"/><path d="M12.2 4v16" stroke-opacity=".6"/><path d="M15.8 4v16" stroke-opacity=".3"/>',
+  mono:'<circle cx="12" cy="12" r="8.2"/><path d="M12 3.8a8.2 8.2 0 0 1 0 16.4z" fill="currentColor" stroke="none"/>',
   folder:'<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.2h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
   grid:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/>',
   save:'<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
@@ -6014,6 +6016,8 @@ function paneContent(){
   g.body.appendChild(box);
   p.appendChild(g);
 
+  p.appendChild(signBox());
+
   const g2=UI.grp('읽는 방법',{fold:true,key:'read'});
   const pr=doc.parse;
   const setP=(k,v)=>{ change(d=>{ d.parse[k]=v; }); Set_.set('parse.'+k,v); paneContentList(); };
@@ -6074,6 +6078,24 @@ function learnBox(){
   paintRules();
   return w;
 }
+/* 서명: 꾸미기 → 제목 · 서명과 같은 값(서명 켜기 · 서명 글은 이 테마, 제작자는 모든 테마) — 한쪽에서 바꾸면 다른 쪽도 맞춘다 */
+function signBox(){
+  const th=TH();
+  const g=UI.grp('서명 <span class="sp"></span><small>'+(th.sign.show?'켜짐':'꺼짐')+' · 꾸미기와 같은 값</small>');
+  g.id='signBox';
+  const after=()=>{ scheduleRender(); stySums(); if(typeof paneStyle==='function'&&$('#paneStyle')&&$('#paneStyle').childNodes.length) refreshPanes(['style']); };
+  UI.form([{p:'sign.show',l:'서명 넣기',t:'toggle'}],ovGet,function(pp,v,live){ ovSet(pp,v,live); if(!live){ signBoxRefresh(); after(); } },g.body);
+  if(th.sign.show){
+    UI.form([{p:'sign.text',l:'서명 글',t:'text',ph:'{캐릭터} | {제작자}'}],ovGet,function(pp,v,live){ ovSet(pp,v,live); after(); },g.body);
+    const au=UI.text(Settings.author||'',v=>{ if(v.trim()===(Settings.author||'')) return; Set_.set('author',v.trim()); after(); },{ph:'내 이름 (예: 몽몽)'});
+    on(au,'input',debounce(()=>{ if(au.value.trim()===(Settings.author||'')) return; Set_.set('author',au.value.trim()); scheduleRender(); stySums(); },350));   /* 쓰는 동안에도 미리보기에 */
+    g.body.appendChild(UI.fld('제작자',au,
+      {hint:'{캐릭터}는 글에서 읽은 이름, {제작자}는 이 이름. 비어 있는 쪽은 빠집니다. 자리 · 크기는 꾸미기 → 제목 · 서명에서.'}));
+  }
+  return g;
+}
+/* 꾸미기 쪽에서 바뀌면 내용 탭의 서명 칸만 다시 (붙여넣은 글 칸은 그대로) */
+function signBoxRefresh(){ const old=$('#signBox'); if(!old) return; const n=signBox(); old.replaceWith(n); }
 /* 붙여넣은 글 되돌리기: 글을 통째로 바꾸기 전(지우기 · 붙여넣기 · 파일 열기 · 예시 · 새로 시작)의 글과 그 글에 딸린 표시를 쌓아 둔다 */
 const SrcUndo=[];
 function srcSnap(){
@@ -6219,12 +6241,22 @@ const BG_PRESETS=[['#ffffff','백색'],['#f8f4ea','미색'],['#2b2c30','어두�
 const OVL_PRESETS=[['#ffffff','흰색'],['#111111','검정'],['#8a8a8e','회색'],['#f8f4ea','미색']];
 const OVL_GRAYS=[['#ffffff','흰색'],['#d6d6d6','밝은 회색'],['#8a8a8a','회색'],['#3a3a3a','어두운 회색'],['#111111','검정']];
 function bgKind(th){ return th.layout==='chat'?'chat':th.layout==='memo'?'memo':th.bg.type==='photo'?'ovl':'bg'; }
+/* 위 줄이 두 줄을 넘으면: 먼저 간격 · 글씨를 줄이고, 그래도 넘치면 ‘사진 변경’ 을 아이콘만 (좁은 폰) */
+function bgRows(b){ const ys=new Set(); Array.from(b.children).forEach(n=>{ if(n.offsetParent) ys.add(n.offsetTop); }); return ys.size; }
+function bgFit(b){
+  if(!b||b.hidden) return;
+  b.classList.remove('tight','tighter');
+  if(bgRows(b)<=2) return;
+  b.classList.add('tight'); if(bgRows(b)<=2) return;
+  b.classList.add('tighter');
+}
+on(window,'resize',debounce(()=>bgFit($('#bgBar')),150));
 function bgBar(){
   const b=$('#bgBar'); if(!b) return;
   b.innerHTML='';
   if(!S.doc||!S.doc.raw.trim()){ b.hidden=true; return; }
   b.hidden=false;
-  setTimeout(()=>{ if(typeof dockPlace==='function') dockPlace(); },0);
+  setTimeout(()=>{ if(typeof dockPlace==='function') dockPlace(); bgFit(b); },0);
   const th=TH(), kind=bgKind(th);
   const gray=kind==='ovl'&&(th.box.auto==='region'||/thresh|mono/.test(th.bg.photo.filter));
   const dot=el('button','bgdot'+(S.ui.bgOpen&&S.ui.bgOpen!=='box'?' on':''));
@@ -6261,32 +6293,53 @@ function bgBar(){
   on(rp,'click',()=>{ if(S.ui.pageEdit){ S.ui.pageEdit=false; Preview.overlays(); Preview.under(); bgBar(); } else openPageEdit(); });
   b.appendChild(rp);
   /* 사진이 들어가는 테마: 사진 변경 (기본 사진이 있는 테마는 되돌리기도) */
-  const slots=Themes.slots(th);
+  const slots=Themes.slots(th); let resetPh=null;
   if(slots.length){
-    const pb=el('button','bgdot pic','<i>'+ico('img')+'</i><span>사진 변경</span>');
+    const pb=el('button','bgdot pic photo','<i>'+ico('img')+'</i><span>사진 변경</span>'); pb.title='사진 변경'; pb.setAttribute('aria-label','사진 변경');
     on(pb,'click',()=>changePhoto());
     b.appendChild(pb);
-    if(themePhoto(S.doc,th.id)&&th.sampleImg){ const rb=el('button','bgdot txt','기본 사진'); rb.title='이 테마의 기본 사진으로 되돌리기'; on(rb,'click',()=>resetPhoto()); b.appendChild(rb); }
+    if(themePhoto(S.doc,th.id)&&th.sampleImg){ const rb=el('button','bgdot txt','기본 사진'); rb.title='이 테마의 기본 사진으로 되돌리기'; on(rb,'click',()=>resetPhoto()); resetPh=rb; }   /* 자리는 ‘기본 설정’ 옆 (아래에서 붙임) */
   }
   /* 사진 창(테마 것 · 더한 것)이 있으면: 그라데이션 얹기 켜고 끄기 */
   const pans=(th.panels||[]).map(p=>({fade:docPhoto(S.doc,S.doc.theme,p.slot).fade||p.fade})).concat((S.doc.panels||[]).map(p=>({fade:p.fade})));
   if(pans.length){
+    /* 글자 대신 아이콘 켜고 끄기 — 막대가 두 줄을 넘지 않게 */
     const onF=pans.every(p=>p.fade&&p.fade!=='none');
-    b.appendChild(tgl('그라데이션',onF,()=>{
+    /* 두 아이콘은 한 묶음 — 줄이 넘어갈 때 갈라지지 않게 */
+    const pair=el('span','bg-pair'); b.appendChild(pair);
+    pair.appendChild(tgi('grad','그라데이션',onF,()=>{
       const v=onF?'none':'end';
       change(d=>{ d.photoAdj=d.photoAdj||{}; (th.panels||[]).forEach(p=>{ const k=photoAdjKey(d.theme,p.slot); d.photoAdj[k]=Object.assign({},d.photoAdj[k]||{},{fade:v}); }); (d.panels||[]).forEach(p=>{ p.fade=v; if(v!=='none'&&!p.fadeSize) p.fadeSize=45; }); });
       bgBar();
     },'사진 창 안쪽 가장자리를 바탕으로 번지게'));
+    /* 흑백: 테마의 사진 효과(반쪽 사진은 흑백)를 끄고 켠다 */
+    const effs=(th.panels||[]).map(p=>docPhoto(S.doc,S.doc.theme,p.slot).filter||p.filter||'none').concat((S.doc.panels||[]).map(p=>p.filter||'none'));
+    const onM=effs.every(f=>f&&f!=='none');
+    pair.appendChild(tgi('mono','흑백',onM,()=>{
+      change(d=>{
+        d.photoAdj=d.photoAdj||{};
+        (th.panels||[]).forEach(p=>{
+          const k=photoAdjKey(d.theme,p.slot), base=p.filter||'none', want=onM?'none':(base!=='none'?base:'mono');
+          const a=Object.assign({},d.photoAdj[k]||{}); if(want===base) delete a.filter; else a.filter=want; d.photoAdj[k]=a;
+        });
+        (d.panels||[]).forEach(p=>{ p.filter=onM?'none':'mono'; });
+      });
+      bgBar();
+    },'사진 창 흑백 켜고 끄기'));
   }
   /* 테두리: PC통신은 바깥 창, 테두리 테마는 선 */
   const T=th.term||{};
   if(T.on||T.frame||T.win) b.appendChild(tgl('테두리',!!T.win,()=>{ setOv('term.win',!T.win); bgBar(); },'옛 창틀 켜고 끄기'));
   else if(S.doc.theme==='frame'||th.frame.on) b.appendChild(tgl('테두리',!!th.frame.on,()=>{ setOv('frame.on',!th.frame.on); bgBar(); },'테두리 선 켜고 끄기'));
+  /* 되돌리기 둘은 끝에 나란히: 기본 사진 · 기본 설정 */
+  if(resetPh) b.appendChild(resetPh);
   /* 이 테마에서 바꾼 게 있으면: 기본 설정 (사진은 그대로) */
   if(themeTouched(S.doc,S.doc.theme)){
     const rs=el('button','bgdot pic reset','<i>'+ico('reset')+'</i><span>기본 설정</span>');
     rs.title='이 테마를 처음대로 (넣은 사진은 그대로)'; on(rs,'click',()=>resetTheme()); b.appendChild(rs);
   }
+  /* 아이콘만 있는 켜고 끄기 (켜지면 파란 바탕) */
+  function tgi(icon,label,v,fn,title){ const t=el('button','bgdot ico'+(v?' on':''),'<i>'+ico(icon)+'</i>'); t.title=(title||label)+' — '+(v?'켜짐':'꺼짐'); t.setAttribute('aria-label',label); t.setAttribute('role','switch'); t.setAttribute('aria-checked',!!v); on(t,'click',fn); return t; }
   function tgl(label,v,fn,title){ const t=el('button','bgdot tg'+(v?' on':''),'<span class="sw"></span><span>'+label+'</span>'); t.title=title||label; t.setAttribute('role','switch'); t.setAttribute('aria-checked',!!v); on(t,'click',fn); return t; }
   if(!S.ui.bgOpen) return;
   const pill=el('div','bgpill');
@@ -6776,7 +6829,7 @@ function paneStyle(){
     b.appendChild(el('div','hint','자주 쓰는 바탕색은 미리보기 위 동그란 칩에서도 바로 고릅니다.'));
   });
   sec('title','title','제목 · 서명',t=>'제목 '+onOff(t.title.show)+' · 서명 '+onOff(t.sign.show)+(Settings.author?' · '+Settings.author:''),function(b){
-    b.appendChild(UI.fld('제작자 (내 이름)',UI.text(Settings.author||'',v=>{ Set_.set('author',v.trim()); scheduleRender(); stySums(); },{ph:'예: 몽몽'}),
+    b.appendChild(UI.fld('제작자 (내 이름)',UI.text(Settings.author||'',v=>{ Set_.set('author',v.trim()); scheduleRender(); stySums(); signBoxRefresh(); },{ph:'예: 몽몽'}),
       {hint:'서명의 {캐릭터}는 글에서 읽은 이름, {제작자}는 이 이름. 비어 있는 쪽은 빠지고, 둘 다 비면 서명이 안 들어갑니다.'}));
     UI.form([{p:'title.show',l:'제목',t:'toggle'}],ovGet,function(p,v,live){ ovSet(p,v,live); if(!live) setTimeout(paneStyle,0); },b);
     /* 제목 글: 처음엔 내용 탭의 제목이 그대로 — 여기서 바꾸면 이 글의 그림 제목만 바뀌고, 비우면 다시 내용 제목을 따라간다 */
@@ -6790,7 +6843,7 @@ function paneStyle(){
     }
     UI.form([
       {p:'sign.show',l:'서명',t:'toggle'},{p:'sign.text',l:'서명 글',t:'text',ph:'{캐릭터} | {제작자}',if:g=>g('sign.show')}
-    ],ovGet,ovSet,b);
+    ],ovGet,function(pp,v,live){ ovSet(pp,v,live); signBoxRefresh(); },b);
     /* 제목 자리: 글 위(따라 흐름) / 장 위 따로 — 따로면 가로 좌 · 중 · 우 · 세로 상 · 중 · 하 (미리보기에서 꾹 눌러 끌어도 됨) */
     if(th.title.show){
       const fl=th.title.pos==='flow';
