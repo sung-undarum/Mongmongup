@@ -36,7 +36,10 @@ const TX={
     if(this.pendingClip){ const c=this.pendingClip; this.pendingClip=null; txLoadClip(c); }
     else txRun();
   },
-  save:debounce(function(){ if(!TX.st) return; TX.st.t=Date.now(); Store.set(TX_KEY,TX.st).catch(()=>{}); },500),
+  save:debounce(function(){
+    if(!TX.st) return; TX.st.t=Date.now(); Store.set(TX_KEY,TX.st).catch(()=>{});
+    if(ENV.txq&&Settings.ext.txQuick){ Settings.ext.txQuick=txQuickSnap(); Set_.save(); }
+  },500),
   set:function(path,v,later){ setPath(this.st,path,v); this.save(); if(later) txRunSoon(); else txRun(); }
 };
 
@@ -251,6 +254,10 @@ function txAssign(items){
 /* ---------- 한 번 돌리기 ---------- */
 function txRun(){
   if(!TX.st) return;
+  txCompute();
+  txPaint();
+}
+function txCompute(){
   const st=TX.st;
   txPrep();
   const P=txParse();
@@ -280,7 +287,6 @@ function txRun(){
   TX.res={blocks:blocks,chunks:det,items:items,dup:dup,ooc:ooc,kw:kwItems,drop:drop,parsed:P};
   TX.res.text=txOut('txt');
   TX.res.stats=txStats();
-  txPaint();
 }
 const txRunSoon=debounce(txRun,260);
 /* 대사에 따옴표 (예전 규칙: 이미 감싼 줄 · 이모지/태그/기호 줄은 건너뜀) */
@@ -520,9 +526,9 @@ const TX_EPUB_CSS={
   script:'body{font-family:sans-serif;line-height:1.75;margin:0 .6em}p{margin:0 0 .6em}.lb{font-weight:bold;margin:.9em 0 .1em}.scene{color:#555;font-style:italic}',
   backup:'body{font-family:sans-serif;line-height:1.75;margin:0 .5em}p{margin:0 0 .6em}.blk{margin:0 0 1.2em}.blk.input{background:#f1f5fd;border-left:3px solid #9bbcf2;padding:.6em .8em .1em}.lb{font-weight:bold;font-size:.9em;margin:.8em 0 .1em}.scene{color:#555}'
 };
-async function txEpub(){
+async function txEpubBlob(){
   const E=TX.st.epub, title=txTitle(), chs=txChapters();
-  if(!chs.length){ toast('내보낼 글이 없습니다','warn'); return; }
+  if(!chs.length){ if(!ENV.offscreen) toast('내보낼 글이 없습니다','warn'); return null; }
   const X=s=>esc(String(s==null?'':s));
   const uid='urn:uuid:'+[8,4,4,4,12].map(n=>Array.from({length:n},()=>'0123456789abcdef'[Math.random()*16|0]).join('')).join('-');
   const css='.lb{font-weight:bold}.lab{font-weight:bold}.in-h{font-size:.85em;margin-bottom:.3em}.in-h span{color:#888;margin-left:.4em}'+(TX_EPUB_CSS[E.style]||TX_EPUB_CSS.novel);
@@ -567,9 +573,12 @@ async function txEpub(){
     (E.series?'<meta property="belongs-to-collection" id="series">'+X(E.series)+'</meta><meta refines="#series" property="collection-type">series</meta>'+(E.volume?'<meta refines="#series" property="group-position">'+X(E.volume)+'</meta>':''):'')+
     (cover?'<meta name="cover" content="cover-img"/>':'')+'<meta property="dcterms:modified">'+mod+'</meta></metadata><manifest>'+man.join('')+'</manifest><spine toc="ncx">'+spine.join('')+'</spine></package>';
   files.push({name:'OEBPS/content.opf',data:opf});
-  const blob=TXL.createZipBlob(files,'application/epub+zip');
-  await SaveDir.save([{blob:blob,name:txSafeName(txFileBase())+'.epub'}],'txt');
-  toast('EPUB 을 저장했습니다'+(chs.length>1?' · '+chs.length+'장':''));
+  return {blob:TXL.createZipBlob(files,'application/epub+zip'),chapters:chs.length};
+}
+async function txEpub(){
+  const r=await txEpubBlob(); if(!r) return;
+  await SaveDir.save([{blob:r.blob,name:txSafeName(txFileBase())+'.epub'}],'txt');
+  toast('EPUB 을 저장했습니다'+(r.chapters>1?' · '+r.chapters+'장':''));
 }
 async function txDownload(kind){
   if(!TX.res||!TX.res.items.length){ toast('먼저 글을 넣어 주세요','warn'); return; }
@@ -602,16 +611,61 @@ async function txLoadFile(file){
   finally{ busy(false); }
 }
 /* 확장앱 · 사이트에서 긁어 온 글 (서식째) */
+function txQuickSnap(st){
+  st=st||TX.st;
+  const sp=clone(st.sp); delete sp.names; delete sp.ovr; delete sp.mode;
+  sp.user={color:st.sp.user.color}; sp.char={color:st.sp.char.color};
+  const ep=clone(st.epub); ['title','subtitle','cover','desc','tags','series','volume','author'].forEach(k=>{ delete ep[k]; });
+  return {opt:clone(st.opt),sp:sp,epub:ep,fmt:Settings.txFmt||'txt',t:Date.now()};
+}
+function txQuickApply(st,Q){
+  if(!Q) return st;
+  if(Q.opt) Object.assign(st.opt,clone(Q.opt));
+  if(Q.sp){ const s=clone(Q.sp), u=s.user, c=s.char; delete s.user; delete s.char; Object.assign(st.sp,s); if(u&&u.color) st.sp.user.color=u.color; if(c&&c.color) st.sp.char.color=c.color; }
+  if(Q.epub) Object.assign(st.epub,clone(Q.epub));
+  return st;
+}
+/* 받은 글(확장 라벨) → 텍스트 발췌 상태에 넣기 (방제 · 유저 · 캐릭터 포함) */
+function txClipInto(st,c,html){
+  st.src={html:html,name:c.title||''};
+  st.dec={dup:{},ooc:{},kw:{}};
+  st.file=(c.title||'').trim();
+  if(c.user&&String(c.user).trim()) st.sp.user=Object.assign({},st.sp.user||{},{name:String(c.user).trim()});
+  if('char' in c){ const ch=String(c.char||'').trim(); if(ch){ st.sp.mode='one'; st.sp.char=Object.assign({},st.sp.char||{},{name:ch}); } else st.sp.mode='story'; }
+  if(c.title&&st.epub&&!String(st.epub.title||'').trim()) st.epub.title=String(c.title).trim();
+  st.range={start:'',end:''};
+  st.sp.ovr={};
+  return st;
+}
+/* 확장 라벨의 바로 내보내기: 화면 없이 그 설정(없으면 기본)으로 파일을 만든다 */
+async function txQuickFile(c){
+  const html=c.html?TXL.sanitizePastedHTML(c.html):TXL.plainTextToHtml(c.text||'');
+  if(!TXL.htmlToPlainText(html).trim()) return {error:'가져온 글이 비어 있습니다'};
+  const Q=Settings.ext.txQuick||null;
+  const keep={st:TX.st,res:TX.res,pk:TX._pk,parsed:TX._parsed};
+  const st=txQuickApply(clone(TX0),Q);
+  txClipInto(st,c,html);
+  TX.st=st; TX._pk=null; TX._parsed=null;
+  try{
+    txCompute();
+    if(!TX.res||!TX.res.items.length) return {error:'남은 글이 없습니다'};
+    const fmt=(Q&&Q.fmt)||Settings.txFmt||'txt', base=txSafeName(txFileBase());
+    let f=null;
+    if(fmt==='epub'){ const r=await txEpubBlob(); if(r) f={blob:r.blob,name:base+'.epub'}; }
+    else if(fmt==='html') f={blob:new Blob([txHtmlDoc()],{type:'text/html'}),name:base+'.html'};
+    else if(fmt==='md') f={blob:new Blob([txMd()],{type:'text/markdown;charset=utf-8'}),name:base+'.md'};
+    if(!f) f={blob:new Blob([TX.res.text],{type:'text/plain;charset=utf-8'}),name:base+'.txt'};
+    const S2=TX.res.stats||{};
+    return {file:f,fmt:fmt,preset:!!Q,preview:String(TX.res.text||'').slice(0,700),paras:TX.res.items.length,chars:String(TX.res.text||'').length,stats:S2};
+  }finally{ TX.st=keep.st; TX.res=keep.res; TX._pk=keep.pk; TX._parsed=keep.parsed; }
+}
 function txLoadClip(c){
   const html=c.html?TXL.sanitizePastedHTML(c.html):TXL.plainTextToHtml(c.text||'');
   if(!TXL.htmlToPlainText(html).trim()){ toast('가져온 글이 비어 있습니다','warn'); txRun(); return; }
-  TX.st.src={html:html,name:c.title||''};
-  TX.st.dec={dup:{},ooc:{},kw:{}};
-  TX.st.file=(c.title||'').trim();
-  /* 확장앱 라벨에서 정한 유저 이름(내 이름) — 유저 응답의 이름 없는 대사에 붙는다 */
-  if(c.user&&String(c.user).trim()){ TX.st.sp.user=Object.assign({},TX.st.sp.user||{},{name:String(c.user).trim()}); }
-  if(c.title&&TX.st.epub&&!String(TX.st.epub.title||'').trim()) TX.st.epub.title=String(c.title).trim();
-  TX.st.range={start:'',end:''};
+  /* 확장앱 라벨에서 정한 방제 · 유저 이름(내 이름) · 캐릭터(1:1 상대 — 비우고 보냈으면 여러 캐릭터) */
+  txClipInto(TX.st,c,html);
+  /* 확장의 ‘편집’ 창: 바로 내보내기 설정이 있으면 그 설정을 펴 놓고 고친다 */
+  if(ENV.txq&&Settings.ext.txQuick) txQuickApply(TX.st,Settings.ext.txQuick);
   TX.save(); txSrcPaint(); txRun();
   toast('가져왔습니다 — '+(TX.res?TX.res.items.length:0)+'문단');
 }

@@ -65,12 +65,22 @@ function txUi(){
   if(!$('#txDocCss')){ const s=el('style'); s.id='txDocCss'; s.textContent=TX_DOC_CSS; document.head.appendChild(s); }
   $$('#txTabs button').forEach(b=>on(b,'click',()=>{ TX.tab=b.getAttribute('data-tab'); try{ localStorage.setItem('mm.txTab',TX.tab); }catch(e){} txTabs(); $('#txScroll').scrollTop=0; }));
   try{ TX.tab=localStorage.getItem('mm.txTab')||'in'; }catch(e){}
+  if(ENV.txq){ TX.tab='clean'; txQuickCard(); }   /* 확장 라벨의 ‘편집’ 창: 처리 옵션부터 · 위에 바로 내보내기 설정 */
   txBar();
   const doc=$('#txDoc');
+  /* Shift+누르기는 글 고르기를 늘리지 않고 문단 범위로 */
+  on(doc,'mousedown',function(e){ if(e.shiftKey&&TX._lastK&&TX.st.sp.on&&e.target.closest('.p[data-k]')) e.preventDefault(); });
   on(doc,'click',function(e){
     const p=e.target.closest('.p[data-k]');
     if(!p||!TX.st.sp.on) return;
-    if(getSelection&&String(getSelection())) return;   /* 글을 고르는 중이면 */
+    if(!(e.shiftKey&&TX._lastK)&&getSelection&&String(getSelection())) return;   /* 글을 고르는 중이면 */
+    /* Shift 를 누른 채 누르면: 앞서 누른 문단부터 여기까지 한꺼번에 */
+    const k=p.getAttribute('data-k');
+    if(e.shiftKey&&TX._lastK&&TX._lastK!==k){
+      const all=$$('.p[data-k]',doc).map(x=>x.getAttribute('data-k')), a=all.indexOf(TX._lastK), z=all.indexOf(k);
+      if(a>=0&&z>=0){ txWhoPop(p,all.slice(Math.min(a,z),Math.max(a,z)+1)); return; }
+    }
+    TX._lastK=k;
     txWhoPop(p);
   });
   txTabs();
@@ -154,13 +164,40 @@ function txFind(jump){
   if(jump) hits[TX.qi].scrollIntoView({block:'center'});
 }
 
+/* 확장 라벨의 ‘편집’ 창 맨 위: 바로 내보내기에 이 설정 쓰기 */
+function txQuickCard(){
+  let c=$('#txQuickCard');
+  if(!c){ c=el('div','grp tx-qcard'); c.id='txQuickCard'; const sc=$('#txScroll'); sc.insertBefore(c,sc.firstChild); }
+  c.innerHTML='';
+  const X=Settings.ext, on_=!!X.txQuick;
+  const h=el('div','qc-h','<b>확장앱 바로 내보내기</b>'); c.appendChild(h);
+  c.appendChild(UI.fld('바로 내보내기에 이 설정 쓰기',UI.toggle(on_,v=>{
+    X.txQuick=v?txQuickSnap():null; Set_.save(); txQuickCard();
+    toast(v?'라벨의 바로 내보내기가 이 설정을 씁니다':'바로 내보내기는 기본 설정으로 돌아갑니다');
+  })));
+  if(on_){
+    const NAMES=[['txt','TXT'],['html','HTML'],['md','Markdown'],['epub','EPUB']];
+    c.appendChild(UI.fld('저장 형식',UI.seg(NAMES,X.txQuick.fmt||Settings.txFmt||'txt',v=>{ Settings.txFmt=v; X.txQuick=txQuickSnap(); Set_.save(); const l=$('#btnTxSave'); if(l) l.innerHTML=(NAMES.find(n=>n[0]===v)||NAMES[0])[1]+'<span class="tb-lbl">&nbsp;저장</span>'; })));
+    c.appendChild(el('p','hint','켜 둔 동안 이 창에서 고친 <b>정리 · 이름 표기 · EPUB 모양</b>이 라벨의 ‘바로 내보내기’에 그대로 쓰입니다(글마다 다른 화자 지정 · 책 제목은 빼고). 마지막 저장 '+new Date(X.txQuick.t||Date.now()).toLocaleString('ko-KR')));
+  }else c.appendChild(el('p','hint','꺼져 있으면 라벨의 ‘바로 내보내기’는 기본 설정으로 TXT 를 만듭니다. 켜면 지금 이 창의 설정을 씁니다.'));
+}
 /* 문단을 누르면: 이 문단의 화자 */
-function txWhoPop(p){
+function txWhoPop(p,keys){
   const key=p.getAttribute('data-k'), it=TX.res.items.find(x=>x.key===key); if(!it) return;
   const sp=TX.st.sp, cur=sp.ovr[key];
+  keys=(keys&&keys.length?keys:[key]);
+  const many=keys.length>1;
   const pop=el('div','tx-pop'), list=el('div','tx-pop-l');
-  pop.appendChild(el('div','tx-pop-h','이 문단의 화자'));
-  const pick=function(v){ if(v==null) delete sp.ovr[key]; else sp.ovr[key]=v; TX.save(); close(); txRun(); };
+  pop.appendChild(el('div','tx-pop-h',many?'고른 '+keys.length+'문단의 화자':'이 문단의 화자'));
+  /* 같은 화자 모두: 이 문단과 화자가 같은(이름 없는 대사면 이름 없는 대사끼리) 문단 전부 */
+  const sameKeys=many?[]:TX.res.items.filter(x=>x.spk===it.spk&&(it.spk||x.kind===it.kind)&&x.kind!=='decor'&&x.kind!=='keep').map(x=>x.key);
+  let allSame=false;
+  const pick=function(v){
+    const ks=allSame?sameKeys:keys;
+    ks.forEach(k=>{ if(v==null) delete sp.ovr[k]; else sp.ovr[k]=v; });
+    TX.save(); close(); txRun();
+    if(ks.length>1) toast(ks.length+'문단의 화자를 '+(v==null?'자동으로':v==='@narr'?'지문으로':v==='@none'?'이름 없이':'「'+v+'」(으)로')+' 바꿨습니다');
+  };
   const opt=function(label,v,color,on_){
     const b=el('button','tx-who'+(on_?' on':''),(color?'<i style="background:'+color+'"></i>':'<i class="no"></i>')+'<span>'+esc(label)+'</span>');
     on(b,'click',()=>pick(v)); list.appendChild(b);
@@ -172,6 +209,13 @@ function txWhoPop(p){
   const names=[txUserName()].concat(sp.mode==='one'||sp.char.name?[txCharName()]:[]).concat(txNames().map(n=>n.name));
   names.filter((v,i,a)=>v&&a.indexOf(v)===i).forEach(nm=>opt(nm,nm,txColor(nm,nm===txUserName()?'user':'char'),cur===nm));
   pop.appendChild(list);
+  if(sameKeys.length>1){
+    const lb=el('label','tx-pop-all'), ck=el('input'); ck.type='checkbox';
+    on(ck,'change',()=>{ allSame=ck.checked; });
+    lb.appendChild(ck);
+    lb.appendChild(el('span',null,(it.spk&&it.spk!=='@narr'?'「'+esc(it.spk)+'」':it.spk==='@narr'?'지문':'이름 없는 문단')+' '+sameKeys.length+'곳 모두'));
+    pop.appendChild(lb);
+  }
   const add=el('div','tx-pop-add'); const inp=el('input','tx'); inp.placeholder='새 이름';
   const ok=UI.btn('더하기',()=>{ const v=inp.value.trim(); if(!v) return; txAddName(v,true); pick(v); },'primary sm');
   on(inp,'keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); ok.click(); } });

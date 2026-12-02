@@ -114,7 +114,7 @@ async function handle(msg, sender) {
     case 'store-set': await chrome.storage.local.set(msg.items || {}); return true;
     case 'store-del': await chrome.storage.local.remove(msg.k); return true;
     case 'sites-changed': await registerScripts(); return true;
-    case 'labels': { const X = await extSettings(); return { enabled: X.enabled, labels: X.labels, pick: X.quickPick !== false, favs: X.favList || [], quickTheme: X.quickTheme || '' }; }
+    case 'labels': { const X = await extSettings(); return { enabled: X.enabled, labels: X.labels, pick: X.quickPick !== false, favs: X.favList || [], quickTheme: X.quickTheme || '', look: X.labelLook === 'light' ? 'light' : 'dark' }; }
     case 'plan': {   /* 긴 글이면 어디서 나눌지 미리 재 본다 */
       const X = await extSettings();
       const clip = Object.assign({}, msg.clip, { theme: msg.theme || X.quickTheme || '' });
@@ -140,7 +140,23 @@ async function handle(msg, sender) {
       try { thumb = (await toOffscreen({ type: 'mm-thumb', url: (files && files[0] && files[0].url) || '', max: 260 })) || ''; } catch (e) { thumb = ''; }
       return { ok: true, n: (files || []).length, where, dirPerm, thumb, w: files && files[0] && files[0].w, h: files && files[0] && files[0].h };
     }
-    case 'open-manage': await chrome.tabs.create({ url: chrome.runtime.getURL('index.html?mode=manage#save') }); return true;
+    case 'open-manage': await chrome.tabs.create({ url: chrome.runtime.getURL('index.html?mode=manage#' + (msg.hash === 'rules' ? 'rules' : 'save')) }); return true;
+    /* 텍스트 탭의 바로 내보내기: 바로 내보내기 설정으로 파일을 만들어 고른 폴더 / 다운로드/먼백업_텍스트 */
+    case 'tx-quick': {
+      await toOffscreen({ type: 'mm-reload' });
+      const r = await toOffscreen({ type: 'mm-txquick', clip: msg.clip });
+      if (!r || r.error || !r.files || !r.files.length) return { ok: false, error: (r && r.error) || '글을 만들지 못했습니다' };
+      let where = null, dirPerm = '';
+      try { const s = await toOffscreen({ type: 'mm-savedir', kind: 'txt', files: r.files }); if (s && s.ok) where = s.label; else if (s && s.reason === 'perm') dirPerm = s.name || '고른 폴더'; } catch (e) { where = null; }
+      if (!where) { let i = 0; for (const f of r.files) await saveDownload(f, ++i, 'txt'); where = '다운로드/' + DIRS.txt; }
+      return { ok: true, where, dirPerm, name: r.files[0].name, fmt: r.fmt, preset: r.preset, preview: r.preview, paras: r.paras, chars: r.chars };
+    }
+    /* 텍스트 탭의 편집: 처리 옵션부터 펴 놓은 텍스트 발췌 창 (바로 내보내기 설정을 여기서 정한다) */
+    case 'tx-edit': {
+      const id = await saveClip(Object.assign({}, msg.clip, { mode: 'text' }));
+      await chrome.windows.create({ url: chrome.runtime.getURL('index.html?tx=1&txq=1&clip=' + id), type: 'popup', width: 1180, height: 880 });
+      return true;
+    }
     case 'save-files': { let i = 0; for (const f of (msg.files || [])) await saveDownload(f, ++i, msg.kind === 'txt' ? 'txt' : 'img'); return { ok: true }; }
     case 'edit': await openEditor(Object.assign({}, msg.clip, msg.theme ? { theme: msg.theme } : {}), msg.prof || ''); return true;
     case 'text': await openText(msg.clip); return true;
@@ -153,8 +169,40 @@ async function handle(msg, sender) {
       return await toOffscreen({ type: 'mm-analyze', clip, chips: true });
     }
     /* 텍스트 발췌: 사이트마다 마지막으로 쓴 유저 이름 */
-    case 'txmeta-get': { const o = await chrome.storage.local.get('local:txmeta'); const m = o['local:txmeta'] || {}; return m[msg.host] || {}; }
-    case 'txmeta-set': { const o = await chrome.storage.local.get('local:txmeta'); const m = o['local:txmeta'] || {}; m[msg.host] = { user: msg.user || '', t: Date.now() }; await chrome.storage.local.set({ 'local:txmeta': m }); return true; }
+    /* 사이트마다 내 이름, 방(주소)마다 고쳐 쓴 방제 · 캐릭터 */
+    case 'txmeta-get': {
+      const o = await chrome.storage.local.get('local:txmeta'); const m = (o['local:txmeta'] || {})[msg.host] || {};
+      return { user: m.user || '', room: (msg.room && m.rooms && m.rooms[msg.room]) || null };
+    }
+    case 'txmeta-set': {
+      const o = await chrome.storage.local.get('local:txmeta'); const all = o['local:txmeta'] || {};
+      const m = all[msg.host] = Object.assign({ rooms: {} }, all[msg.host] || {});
+      if (msg.user) m.user = msg.user;
+      m.t = Date.now();
+      if (msg.room && (msg.title != null || msg.char != null)) {
+        const r = m.rooms[msg.room] = Object.assign({}, m.rooms[msg.room] || {});
+        if (msg.title != null) r.title = msg.title;
+        if (msg.char != null) r.char = msg.char;
+        r.t = Date.now();
+        const ks = Object.keys(m.rooms).sort((a, b) => (m.rooms[b].t || 0) - (m.rooms[a].t || 0));
+        ks.slice(300).forEach(k => { delete m.rooms[k]; });
+      }
+      await chrome.storage.local.set({ 'local:txmeta': all }); return true;
+    }
+    /* 사이트 규칙: 처음 온 채팅 사이트에서 알려 준 대로 (동기화 · 깃헙 백업에 같이 간다) */
+    case 'rule-get': {
+      const o = await chrome.storage.local.get(['siterules', 'local:ruleskip']);
+      const rules = (o.siterules && o.siterules.rules) || {}, sk = o['local:ruleskip'] || {};
+      return { rule: rules[msg.host] || null, skip: !!sk[msg.host] };
+    }
+    case 'rule-set': {
+      const o = await chrome.storage.local.get('siterules');
+      const v = Object.assign({ rules: {} }, o.siterules || {}); v.rules = Object.assign({}, v.rules || {});
+      if (msg.rule) v.rules[msg.host] = msg.rule; else delete v.rules[msg.host];
+      v.t = Date.now();
+      await chrome.storage.local.set({ siterules: v }); return true;
+    }
+    case 'rule-skip': { const o = await chrome.storage.local.get('local:ruleskip'); const sk = o['local:ruleskip'] || {}; sk[msg.host] = true; await chrome.storage.local.set({ 'local:ruleskip': sk }); return true; }
     default: return undefined;
   }
 }
