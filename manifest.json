@@ -3,7 +3,7 @@
   "name": "먼백업 · 발췌 이미지",
   "short_name": "먼백업",
   "description": "AI 채팅에서 긁은 대화를 발췌 이미지(PNG)나 정리된 글(TXT · EPUB)로. 바로 내보내기 · 텍스트 발췌 · 응답 단위로 범위 고르기.",
-  "version": "1.11.9",
+  "version": "1.13.3",
   "icons": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" },
   "action": {
     "default_title": "먼백업",
@@ -12,17 +12,15 @@
   },
   "options_page": "ext/manage.html",
   "background": { "service_worker": "ext/background.js" },
-  "permissions": ["storage", "unlimitedStorage", "contextMenus", "downloads", "offscreen", "scripting", "activeTab"],
+  "permissions": ["storage", "unlimitedStorage", "contextMenus", "downloads", "offscreen", "scripting", "activeTab", "alarms"],
   "host_permissions": [
     "https://crack.wrtn.ai/*",
+    "https://*.wrtn.ai/*",
     "https://rofan.ai/*",
     "https://*.rofan.ai/*",
     "https://zeta-ai.io/*",
     "https://babechat.ai/*",
     "https://character.ai/*",
-    "https://chatgpt.com/*",
-    "https://claude.ai/*",
-    "https://gemini.google.com/*",
     "https://janitorai.com/*",
     "https://sung-undarum.github.io/*"
   ],

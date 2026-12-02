@@ -14,6 +14,9 @@
   let host = null, root = null, box = null, hintEl = null, panel = null;
   let cfg = { enabled: true, labels: { quick: true, text: true, edit: true, site: true, range: true }, pick: true, favs: [], quickTheme: '' };
   let clipNow = null, hideT = 0, themeNow = '', breaksNow = null, rng = null;
+  /* 고정된 라벨: 응답 단위 · 직접 설정 · 전체로 고른 범위 — 다른 데를 누르거나 드래그가 풀려도 사라지지 않고, 선택 취소로만 풀린다 */
+  let pinned = false, pinSig = '';
+  const isPinned = () => !!(pinned && box && !box.hidden && clipNow);
   /* 라벨: 맨 위 [이미지 | 텍스트] (처음은 늘 이미지), 이미지에서 고른 ★ 테마, 텍스트의 방제 · 유저 이름 */
   let tabNow = 'img', themeSel = '', lastRect = null, lastRanged = false, rangeNow = null, profSeq = 0;
   const meta = { title: '', user: '', char: '', typed: {} };
@@ -46,21 +49,23 @@
     host.classList.toggle('light', light);
   }
   /* 그 자리 페이지의 밝기(0~1): 라벨 밑에 깔린 것부터 거슬러 올라가며 처음 만나는 (거의) 불투명한 배경색. 없으면 문서의 색 구성표 */
-  function pageLum(x, y) {
+  function pageLum(x, y) { const c = pageRGB(x, y); return (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255; }
+  /* 그 자리 페이지의 바탕색 [r,g,b] */
+  function pageRGB(x, y) {
     let e = null;
     try { e = document.elementsFromPoint(clamp(x, 0, innerWidth - 1), clamp(y, 0, innerHeight - 1)).find(n => n !== host && !(host && host.contains(n))); } catch (er) { e = null; }
-    const lumOf = n => {
+    const rgbOf = n => {
       let c = ''; try { c = getComputedStyle(n).backgroundColor; } catch (er) { c = ''; }
       const m = String(c).match(/rgba?\(([^)]+)\)/); if (!m) return null;
       const v = m[1].split(/[\s,/]+/).filter(Boolean).map(parseFloat), a = v.length > 3 ? v[3] : 1;
-      return a > 0.5 ? (0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]) / 255 : null;
+      return a > 0.5 ? [v[0], v[1], v[2]] : null;
     };
-    for (let n = e || document.body; n && n.nodeType === 1; n = n.parentElement) { const l = lumOf(n); if (l != null) return l; }
+    for (let n = e || document.body; n && n.nodeType === 1; n = n.parentElement) { const c = rgbOf(n); if (c) return c; }
     /* 문서 바탕: html 이 투명하면 body 배경이 화면 전체에 깔린다 */
-    if (document.body) { const l = lumOf(document.body); if (l != null) return l; }
+    if (document.body) { const c = rgbOf(document.body); if (c) return c; }
     let cs = ''; try { cs = getComputedStyle(document.documentElement).colorScheme || ''; } catch (er) { cs = ''; }
     const dark = /dark/.test(cs) && (!/light/.test(cs) || matchMedia('(prefers-color-scheme: dark)').matches);
-    return dark ? 0.1 : 1;
+    return dark ? [26, 26, 28] : [255, 255, 255];
   }
   loadCfg();
   chrome.storage.onChanged.addListener((ch, area) => { if (area !== 'local') return; if (ch.settings || ch['local:update']) loadCfg(); if (ch.siterules || ch['local:ruleskip']) loadRule(); });
@@ -87,6 +92,17 @@
       'button.th b{color:#ffd43b;font-weight:700}' +
       '.mark{width:22px;height:22px;margin:0 3px 0 3px;border-radius:6px;background:url(data:image/png;base64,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) center/contain no-repeat}' +
       '.msg{padding:6px 8px;font-weight:500;line-height:1.45;max-width:300px}' +
+      '.hr2{height:1px;margin:2px 2px 0;background:rgba(255,255,255,.12)}:host(.light) .hr2{background:rgba(0,0,0,.08)}.r.tl{gap:5px}.chip.dl{color:#ff8a80}:host(.light) .chip.dl{color:#d70015}' +
+      '.chip.unpin{background:rgba(255,69,58,.16);color:#ff6961}.chip.unpin:hover{background:rgba(255,69,58,.26)}:host(.light) .chip.unpin{background:rgba(255,59,48,.1);color:#d70015}' +
+      /* 끌어 고른 직후: 동그란 단추 하나 */
+      '.bar.peek{padding:0!important;background:transparent!important;box-shadow:none!important;border-radius:99px;animation:pk .16s ease-out}' +
+      'button.pk{width:40px;height:40px;padding:0;border-radius:99px;justify-content:center;transition:transform .12s,filter .12s}button.pk:hover{transform:scale(1.07);filter:brightness(.97)}' +
+      'button.pk .mark{margin:0;width:23px;height:23px}@keyframes pk{from{opacity:0;transform:scale(.6)}}' +
+      /* 테마 고르기: 눌러서 펼치는 목록 */
+      '.chip.dd{gap:4px;max-width:170px}.chip.dd .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.chip.dd .cv{font-style:normal;opacity:.65;font-size:9.5px;margin-left:1px}.chip.dd.one{cursor:default}' +
+      '.ddl{position:absolute;z-index:5;min-width:170px;max-height:260px;overflow:auto;padding:4px;border-radius:11px;background:#2c2c31;box-shadow:0 12px 32px rgba(0,0,0,.38),0 0 0 1px rgba(255,255,255,.09);display:flex;flex-direction:column;gap:1px;animation:in .12s ease-out}' +
+      '.ddo{height:30px;padding:0 10px;border-radius:7px;font-size:12px;font-weight:600;justify-content:flex-start}.ddo b{color:#ffd43b;font-weight:700}.ddo.on{background:rgba(10,132,255,.26)}.ddo small{margin-left:auto;padding-left:10px;color:#8e8e93;font-size:10.5px;font-weight:500}' +
+      ':host(.light) .ddl{background:#fff;box-shadow:0 12px 32px rgba(0,0,0,.18),0 0 0 1px rgba(0,0,0,.08)}:host(.light) .ddo b{color:#e0a100}:host(.light) .ddo.on{background:rgba(10,132,255,.12)}' +
       /* 여러 줄 라벨 */
       '.bar.lb{flex-direction:column;align-items:stretch;gap:5px;padding:6px;width:min(410px,calc(100vw - 16px))}' +
       '.r{display:flex;flex-wrap:wrap;gap:4px;align-items:center;min-width:0}.r .sp{flex:1 1 auto}' +
@@ -127,6 +143,12 @@
       'button.pill{position:fixed;height:24px;padding:0 11px;border-radius:99px;background:#0a84ff;color:#fff;font:700 11.5px/24px -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.28),0 0 0 1.5px rgba(255,255,255,.9);z-index:2}' +
       'button.pill:hover{background:#2a94ff}button.pill.to{background:#ff9f0a;color:#1c1c1e}button.pill.to:hover{background:#ffb340}' +
       'button.pill.st{background:#ffd43b;color:#1c1c1e;font-weight:700}button.pill.st:hover{background:#ffe066}' +
+      /* 마우스가 올라간 응답: 그 응답 쪽을 가리키는 동그란 화살표 · 다른 응답의 알약은 조금 흐리게 */
+      'button.pill{transition:opacity .12s,transform .12s}.pills.hov button.pill:not(.hv){opacity:.5}button.pill.hv{transform:scale(1.05)}' +
+      '.parr{position:fixed;width:24px;height:24px;border-radius:99px;display:grid;place-items:center;pointer-events:none;background:#0a84ff;color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.28),0 0 0 1.5px rgba(255,255,255,.9);animation:parr .14s ease-out}' +
+      '.parr svg{width:14px;height:14px;display:block}.parr.r svg{transform:rotate(180deg)}.parr.u svg{transform:rotate(90deg)}.parr.d svg{transform:rotate(-90deg)}' +
+      '.parr.to{background:#ff9f0a;color:#1c1c1e}.parr.st{background:#ffd43b;color:#1c1c1e}' +
+      '@keyframes parr{from{opacity:0;transform:scale(.6)}}' +
       '.hint .tb.on{background:rgba(10,132,255,.3);box-shadow:inset 0 0 0 1.5px #0a84ff}' +
       /* 좁은 화면: 범위 안내는 아래쪽 카드 (글자가 세로로 쪼개지지 않게 · 위쪽 응답을 가리지 않게) */
       '@media (max-width:600px){.hint:not(.teach){top:auto;bottom:14px;left:8px;right:8px;transform:none;max-width:none;border-radius:16px;flex-wrap:wrap;justify-content:flex-end;gap:6px;padding:10px 10px 8px 14px}.hint:not(.teach)>span{flex:1 1 100%;font-size:13px}}' +
@@ -179,7 +201,7 @@
     box.addEventListener('mousedown', e => { const t = e.composedPath()[0]; if (t && t.tagName === 'INPUT') return; e.preventDefault(); });   /* 라벨을 눌러도 선택이 풀리지 않게 (입력 칸만 빼고) */
     try { new ResizeObserver(() => { if (!box.hidden && box.classList.contains('lb') && lastRect) place(lastRect); }).observe(box); } catch (e) { }
   }
-  function hide() { if (box) { box.hidden = true; box.className = 'bar'; } clipNow = null; themeNow = ''; breaksNow = null; rangeNow = null; shownSig = ''; clearHL(); }
+  function hide() { pinned = false; pinSig = ''; if (box) { box.hidden = true; box.className = 'bar'; } clipNow = null; themeNow = ''; breaksNow = null; rangeNow = null; shownSig = ''; clearHL(); }
   /* 글상자 가로 자리: 고른 곳을 감싼 응답(없으면 문단 상자)의 글자 폭 — 짧게 고른 한 줄 가운데여도 그 글 옆으로 */
   function colOf(rect, node) {
     let n = node || null;
@@ -256,6 +278,7 @@
     }
     if (tabNow === 'img') imgRows(ranged); else txtRows(ranged);
     rangeRow(ranged);
+    toolsRow();
     box.hidden = false;
     place(rect);
   }
@@ -265,25 +288,82 @@
     const r = row('rg');
     r.appendChild(el2('span', 'lab', '범위'));
     let n = 0; try { n = clipNow ? clipNow.text.length : String(getSelection() || '').trim().length; } catch (e) { n = 0; }
-    r.appendChild(el2('span', 'dim2', (ranged ? '고른 범위' : '드래그한 곳') + (n ? ' · ' + n.toLocaleString() + '자' : '')));
+    const wh = clipNow && clipNow.whole;
+    r.appendChild(el2('span', 'dim2', (wh ? '대화 전체' + (wh === 'dom' ? ' (불러온 응답' + (isCrack && crackAllErr ? ' · 기록을 못 받음 ' + crackAllErr : '') + ')' : '') + (clipNow.partial ? ' · 일부' : '') : ranged ? '고른 범위' : '드래그한 곳') + (n ? ' · ' + n.toLocaleString() + '자' : '')));
+    if (pinned) { const x = btn('선택 취소', unpin, 'chip unpin'); x.title = '고른 범위를 풀고 보통 라벨로 (다른 데를 누르면 사라지는)'; r.appendChild(x); }
     r.appendChild(el2('span', 'sp'));
+    const all = btn('전체', rangeAll, 'chip' + (wh ? ' on' : '')); all.title = isCrack ? '이 방 대화를 처음부터 끝까지' : '이 화면에 불러온 응답 전부'; r.appendChild(all);
     const a = btn('응답 단위', () => rangeBegin('msg'), 'chip'); a.title = '응답 옆 (여기부터) → (여기까지) 로 고르기'; r.appendChild(a);
     const b = btn('직접 설정', () => rangeBegin('free'), 'chip'); b.title = '시작 위치 · 끝 위치를 드래그해서 원하는 곳만'; r.appendChild(b);
+  }
+  /* 라벨 맨 아래 — 가로줄 아래: 스크린샷(형광펜 · 삭제 · 가리기 · 설정) · 선택 범위 삭제(wrtn 채팅 · 로판: 지우는 길을 아는 곳만) */
+  function toolsRow() {
+    if ((cfg.labels || {}).tools === false || !window.__mmTools) return;
+    box.appendChild(el2('div', 'hr2'));
+    const r = row('tl');
+    const sh = btn('스크린샷', () => openTools('shot'), 'chip'); sh.title = '고른 범위를 사이트 모습 그대로 PNG 로 — 형광펜 · 삭제 · 가리기 · 설정'; r.appendChild(sh);
+    if (isCrack || isRofan) { const d = btn('선택 범위 삭제', () => openTools('del'), 'chip dl'); d.title = '고른 범위의 ' + (isRofan ? '응답 턴' : '메시지') + '을 사이트에서 하나씩 지웁니다 (되돌릴 수 없음)'; r.appendChild(d); }
+  }
+  /* 지금 라벨의 범위(고른 범위 · 끌어 고른 곳) — 화면 차례 조각 */
+  function curPieces() {
+    if (rangeNow) return (Array.isArray(rangeNow) ? rangeNow : [rangeNow]).map(r => r.cloneRange());
+    const s = getSelection();
+    if (s && !s.isCollapsed && s.rangeCount) { const v = s.anchorNode && s.focusNode ? spans({ node: s.anchorNode, offset: s.anchorOffset }, { node: s.focusNode, offset: s.focusOffset }) : null; return v && v.length ? v : [s.getRangeAt(0).cloneRange()]; }
+    return null;
+  }
+  let T = null;
+  function tools() {
+    if (T || !window.__mmTools) return T;
+    T = window.__mmTools({
+      root: () => { ui(); return root; }, host: () => host, ui, btn, esc, hide, clearHL,
+      msgNodes, msgOf, spans, posKey, posFind, pageRGB, lookApply, picData,
+      isCrack, isRofan, crackRoute, rfTurns, rfIsTrash,
+      title: () => (meta.title || docTitle() || document.title)
+    });
+    return T;
+  }
+  function openTools(mode) { const t = tools(); if (!t) return; const ps = curPieces(); t.open(mode, ps); }
+  /* 선택 취소: 고른 범위를 풀고 — 그사이 다른 곳을 끌어 골라 두었으면 그 라벨로, 아니면 닫는다 */
+  function unpin() {
+    const keep = pinSig;
+    pinned = false; pinSig = ''; clearHL(); clipNow = null; rangeNow = null; lastRanged = false; shownSig = '';
+    const s = getSelection(), sig = selSig();
+    if (s && sig && sig !== keep && s.toString().trim().length >= 2) {
+      const r = s.getRangeAt(0).getBoundingClientRect();
+      if (r.width || r.height) { shownSig = sig; show(r); return; }
+    }
+    if (s) s.removeAllRanges();
+    hide();
   }
   /* 이미지: ★ 테마 고르기 · 글에서 찾은 프로필(누르면 고치기) · 내보내기 */
   function imgRows(ranged) {
     const L = cfg.labels || {}, favs = (cfg.pick !== false && cfg.favs) || [];
     if (!themeSel || !favs.some(f => f.id === themeSel)) themeSel = favs.some(f => f.id === cfg.quickTheme) ? cfg.quickTheme : (favs[0] ? favs[0].id : '');
-    if (favs.length > 1) {
-      const r = row(); r.appendChild(el2('span', 'lab', '테마'));
-      favs.forEach(f => { const c = btn('', () => { themeSel = f.id; show(lastRect, lastRanged, true); }, 'chip' + (f.id === themeSel ? ' on' : '')); c.innerHTML = '<b>★</b> ' + esc(f.name); r.appendChild(c); });
-    }
-    const pr = row(); pr.appendChild(el2('span', 'lab', '프로필')); pr.appendChild(el2('span', 'dim2', '읽는 중…'));
+    /* 한 줄: [★ 테마 ▾] | 프로필들 — 테마는 펼쳐 놓지 않고 눌러서 고른다 */
+    const pr = row();
+    const cur = favs.find(f => f.id === themeSel);
+    if (cur) {
+      const dd = btn('', () => themeMenu(dd, favs), 'chip dd' + (favs.length > 1 ? '' : ' one'));
+      dd.innerHTML = '<b>★</b><span class="nm">' + esc(cur.name) + '</span>' + (favs.length > 1 ? '<i class="cv">▼</i>' : '');
+      dd.title = '내보낼 테마' + (favs.length > 1 ? ' — 눌러서 고르기' : '');
+      pr.appendChild(dd); pr.appendChild(el2('span', 'sep'));
+    } else pr.appendChild(el2('span', 'lab', '프로필'));
+    pr.appendChild(el2('span', 'dim2', '읽는 중…'));
     loadProfiles(pr);
     const a = row();
     if (L.quick !== false) a.appendChild(btn('바로 내보내기', () => { themeNow = themeSel; breaksNow = null; quick(); }, 'pri'));
     if (L.edit !== false) a.appendChild(btn('편집', () => send('edit', { theme: themeSel })));
     if (L.site !== false) a.appendChild(btn('사이트로', () => send('open-site', { theme: themeSel })));
+  }
+  function themeMenu(a, favs) {
+    let m = box.querySelector('.ddl'); if (m) { m.remove(); return; }
+    if (favs.length < 2) return;
+    m = el2('div', 'ddl');
+    favs.forEach(f => { const o = btn('', () => { themeSel = f.id; show(lastRect, lastRanged, true); }, 'ddo' + (f.id === themeSel ? ' on' : '')); o.innerHTML = '<b>★</b>&nbsp;' + esc(f.name) + (f.id === cfg.quickTheme ? '<small>기본</small>' : ''); m.appendChild(o); });
+    box.appendChild(m);
+    const br = box.getBoundingClientRect(), ar = a.getBoundingClientRect(), mh = m.offsetHeight;
+    m.style.left = Math.round(ar.left - br.left) + 'px';
+    m.style.top = Math.round(ar.bottom + 4 + mh > innerHeight - 6 ? ar.top - br.top - mh - 4 : ar.bottom - br.top + 4) + 'px';   /* 아래 자리가 없으면 위로 */
   }
   async function loadProfiles(r) {
     const seq = ++profSeq, clip = clipNow || capture();
@@ -353,8 +433,8 @@
   async function textClip() {
     const base = clipNow || capture();
     if (!base) return null;
-    const clip = Object.assign({}, base);
-    const byMsg = rangeNow && (isCrack ? crackHtml(rangeNow, meta.title || base.title) : isRofan ? rofanHtml(rangeNow, meta.title || base.title) : ruleHtml(rangeNow, meta.title || base.title));
+    const clip = Object.assign({}, base); delete clip.imgs;
+    const byMsg = rangeNow && (isCrack ? crackHtml(rangeNow, meta.title || base.title) : isRofan ? rofanHtml(Array.isArray(rangeNow) ? rangeNow[0] : rangeNow, meta.title || base.title) : ruleHtml(rangeNow, meta.title || base.title));
     if (byMsg) clip.html = byMsg;
     clip.title = (meta.title || base.title || '').trim();
     clip.user = (meta.user || '').trim();
@@ -382,7 +462,7 @@
     note('<div class="saved"><pre class="txp">' + esc(pv) + (String(r.preview || '').split('\n').length > 9 ? '\n…' : '') + '</pre><span>이렇게 저장했습니다<br><small>' + esc(r.name || '') + '<br>' + esc(r.where || '다운로드/먼백업_텍스트') + ' · ' + (r.paras || 0) + '문단' + (r.preset ? ' · 편집에서 정한 설정' : ' · 기본 설정') + '</small>' +
       (r.dirPerm ? '<br><small class="warn">고른 폴더(' + esc(r.dirPerm) + ')에 쓸 권한이 끊겨 다운로드 폴더에 저장했습니다</small>' : '') + '</span></div>',
       (r.dirPerm ? [btn('폴더 다시 잇기', () => { try { chrome.runtime.sendMessage({ type: 'open-manage' }); } catch (e) { } hide(); })] : []).concat([btn('설정 고치기', () => { send('tx-edit'); }), btn('✕', hide, 'x')]), r.dirPerm ? 15000 : 9000);
-    clearHL();
+    if (!pinned) clearHL();   /* 고정된 범위는 칠도 그대로 */
   }
   function note(html, buttons, ms) {
     ui();
@@ -394,7 +474,7 @@
     box.hidden = false;
     { const q = box.getBoundingClientRect(); if (q.width) lookApply(q.left + q.width / 2, q.top + q.height / 2); }
     clearTimeout(hideT);
-    if (ms) hideT = setTimeout(hide, ms);
+    if (ms) hideT = setTimeout(() => { if (pinned && clipNow && lastRect) show(lastRect, true, true); else hide(); }, ms);
   }
   function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
@@ -444,14 +524,36 @@
       }
     }
   }
-  function capture() {
-    const sel = getSelection();
-    if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
+  function capture(given) {
+    let rs = given && given.length ? given : null;
+    if (!rs) {
+      const sel = getSelection();
+      if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
+      /* 뒤집어 그린 목록에서 여러 응답을 끌어 고르면: 누른 곳(anchor) → 뗀 곳(focus) 을 화면 차례로 다시 잡는다 */
+      if (sel.rangeCount === 1 && sel.anchorNode && sel.focusNode) { const v = spans({ node: sel.anchorNode, offset: sel.anchorOffset }, { node: sel.focusNode, offset: sel.focusOffset }); if (v && v.length > 1) rs = v; }
+      if (!rs) { rs = []; for (let i = 0; i < sel.rangeCount; i++) rs.push(sel.getRangeAt(i)); }
+    }
     const div = document.createElement('div');
     let map = [];
-    for (let i = 0; i < sel.rangeCount; i++) { const r = sel.getRangeAt(i); const m = nlMap(r); map = map && m ? map.concat(m) : null; div.appendChild(r.cloneContents()); }
+    rs.forEach(r => {
+      const m = nlMap(r); map = map && m ? map.concat(m) : null;
+      if (rs.length > 1) { const w = document.createElement('div'); w.appendChild(r.cloneContents()); div.appendChild(w); } else div.appendChild(r.cloneContents());
+    });
     fixNL(div, map);
-    try { rangeNow = sel.getRangeAt(0).cloneRange(); } catch (e) { rangeNow = null; }
+    try { rangeNow = rs.length > 1 ? rs.map(r => r.cloneRange()) : rs[0].cloneRange(); } catch (e) { rangeNow = null; }
+    /* 본문 사진 — 글 사이 자리표(\u0001번호\u0001)를 두었다가 앞 글과 함께 넘긴다. 아이콘 · 프로필처럼 작은 그림은 빼고 */
+    const pics = [];
+    const pic = n => {
+      if (pics.length >= 12) return;
+      const src = n.src || ''; if (!/^(https?:|data:image\/)/.test(src)) return;
+      const o = Array.from(document.images).find(im => im.src === src && rs.some(r => { try { return r.intersectsNode(im); } catch (e) { return false; } }));
+      const q = o ? o.getBoundingClientRect() : null;
+      if (!o || !q || q.width < 60 || q.height < 40) return;
+      const w = o.naturalWidth || Math.round(q.width), h = o.naturalHeight || Math.round(q.height);
+      if (w < 64 || h < 64) return;
+      pics.push({ src, w, h });
+      out += '\n\u0001' + (pics.length - 1) + '\u0001\n';
+    };
     let out = '';
     (function walk(n) {
       if (n.nodeType === 3) { out += n.nodeValue.replace(/[ \t]+/g, ' '); return; }
@@ -460,7 +562,7 @@
       if (/^(SCRIPT|STYLE|BUTTON|SVG|NOSCRIPT|TEXTAREA|INPUT|MM-MONGMONGUP)$/.test(t)) return;
       if (n.getAttribute && (n.getAttribute('aria-hidden') === 'true' || n.hasAttribute('data-search-ignore'))) return;
       if (t === 'BR') { out += '\n'; return; }
-      if (t === 'IMG') return;
+      if (t === 'IMG') { pic(n); return; }
       const block = /^(P|DIV|LI|H[1-6]|SECTION|ARTICLE|BLOCKQUOTE|TR|PRE|DETAILS|SUMMARY|UL|OL|TABLE)$/.test(t);
       if (block && out && !/\n$/.test(out)) out += '\n';
       const it = t === 'EM' || t === 'I';
@@ -471,12 +573,20 @@
       if (block && !/\n$/.test(out)) out += '\n';
     })(div);
     let text = out.replace(/\*\*\s*\*\*/g, '').replace(/(^|[^*])\*\s*\*(?!\*)/g, '$1').replace(/[ \t]+\n/g, '\n').replace(/\n[ \t]+/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    /* 사진 자리표를 걷으며: 사진마다 바로 앞 글(끝 부분) — 사이트가 그 글이 든 문단 뒤에 사진을 넣는다 */
+    const imgs = [];
+    if (pics.length) {
+      let acc = '';
+      text.split(/\u0001(\d+)\u0001/).forEach((part, i) => { if (i % 2) { const p = pics[+part]; if (p) imgs.push(Object.assign({}, p, { prev: acc.replace(/\s+/g, ' ').trim().slice(-160) })); } else acc += part; });
+      text = acc.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    }
     if (!text) return null;
-    if (isRofan && rangeNow) { try { const t2 = rofanImgText(rangeNow); if (t2) text = t2; } catch (e) { } }
+    if (isRofan && rangeNow) { try { const t2 = rofanImgText(Array.isArray(rangeNow) ? rangeNow[0] : rangeNow); if (t2) text = t2; } catch (e) { } }
     /* 고른 곳을 감싼 상자들(누가 보낸 말인지 표시가 붙은)도 껍데기만 함께 */
     let html = '';
     try {
-      let wrap = div, a = sel.getRangeAt(0).commonAncestorContainer;
+      let wrap = div, a = rs[0].commonAncestorContainer;
+      if (rs.length > 1) { const z = rs[rs.length - 1].commonAncestorContainer; while (a && !a.contains(z)) a = a.parentNode; }
       if (a && a.nodeType !== 1) a = a.parentElement;
       for (let d = 0; a && a !== document.body && a !== document.documentElement && d < 30; a = a.parentElement, d++) {
         const c = a.cloneNode(false); c.removeAttribute('id'); c.appendChild(wrap.nodeName === 'DIV' && wrap === div ? div : wrap); wrap = c;
@@ -484,8 +594,37 @@
       html = wrap === div ? div.innerHTML : wrap.outerHTML;
       if (html.length > 6e6) html = '';
     } catch (e) { html = ''; }
-    return { text, html, title: document.title.replace(/\s*[|·\-–—]\s*[^|·\-–—]*$/, '').trim() || document.title, url: location.href };
+    const clip = { text, html, title: document.title.replace(/\s*[|·\-–—]\s*[^|·\-–—]*$/, '').trim() || document.title, url: location.href };
+    if (imgs.length) clip.imgs = imgs;
+    return clip;
   }
+  /* 고른 곳의 본문 사진을 받아 data: 로 — 편집 창 · 사이트 · 바로 내보내기는 다른 곳이라 사진 주소만으로는 그리지 못한다.
+     이 페이지에서 먼저 받아 보고(같은 사이트 사진), 막히면 확장앱이 받는다(사진 서버가 다른 곳) */
+  async function withPics(clip) {
+    if (!clip || !clip.imgs || !clip.imgs.length || clip.picsDone) return clip;
+    note('본문 사진 ' + clip.imgs.length + '장을 받는 중…');
+    const got = [];
+    for (const x of clip.imgs) { let d = null; try { d = await picData(x.src); } catch (e) { d = null; } if (d && d.data) got.push(Object.assign({}, x, d)); }
+    const c = Object.assign({}, clip, { imgs: got, picsDone: true, picsMiss: clip.imgs.length - got.length });
+    if (clipNow === clip) clipNow = c;
+    return c;
+  }
+  async function picData(src) {
+    if (/^data:image\//.test(src)) return await shrinkPic(await (await fetch(src)).blob());
+    let blob = null;
+    try { const r = await fetch(src, { credentials: 'omit' }); if (r.ok) blob = await r.blob(); } catch (e) { blob = null; }
+    if (blob && /^image\//.test(blob.type)) { try { return await shrinkPic(blob); } catch (e) { } }
+    try { const r = await chrome.runtime.sendMessage({ type: 'img-fetch', url: src }); if (r && r.data) return r; } catch (e) { }
+    return null;
+  }
+  async function shrinkPic(blob) {
+    const bm = await createImageBitmap(blob), s = Math.min(1, 1600 / Math.max(bm.width, bm.height));
+    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(bm.width * s)); c.height = Math.max(1, Math.round(bm.height * s));
+    c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height);
+    const alpha = /png|webp|gif/.test(blob.type);
+    return { data: c.toDataURL(alpha ? 'image/png' : 'image/jpeg', 0.9), w: c.width, h: c.height };
+  }
+  const picsWarn = c => c && c.picsMiss ? '본문 사진 ' + c.picsMiss + '장은 사진 서버가 막아 받지 못했어요 — 글과 다른 사진만 넘겼어요' : '';
 
   /* ---------- 방제 · 유저 이름 ----------
      wrtn 채팅: 방 정보(사이트가 쓰는 것과 같은 요청 · 같은 토큰 쿠키)의 제목 · 내 프로필 이름, 안 되면 문서 제목.
@@ -729,11 +868,7 @@
   const crackInfo = {};
   async function crackChat(r) {
     if (crackInfo[r.id]) return crackInfo[r.id];
-    const h = { 'wrtn-locale': 'ko-KR' }, a = cookie('access_token'), rf = cookie('refresh_token');
-    if (a) h.Authorization = 'Bearer ' + a; if (rf) h.Refresh = rf;
-    const res = await fetch('https://crack-api.wrtn.ai/character-chat' + r.chat, { headers: h, credentials: 'include' });
-    if (!res.ok) { const e = new Error('HTTP ' + res.status); e.status = res.status; throw e; }
-    const b = await res.json(); let o = b && typeof b === 'object' && 'data' in b ? b.data : b;
+    let o = await crackGet(r.chat);
     /* 목록으로 오면 첫 방, 방이 한 겹 더 싸여 오면 그 방 */
     if (Array.isArray(o)) o = o[0] || {};
     else if (o && typeof o === 'object' && o.chat && typeof o.chat === 'object' && !o.chatProfile) o = Object.assign({}, o, o.chat);
@@ -795,36 +930,118 @@
   }
   function crackHtml(range, title) {
     if (!isCrack || !range) return '';
-    const nodes = crackNodes();
+    const nodes = visSort(crackNodes());
     if (!nodes.length) return '';
     return blocksHtml(range, title, nodes, n => /(^|\s)items-end(\s|$)/.test(String(n.className || '')) ? 'user' : 'character', []);
   }
-  /* 이 화면의 응답(메시지) 상자들 — 문서 순서 */
+  /* 이 화면의 응답(메시지) 상자들 — 화면에 보이는 차례(위 → 아래).
+     목록을 뒤집어 그리는 사이트(문서에는 최신 응답이 먼저 · 화면은 column-reverse)도 있어, 문서 순서를 그대로 쓰면 턴이 거꾸로 나온다 */
   function msgNodes() {
-    if (isCrack) return crackNodes();
-    if (isRofan) { const out = []; for (const t of rfTurns()) for (const p of rfParts(t)) out.push(p.el); return out; }   /* 1.11.8 로판: 유저 응답 · 캐릭터 응답(규칙이 들어 있다) */
-    if (rule && rule.messages && rule.messages.sel) return ruleMsgs(rule);
-    return [];
+    let ns = [];
+    if (isCrack) ns = crackNodes();
+    else if (isRofan) { for (const t of rfTurns()) for (const p of rfParts(t)) ns.push(p.el); }   /* 로판: 유저 응답 · 캐릭터 응답(규칙이 들어 있다) */
+    else if (rule && rule.messages && rule.messages.sel) ns = ruleMsgs(rule);
+    return visSort(ns);
   }
-  function msgOf(n) { if (!n) return null; const ms = msgNodes(); for (const m of ms) if (m === n || m.contains(n)) return m; return null; }
+  function visSort(ns) {
+    if (!ns || ns.length < 2) return ns || [];
+    let last = -Infinity, any = 0;
+    const a = ns.map((n, i) => { let y = null; try { const r = n.getBoundingClientRect(); if (r.width || r.height) { y = r.top; any++; } } catch (e) { y = null; } return { n, i, y }; });
+    if (any < 2) return ns;
+    a.forEach(x => { if (x.y == null) x.y = last; else last = x.y; });   /* 크기가 없는(숨은) 상자는 문서에서 앞 상자 바로 뒤로 */
+    return a.sort((p, q) => (p.y - q.y) || (p.i - q.i)).map(x => x.n);
+  }
+  /* 화면에서 위인 m1 이 문서에서는 m2 보다 뒤인가 (뒤집어 그린 목록) */
+  function flipped(m1, m2) { try { return !!(m1.compareDocumentPosition(m2) & Node.DOCUMENT_POSITION_PRECEDING); } catch (e) { return false; } }
+  function msgOf(n, ms) { if (!n) return null; ms = ms || msgNodes(); for (const m of ms) if (m === n || m.contains(n)) return m; return null; }
+  /* 시작 · 끝 두 점 → 담을 조각들(화면 차례). 보통은 한 범위(문서 순서로 앞뒤를 맞춘다).
+     뒤집어 그린 목록에서 여러 응답에 걸치면 응답마다 한 조각 — 한 범위로는 ‘위 응답의 뒷부분 ~ 아래 응답의 앞부분’ 을 담지 못한다 */
+  function spans(a, b) {
+    if (!a || !b || !a.node || !b.node) return null;
+    try {
+      const ms = msgNodes();
+      const ma = ms.length ? msgOf(a.node, ms) : null, mb = ma ? msgOf(b.node, ms) : null;
+      if (ma && mb && ma !== mb) {
+        let ia = ms.indexOf(ma), ib = ms.indexOf(mb);
+        if (ia > ib) { const x = a; a = b; b = x; const y = ia; ia = ib; ib = y; }
+        if (flipped(ms[ia], ms[ib])) {
+          const out = [];
+          for (let k = ia; k <= ib; k++) {
+            const r = document.createRange(); r.selectNodeContents(ms[k]);
+            if (k === ia) r.setStart(a.node, a.offset);
+            if (k === ib) r.setEnd(b.node, b.offset);
+            if (!r.collapsed) out.push(r);
+          }
+          if (out.length) return out;
+        }
+      }
+      const t = document.createRange(); t.setStart(a.node, a.offset); t.collapse(true);
+      if (t.comparePoint(b.node, b.offset) < 0) { const x = a; a = b; b = x; }
+      const r = document.createRange(); r.setStart(a.node, a.offset); r.setEnd(b.node, b.offset);
+      return [r];
+    } catch (e) { return null; }
+  }
+  /* 시작 자리를 응답 id · 응답 안 글자 수로도 적어 둔다 — 사이트가 응답 상자를 새로 그려도(맨 아래로 이동 · 새 응답) 같은 자리를 다시 찾게 */
+  const msgId = m => (m && m.getAttribute && (m.getAttribute('data-search-message-id') || m.getAttribute('data-message-id') || m.getAttribute('data-id') || m.id)) || '';
+  function posKey(pos) {
+    try {
+      const m = msgOf(pos.node); if (!m) return null;
+      const r = document.createRange(); r.selectNodeContents(m); r.setEnd(pos.node, pos.offset);
+      return { id: msgId(m), n: r.toString().length, whole: pos.node === m && pos.offset === 0, head: (m.textContent || '').replace(/\s+/g, ' ').slice(0, 80) };
+    } catch (e) { return null; }
+  }
+  function posFind(k, ms) {
+    if (!k) return null;
+    ms = ms || msgNodes();
+    let m = k.id ? ms.find(x => msgId(x) === k.id) : null;
+    if (!m && k.head) m = ms.find(x => (x.textContent || '').replace(/\s+/g, ' ').slice(0, 80) === k.head);
+    if (!m) return null;
+    if (k.whole) return { node: m, offset: 0 };
+    const w = document.createTreeWalker(m, NodeFilter.SHOW_TEXT); let left = k.n;
+    for (let t = w.nextNode(); t; t = w.nextNode()) { const L = t.nodeValue.length; if (left <= L) return { node: t, offset: left }; left -= L; }
+    return { node: m, offset: m.childNodes.length };
+  }
   /* 상자 안 글자가 차지한 자리 (넓은 줄 상자여도 말풍선 · 글 폭만) */
+  /* 응답 상자 안 글자가 차지한 자리 — 보이는 글자 · 본문 사진만 모은다.
+     상자 전체(Range 한 번)로 재면 화면 읽기용 숨은 글(1px · 저 위 구석에 붙은 것) · 메뉴 · 단추 줄까지 들어가,
+     자리가 화면 위쪽이나 가장자리까지 늘어나 알약이 응답 옆이 아닌 곳에 떴다 */
+  const SKIP_TXT = '[data-search-ignore],[aria-hidden="true"],[hidden],button,[role=button],[role=menu],[role=tooltip],script,style,noscript,template,svg,mm-mongmongup';
   function textRect(e) {
-    try { const r = document.createRange(); r.selectNodeContents(e); const b = r.getBoundingClientRect(); if (b && (b.width || b.height)) return b; } catch (x) { }
-    try { return e.getBoundingClientRect(); } catch (x) { return null; }
+    let box0 = null;
+    try { box0 = e.getBoundingClientRect(); } catch (x) { return null; }
+    /* 화면 밖 상자는 대충 재도 된다 (알약을 그리지 않는다) */
+    if (!box0 || box0.bottom < -innerHeight || box0.top > innerHeight * 2) return box0;
+    let L = Infinity, T = Infinity, R = -Infinity, B = -Infinity, n = 0;
+    const add = q => { if (q.width < 2 || q.height < 2) return; L = Math.min(L, q.left); T = Math.min(T, q.top); R = Math.max(R, q.right); B = Math.max(B, q.bottom); n++; };
+    try {
+      const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT, { acceptNode: t => (!t.nodeValue.trim() || !t.parentElement || t.parentElement.closest(SKIP_TXT)) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+      const r = document.createRange();
+      for (let t = w.nextNode(); t && n < 3000; t = w.nextNode()) {
+        const p = t.parentElement, q0 = p.getBoundingClientRect();
+        if (q0.width < 3 && q0.height < 3) continue;   /* 1px 로 숨긴 글(화면 읽기용) */
+        r.selectNodeContents(t); for (const q of r.getClientRects()) add(q);
+      }
+      e.querySelectorAll('img,video,canvas').forEach(im => { if (!im.closest(SKIP_TXT.replace(',svg', ''))) { const q = im.getBoundingClientRect(); if (q.width >= 40 && q.height >= 40) add(q); } });
+    } catch (x) { n = 0; }
+    if (n) return { left: L, top: T, right: R, bottom: B, width: R - L, height: B - T, x: L, y: T };
+    return box0;
   }
   /* 알려 준 규칙이 있는 사이트: 같은 방식으로 메시지마다 (이름표 자리는 빼고) */
   function ruleHtml(range, title) {
     if (!rule || !rule.messages || !range) return '';
-    const nodes = ruleMsgs(rule);
+    const nodes = visSort(ruleMsgs(rule));
     if (!nodes.length) return '';
     const strip = [rule.char, rule.user].filter(s => s && s.in && s.sel).map(s => s.sel);
     return blocksHtml(range, title, nodes, n => isUserMsg(n, rule.messages.user) ? 'user' : 'character', strip);
   }
-  function blocksHtml(range, title, nodes, ownerOf, strip) {
-    const picked = nodes.filter(n => { try { return range.intersectsNode(n); } catch (e) { return false; } });
+  function blocksHtml(ranges, title, nodes, ownerOf, strip) {
+    const rs = (Array.isArray(ranges) ? ranges : [ranges]).filter(Boolean);
+    const hit = n => rs.find(r => { try { return r.intersectsNode(n); } catch (e) { return false; } });
+    const picked = nodes.filter(n => hit(n));
     if (!picked.length) return '';
     const out = [];
     picked.forEach((n, i) => {
+      const range = hit(n);
       const r = document.createRange(); r.selectNodeContents(n);
       try {
         if (range.compareBoundaryPoints(Range.START_TO_START, r) > 0) r.setStart(range.startContainer, range.startOffset);
@@ -847,15 +1064,20 @@
   }
 
   async function send(type, extra) {
-    const clip = clipNow || capture();
+    let clip = clipNow || capture();
     if (!clip) { hide(); return; }
+    if (/^(edit|open-site)$/.test(type)) clip = await withPics(clip);
+    else if (clip.imgs) { clip = Object.assign({}, clip); delete clip.imgs; }   /* 텍스트 발췌는 사진을 쓰지 않는다 */
     try { await chrome.runtime.sendMessage(Object.assign({ type, clip }, extra || {})); } catch (e) { note('확장앱과 연결이 끊겼습니다. 페이지를 새로 고쳐 주세요.', [], 3500); return; }
+    if (box && !box.hidden && !box.querySelector('.msg') && clipNow !== clip) return;   /* 사진을 받는 사이 새로 긁어 라벨이 다시 떴다 — 그건 두고 */
     hide();
+    const w = picsWarn(clip); if (w) note(esc(w), [btn('✕', hide, 'x')], 5000);
   }
   async function quick(noMissing) {
-    const clip = clipNow || capture();
+    let clip = clipNow || capture();
     if (!clip) { hide(); return; }
     clipNow = clip;
+    clip = clipNow = await withPics(clip);
     /* 긴 글이면 먼저 어디서 나눌지 */
     if (breaksNow === null && !noMissing) {
       note('글 길이를 재는 중…');
@@ -880,8 +1102,10 @@
     /* 작게 미리보기 — 이렇게 저장됐습니다 */
     note('<div class="saved">' + (r && r.thumb ? '<img class="shot" alt="" src="' + r.thumb + '">' : '') +
       '<span>이렇게 저장했습니다' + (r && r.n > 1 ? ' (' + r.n + '장 중 첫 장)' : '') + '<br><small>' + esc((r && r.where) || '다운로드/먼백업_이미지') + (r && r.w ? ' · ' + r.w + '×' + r.h : '') + '</small>' +
+      (picsWarn(clip) ? '<br><small class="warn">' + esc(picsWarn(clip)) + '</small>' : '') +
       (r && r.dirPerm ? '<br><small class="warn">고른 폴더(' + esc(r.dirPerm) + ')에 쓸 권한이 끊겨 다운로드 폴더에 저장했습니다</small>' : '') + '</span></div>',
       (r && r.dirPerm ? [btn('폴더 다시 잇기', () => { try { chrome.runtime.sendMessage({ type: 'open-manage' }); } catch (e) { } hide(); })] : []).concat([btn('✕', hide, 'x')]), r && r.dirPerm ? 15000 : 8000);
+    if (pinned) { themeNow = ''; breaksNow = null; return; }   /* 고른 범위는 그대로 — 알림이 닫히면 라벨로 돌아온다 */
     clipNow = null; themeNow = ''; breaksNow = null; clearHL();
   }
 
@@ -967,7 +1191,7 @@
     s.textContent = '::highlight(mm-pick){background-color:rgba(10,132,255,.24)}::highlight(mm-start){background-color:rgba(255,196,0,.55)}';
     (document.head || document.documentElement).appendChild(s);
   }
-  function setHL(name, r) { try { if (window.CSS && CSS.highlights && window.Highlight) { hlStyle(); CSS.highlights.set(name, new Highlight(r)); } } catch (e) { } }
+  function setHL(name, r) { try { if (window.CSS && CSS.highlights && window.Highlight) { hlStyle(); CSS.highlights.set(name, new Highlight(...(Array.isArray(r) ? r : [r]))); } } catch (e) { } }
   function clearHL() { try { if (window.CSS && CSS.highlights) { CSS.highlights.delete('mm-pick'); CSS.highlights.delete('mm-start'); } } catch (e) { } }
   function hint(html, buttons) {
     ui();
@@ -995,15 +1219,16 @@
     rangeHint();
     if (rng.pills) pillsOn(); else pillsOff();
   }
-  function rangeHint() {
+  function rangeHint(warn) {
     if (!rng) return;
     const other = rng.pills ? ['직접 설정', () => rangeMode('free')] : (msgNodes().length || (!isCrack && !(rule && rule.messages)) ? ['응답 단위', () => rangeMode('msg')] : null);
     const bs = [];
     if (rng.step === 2) bs.push(['← 시작 다시', () => { rng.step = 1; rng.start = null; rng.startMsg = null; clearHL(); rangeHint(); pillsDraw(); }]);
     if (other) bs.push(other);
     const tail = isCoarse() ? ' <i>· 스크롤해도 돼요 · 폰은 길게 눌러 고르기</i>' : ' <i>· 스크롤해도 돼요 · Esc 그만두기</i>';
-    if (rng.pills) hint((rng.step === 1 ? '<b>시작</b> — 응답 옆 <b>여기부터</b>를 누르거나, 시작할 글을 드래그하세요' : '<b>끝</b> — 끝낼 응답의 <b>여기까지</b>를 누르거나, 끝낼 글을 드래그하세요') + tail, bs);
-    else hint((rng.step === 1 ? '<b>시작 위치</b> — 시작할 글을 드래그하세요 <i>(누르면 그 문단 처음부터)</i>' : '시작을 잡았어요. <b>끝 위치</b>까지 내려가 드래그하세요 <i>(누르면 그 문단 끝까지)</i>') + tail, bs);
+    const w0 = warn ? '<span class="warn">' + warn + '</span><br>' : '';
+    if (rng.pills) hint(w0 + (rng.step === 1 ? '<b>시작</b> — 응답 옆 <b>여기부터</b>를 누르거나, 시작할 글을 드래그하세요' : '<b>끝</b> — 끝낼 응답의 <b>여기까지</b>를 누르거나, 끝낼 글을 드래그하세요') + tail, bs);
+    else hint(w0 + (rng.step === 1 ? '<b>시작 위치</b> — 시작할 글을 드래그하세요 <i>(누르면 그 문단 처음부터)</i>' : '시작을 잡았어요. <b>끝 위치</b>까지 내려가 드래그하세요 <i>(누르면 그 문단 끝까지)</i>') + tail, bs);
   }
   /* 고르는 중에 방식만 바꾸기 (잡아 둔 시작은 그대로) */
   function rangeMode(mode) {
@@ -1013,6 +1238,88 @@
     if (rng.pills) pillsOn(); else pillsOff();
   }
   function rangeEnd() { rng = null; if (hintEl) hintEl.hidden = true; clearHL(); pillsOff(); }
+  /* 대화 전체 — wrtn 채팅은 사이트가 쓰는 기록 요청으로 처음부터(안 되면 화면에 불러온 응답), 다른 사이트는 화면에 불러온 응답 전부 */
+  async function rangeAll() {
+    const keep = lastRect;
+    if (isCrack && crackRoute()) {
+      note('대화 전체를 받는 중…');
+      try {
+        const c = await crackAll(n => { const m = box && box.querySelector('.msg'); if (m) m.textContent = '대화 전체를 받는 중… ' + n + '개'; });
+        if (c) { clearHL(); const s = getSelection(); if (s) s.removeAllRanges(); clipNow = c; rangeNow = null; shownSig = ''; pinned = true; pinSig = ''; show(keep || { left: innerWidth / 2, right: innerWidth / 2, top: 80, bottom: 120, width: 0 }, true, true); return; }
+      } catch (e) { crackAllErr = e && e.status ? 'HTTP ' + e.status : String((e && e.message) || e); }
+    }
+    const ms = msgNodes();
+    if (!ms.length) {
+      if (!isCrack && (!rule || !rule.messages)) { askLearn(); return; }
+      note('이 화면에서 응답을 찾지 못했어요', [btn('✕', hide, 'x')], 4000); return;
+    }
+    const z = ms[ms.length - 1];
+    rangeFinish({ node: ms[0], offset: 0 }, { node: z, offset: z.childNodes.length }, null);
+    if (clipNow) { clipNow.whole = 'dom'; show(lastRect, true, true); }
+  }
+  let crackAllErr = '';
+  async function crackGet(path) {
+    const h = { 'wrtn-locale': 'ko-KR' }, a = cookie('access_token'), rf = cookie('refresh_token');
+    if (a) h.Authorization = 'Bearer ' + a; if (rf) h.Refresh = rf;
+    const res = await fetch('https://crack-api.wrtn.ai/character-chat' + path, { headers: h, credentials: 'include' });
+    if (!res.ok) { const e = new Error('HTTP ' + res.status); e.status = res.status; throw e; }
+    const b = await res.json(); return b && typeof b === 'object' && 'data' in b ? b.data : b;
+  }
+  /* wrtn 채팅: 방의 기록을 커서를 따라 끝까지 → 시간 차례 → 다시 생성한 판은 화면에 보이는 판(없으면 마지막) 하나만 */
+  async function crackAll(tell) {
+    const r = crackRoute(); if (!r) return null;
+    let id = r.id;
+    if (/^c:/.test(id)) { const o = await crackChat(r); id = String((o && (o._id || o.id || o.chatId)) || ''); if (!id) throw new Error('방을 못 찾았어요'); }
+    const path = (/character-chats/.test(r.chat) ? '/character-chats/' : '/v3/chats/') + encodeURIComponent(id) + '/messages';
+    const got = [], seen = new Set(); let cursor = '', limit = 100, low = false, partial = false;
+    for (let g = 0; g < 500; g++) {
+      let page;
+      try { page = await crackGet(path + '?limit=' + limit + (cursor ? '&cursor=' + encodeURIComponent(cursor) : '')); }
+      catch (e) { if (e.status === 400 && !low) { low = true; limit = 20; continue; } if (got.length) { partial = true; break; } throw e; }
+      const list = (page && (page.messages || page.list || page.items)) || (Array.isArray(page) ? page : []);
+      let add = 0;
+      list.forEach(m => { const k = m && (m._id || m.id); if (k && !seen.has(k)) { seen.add(k); got.push(m); add++; } });
+      if (tell) tell(got.length);
+      const nx = page && page.nextCursor;
+      if (!nx || !list.length) break;
+      if (!add) { partial = true; break; }
+      cursor = nx;
+    }
+    if (!got.length) throw new Error('기록이 비어 있어요');
+    const tm = m => { const v = Date.parse((m && m.createdAt) || ''); return isFinite(v) ? v : NaN; };
+    let ms = got.every(m => isFinite(tm(m))) ? got.map((m, i) => [m, i]).sort((x, y) => (tm(x[0]) - tm(y[0])) || (y[1] - x[1])).map(x => x[0]) : got.slice().reverse();
+    const shown = new Set(crackNodes().map(n => n.getAttribute('data-search-message-id')));
+    const out = []; let grp = [];
+    const flush = () => { if (grp.length) out.push(grp.find(m => shown.has(m._id || m.id)) || grp[grp.length - 1]); grp = []; };
+    ms.forEach(m => { const ai = m && m.role !== 'user' && m.parentTurnId; if (ai && grp.length && grp[0].parentTurnId === m.parentTurnId) { grp.push(m); return; } flush(); if (ai) grp = [m]; else out.push(m); });
+    flush();
+    ms = out;
+    const pm = await pageMeta().catch(() => ({}));
+    const user = (meta.typed.user && meta.user) || pm.user || meta.user || '', char = (meta.typed.char && meta.char) || pm.char || meta.char || '';
+    const fill = t => { if (user) t = t.replace(/\{{1,2}\s*user\s*\}{1,2}/gi, user); if (char) t = t.replace(/\{{1,2}\s*char\s*\}{1,2}/gi, char); return t; };
+    const md = s => esc(s).replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>').replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+    const T = [], H = [], imgs = [];
+    ms.forEach((m, i) => {
+      let t = fill(String((m && (m.content != null ? m.content : m.message != null ? m.message : m.text)) || ''));
+      t = t.replace(/^[^\S\n]*`{3,}[^\n]*$/gm, '');   /* 코드 상자 울타리 줄 */
+      /* 사진 줄: 글에서 빼고 사진으로 — 바로 앞 글과 함께 */
+      let acc = '';
+      t.split(/!\[[^\]]*\]\(\s*([^)\s]+)[^)]*\)/).forEach((part, j) => {
+        if (j % 2) { if (imgs.length < 30) imgs.push({ src: part, prev: (T.join('\n\n') + '\n\n' + acc).replace(/\s+/g, ' ').trim().slice(-160) }); }
+        else acc += part;
+      });
+      t = acc.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+      if (!t) return;
+      T.push(t);
+      const owner = m.role === 'user' ? 'user' : 'character';
+      H.push('<div class="rofan-block" data-block-id="all-' + i + '-' + owner + '" data-owner="' + owner + '" data-kind="html">' + t.split('\n').filter(l => l.trim()).map(l => '<p>' + md(l) + '</p>').join('') + '</div>');
+    });
+    if (!T.length) throw new Error('기록에 글이 없어요');
+    const title = meta.title || pm.title || docTitle() || document.title;
+    const clip = { text: T.join('\n\n'), html: '<main data-rofan-export="chat-all"><h1>' + esc(title) + '</h1>' + H.join('') + '</main>', title, url: location.href, whole: 'api', partial };
+    if (imgs.length) clip.imgs = imgs;
+    return clip;
+  }
   /* 처음 온 사이트에서 응답 단위로 고르려면: 응답이 어떻게 나뉘는지 먼저 (허락을 받고) */
   function askLearn() {
     ui();
@@ -1022,7 +1329,11 @@
   }
 
   /* ---------- 응답 옆 알약 ---------- */
-  let pillWrap = null, pillMap = new Map(), pillRaf = 0, pillTick = 0;
+  let pillWrap = null, pillMap = new Map(), pillRaf = 0, pillTick = 0, pillHov = null, pillArr = null, pillRows = [];
+  const ARR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8H3.6M7.6 3.6 3.2 8l4.4 4.4" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  /* 마우스가 어느 응답 줄에 있나 (지난번에 그린 자리로) */
+  function pillRowAt(x, y) { for (const q of pillRows) if (y >= q.t && y <= q.b && x >= q.l && x <= q.r) return q.m; return null; }
+  function pillHover(m) { if (m === pillHov) return; pillHov = m; pillsSoon(); }
   function pillsOn() {
     ui();
     if (!pillWrap) { pillWrap = el2('div', 'pills'); root.appendChild(pillWrap); }
@@ -1030,7 +1341,7 @@
     clearInterval(pillTick); pillTick = setInterval(pillsSoon, 700);   /* 새 응답이 들어오거나 사이트가 지난 응답을 다시 그려도 따라가게 */
     pillsDraw();
   }
-  function pillsOff() { clearInterval(pillTick); pillTick = 0; if (pillWrap) { pillWrap.innerHTML = ''; pillWrap.hidden = true; } pillMap = new Map(); }
+  function pillsOff() { clearInterval(pillTick); pillTick = 0; if (pillWrap) { pillWrap.innerHTML = ''; pillWrap.hidden = true; pillWrap.classList.remove('hov'); } pillMap = new Map(); pillArr = null; pillHov = null; pillRows = []; }
   function pillsSoon() { if (pillRaf || !pillWrap || pillWrap.hidden) return; pillRaf = requestAnimationFrame(() => { pillRaf = 0; pillsDraw(); }); }
   function pillFor(m, k) {
     let o = pillMap.get(m); if (!o) { o = {}; pillMap.set(m, o); }
@@ -1039,6 +1350,7 @@
     const p = btn(lab, () => pillClick(m, k), 'pill' + (k === 'to' ? ' to' : k === 'st' ? ' st' : ''));
     p.title = k === 'from' ? '이 응답부터' : k === 'to' ? '이 응답까지' : '누르면 시작을 다시 골라요';
     p.addEventListener('mousedown', e => e.preventDefault());
+    p.addEventListener('mouseenter', () => pillHover(m));
     pillWrap.appendChild(p);
     return (o[k] = p);
   }
@@ -1049,8 +1361,11 @@
     /* 안내 막대(위 · 폰은 아래)에 가리지 않는 높이만 */
     let minY = 4, maxY = vh - 4;
     if (hintEl && !hintEl.hidden) { const hb = hintEl.getBoundingClientRect(); if (hb.height) { if (hb.top < vh / 2) minY = hb.bottom + 6; else maxY = hb.top - 6; } }
+    if (rng.step === 2) startFix(ms);
     let si = rng.startMsg ? ms.indexOf(rng.startMsg) : -1;
-    if (rng.step === 2 && si < 0 && rng.start) { const m = msgOf(rng.start.node); si = m ? ms.indexOf(m) : -1; }
+    if (rng.step === 2 && si < 0 && rng.start) { const m = msgOf(rng.start.node, ms); si = m ? ms.indexOf(m) : -1; }
+    const rows = [], A = 30;   /* A: 화살표 자리 (원 24 + 틈) — 늘 비워 둬서 마우스를 올려도 알약이 움직이지 않게 */
+    let arr = null;
     ms.forEach((m, i) => {
       const r = textRect(m);
       if (!r || (!r.width && !r.height) || r.bottom < minY || r.top > maxY) return;
@@ -1059,16 +1374,27 @@
       const ps = kinds.map(k => { const p = pillFor(m, k); used.add(p); return { k, p, w: p.offsetWidth || 72, h: p.offsetHeight || 24 }; });
       const W = ps.reduce((s, q) => s + q.w, 0) + (ps.length - 1) * 6, H = ps[0].h;
       /* 응답 옆(오른쪽, 자리가 없으면 왼쪽) — 시작 알약은 응답 위쪽, 끝 알약은 아래쪽. 둘 다면 나란히 */
-      let x, side = true;
-      if (r.right + 10 + W <= vw - 6) x = r.right + 10;
-      else if (r.left - 10 - W >= 6) x = r.left - 10 - W;
-      else { side = false; x = clamp(r.right - W, 6, vw - W - 6); }
+      let x, side = true, dir;
+      if (r.right + 10 + A + W <= vw - 6) { x = r.right + 10 + A; dir = 'l'; }
+      else if (r.left - 10 - A - W >= 6) { x = r.left - 10 - A - W; dir = 'r'; }
+      else { side = false; x = clamp(r.right - W, 6 + A, vw - W - 6); }
       const lone = ps.length === 1 && ps[0].k === 'to';
       let y;
       if (side) y = lone ? clamp(vb - H, vt, maxY - H) : clamp(vt, minY, maxY - H);
-      else y = lone ? clamp(r.bottom + 3, minY, maxY - H) : clamp(r.top - H - 3, minY, maxY - H);   /* 좁은 화면: 응답 위 · 아래 틈에 */
-      ps.forEach(q => { q.p.style.left = Math.round(x) + 'px'; q.p.style.top = Math.round(y) + 'px'; x += q.w + 6; });
+      else { y = lone ? clamp(r.bottom + 3, minY, maxY - H) : clamp(r.top - H - 3, minY, maxY - H); dir = y > r.top ? 'u' : 'd'; }   /* 좁은 화면: 응답 위 · 아래 틈에 */
+      const x0 = x, hv = m === pillHov;
+      ps.forEach(q => { q.p.style.left = Math.round(x) + 'px'; q.p.style.top = Math.round(y) + 'px'; q.p.classList.toggle('hv', hv); x += q.w + 6; });
+      rows.push({ m, t: Math.min(vt, y) - 4, b: Math.max(vb, y + H) + 4, l: Math.min(r.left, x0 - A) - 16, r: Math.max(r.right, x0 + W) + 16 });
+      if (hv) arr = { x: dir === 'r' ? x0 + W + 6 : x0 - A, y: y + (H - 24) / 2, dir, k: ps[0].k };
     });
+    pillRows = rows;
+    if (arr && !isCoarse()) {
+      if (!pillArr || !pillArr.isConnected) { pillArr = el2('div', 'parr', ARR); pillWrap.appendChild(pillArr); }
+      pillArr.className = 'parr ' + arr.dir + ' ' + arr.k;
+      pillArr.style.left = Math.round(arr.x) + 'px'; pillArr.style.top = Math.round(arr.y) + 'px';
+      pillArr.hidden = false;
+    } else if (pillArr) pillArr.hidden = true;
+    pillWrap.classList.toggle('hov', !!arr);
     pillWrap.querySelectorAll('button.pill').forEach(p => { if (!used.has(p)) { p.remove(); pillMap.forEach(o => { Object.keys(o).forEach(k => { if (o[k] === p) delete o[k]; }); }); } });
   }
   function pillClick(m, k) {
@@ -1079,34 +1405,54 @@
     const r = textRect(m);
     rangeFinish(rng.start, { node: m, offset: m.childNodes.length }, r);
   }
-  function rangeStart(pos, msg) {
-    rng.start = pos; rng.step = 2; rng.startMsg = msg || null;
+  function rangeStart(pos, msg, dragged) {
+    rng.start = pos; rng.step = 2; rng.startMsg = msg || null; rng.startKey = posKey(pos);
+    rng.startDrag = dragged && dragged.length ? dragged.map(r => r.cloneRange()) : null;
+    startHL(pos, msg, rng.startDrag);
+    const sel = getSelection(); if (sel) sel.removeAllRanges();
+    rangeHint(); pillsDraw();
+  }
+  function startHL(pos, msg, dragged) {
+    /* 드래그로 잡은 시작: 끈 곳 그대로 칠한다 (예전엔 시작점부터 24자) */
+    if (dragged && dragged.length && dragged.every(r => r.startContainer.isConnected && r.endContainer.isConnected)) { setHL('mm-start', dragged); return; }
     try {
       const r = document.createRange(); r.setStart(pos.node, pos.offset);
-      if (msg) r.setEnd(msg, msg.childNodes.length);
+      if (msg && msg.isConnected) r.setEnd(msg, msg.childNodes.length);
       else if (pos.node.nodeType === 3) r.setEnd(pos.node, Math.min(pos.node.nodeValue.length, pos.offset + 24)); else r.setEnd(pos.node, pos.offset);
       setHL('mm-start', r);
     } catch (e2) { }
-    const sel = getSelection(); if (sel) sel.removeAllRanges();
-    rangeHint(); pillsDraw();
+  }
+  /* 사이트가 시작한 응답을 새로 그렸으면(맨 아래로 이동 · 새 응답이 들어옴) 같은 자리를 다시 찾는다. 못 찾으면 false */
+  function startFix(ms) {
+    if (!rng || !rng.start || (rng.start.node && rng.start.node.isConnected)) return true;
+    const p = posFind(rng.startKey, ms); if (!p) return false;
+    rng.start = p; if (rng.startMsg) rng.startMsg = msgOf(p.node, ms) || null;
+    startHL(p, rng.startMsg);
+    return true;
   }
   /* 시작 · 끝으로 범위를 만들어 라벨을 끝 쪽 옆에 */
   function rangeFinish(a, b, near) {
     const sel = getSelection();
     try {
-      if (!a || !a.node || !a.node.isConnected) { rangeEnd(); note('시작한 곳이 화면에서 사라졌어요 (사이트가 지난 응답을 치웠어요) — 다시 해 주세요', [btn('✕', hide, 'x')], 5000); return; }
-      const t = document.createRange(); t.setStart(a.node, a.offset); t.collapse(true);
-      if (t.comparePoint(b.node, b.offset) < 0) { const x = a; a = b; b = x; }
-      const r = document.createRange(); r.setStart(a.node, a.offset); r.setEnd(b.node, b.offset);
-      sel.removeAllRanges(); sel.addRange(r);
+      if (rng && a === rng.start && !startFix()) a = rng.start;
+      if (!a || !a.node || !a.node.isConnected) {
+        /* 시작한 응답이 화면에서 내려갔다(사이트가 지난 응답을 치움) — 고르기는 그대로 두고 알린다 */
+        if (rng) { rangeHint('시작한 응답을 화면에서 찾지 못했어요 — 위로 올려 그 응답이 다시 보이게 한 뒤 끝을 고르거나, ← 시작 다시'); return; }
+        note('시작한 곳이 화면에서 사라졌어요 — 다시 해 주세요', [btn('✕', hide, 'x')], 5000); return;
+      }
+      const rs = spans(a, b);
+      if (!rs || !rs.length) throw new Error('span');
+      sel.removeAllRanges(); if (rs.length === 1) sel.addRange(rs[0]);   /* 여러 조각(뒤집어 그린 목록)이면 칠로만 보인다 */
       rangeEnd();
-      setHL('mm-pick', r);
-      clipNow = capture();
+      setHL('mm-pick', rs);
+      clipNow = capture(rs);
       shownSig = selSig();
       if (!clipNow) { note('고른 곳에 글이 없습니다', [], 2400); return; }
+      const r = rs[rs.length - 1]; b = { node: r.endContainer, offset: r.endOffset };
       const rc = r.getClientRects(), last = near || rc[rc.length - 1] || { left: innerWidth / 2, right: innerWidth / 2, top: innerHeight / 2, bottom: innerHeight / 2 };
       const top = Math.max(0, Math.min(innerHeight - 60, near ? Math.max(near.top, near.bottom - 120) : last.top)), bottom = Math.max(40, Math.min(innerHeight - 50, last.bottom));
       const saved = clipNow;
+      pinned = true; pinSig = selSig();
       show({ left: last.left, right: Math.min(innerWidth - 8, last.right), top, bottom, width: Math.max(0, Math.min(innerWidth - 8, last.right) - last.left), col: colOf(last, b.node) }, true, true);   /* 고르던 탭 그대로 */
       clipNow = saved;
       const mk = box.querySelector('.mark'); if (mk) mk.title = clipNow.text.length.toLocaleString() + '자';
@@ -1119,12 +1465,31 @@
     } catch (e) { }
     return null;
   }
+  /* 사이트의 단추 · 링크(맨 아래로 · 더 보기 · 다시 생성 …) */
+  const CTRL = 'button,[role=button],[role=link],[role=tab],[role=menuitem],[role=switch],a[href],input,select,textarea,label,summary';
+  function ctrlOf(t) {
+    if (t && t.nodeType !== 1) t = t.parentElement;
+    if (!t || !t.closest) return null;
+    let c = t.closest(CTRL);
+    if (!c && !msgOf(t)) {   /* 응답 밖에서 손가락 모양 커서인 상자(단추처럼 쓰는 div) */
+      for (let x = t, d = 0; x && x !== document.body && d < 4; x = x.parentElement, d++) { try { if (getComputedStyle(x).cursor === 'pointer') { c = x; break; } } catch (er) { } }
+    }
+    if (!c) return null;
+    if (msgNodes().some(m => c.contains(m))) return null;   /* 응답을 감싼 큰 상자는 단추로 치지 않는다 */
+    return c;
+  }
+  /* 범위를 고르는 중 눌러도 되는 것: 사이트의 단추 (응답 안 링크는 막는다 — 다른 페이지로 넘어가지 않게) */
+  function passCtrl(t) { const c = ctrlOf(t); return !!c && !(c.tagName === 'A' && msgOf(c)); }
   function rangeUp(e) {
     if (!rng) return;
-    const sel = getSelection(); let pos = null;
+    if (e && ctrlOf(e.target)) return;   /* 사이트 단추를 누른 것 — 시작 · 끝이 아니다 */
+    const sel = getSelection(); let pos = null, dragged = null;
     if (sel && !sel.isCollapsed && sel.rangeCount) {
       const r = sel.getRangeAt(0);
-      pos = rng.step === 1 ? { node: r.startContainer, offset: r.startOffset } : { node: r.endContainer, offset: r.endOffset };
+      /* 끈 곳을 화면 차례 조각으로 — 뒤집어 그린 목록에서 여러 응답을 끌면 문서의 처음 · 끝이 화면의 처음 · 끝과 다르다 */
+      dragged = (sel.anchorNode && sel.focusNode && spans({ node: sel.anchorNode, offset: sel.anchorOffset }, { node: sel.focusNode, offset: sel.focusOffset })) || [r];
+      const vs = dragged[0], ve = dragged[dragged.length - 1];
+      pos = rng.step === 1 ? { node: vs.startContainer, offset: vs.startOffset } : { node: ve.endContainer, offset: ve.endOffset };
     } else {
       if (rng.pills || !e || !(e.clientX || e.clientY)) return;   /* 응답 단위: 그냥 누르기는 넘긴다 (알약 · 드래그만) */
       /* 그냥 누르면 그 문단의 처음(시작점) · 끝(끝점)으로 */
@@ -1134,7 +1499,7 @@
       if (blk && blk !== document.body) pos = rng.step === 1 ? { node: blk, offset: 0 } : { node: blk, offset: blk.childNodes.length };
     }
     if (!pos || (host && host.contains(pos.node))) return;
-    if (rng.step === 1) { rangeStart(pos, null); return; }
+    if (rng.step === 1) { rangeStart(pos, null, dragged); return; }
     rangeFinish(rng.start, pos, null);
   }
   /* 폰: 길게 눌러 고른 글 — 손을 떼고 선택이 멈추면 */
@@ -1413,10 +1778,10 @@
     try { const s = getSelection(); if (!s || s.isCollapsed || !s.rangeCount) return ''; const r = s.getRangeAt(0); return s.toString().length + '|' + String(r.startContainer.nodeValue || r.startContainer.nodeName).slice(0, 24) + '|' + r.startOffset + '|' + String(r.endContainer.nodeValue || r.endContainer.nodeName).slice(-24) + '|' + r.endOffset; } catch (e) { return ''; }
   }
   function check() {
-    if (dead() || !cfg.enabled || rng || panel || teach) return;
+    if (dead() || !cfg.enabled || rng || panel || teach || isPinned() || (T && T.active())) return;   /* 고정된 라벨은 새로 끌어 골라도 그대로 (선택 취소로 푼다) */
     if (host && document.activeElement === host) return;   /* 라벨의 입력 칸에 쓰는 중 */
     const sel = getSelection();
-    if (!sel || sel.isCollapsed || !sel.rangeCount) { if (box && !box.hidden && !box.querySelector('.msg')) hide(); return; }
+    if (!sel || sel.isCollapsed || !sel.rangeCount) { if (box && !box.hidden && !box.querySelector('.msg') && !(lastRanged && clipNow)) hide(); return; }
     const txt = sel.toString().trim();
     if (txt.length < 2 || editable(sel.anchorNode)) return;
     const sig = selSig();
@@ -1425,7 +1790,32 @@
     if (!r.width && !r.height) return;
     clipNow = null; clearHL();
     shownSig = sig;
-    show(r);
+    let ranged = false;
+    if (sel.rangeCount === 1 && sel.anchorNode && sel.focusNode) {
+      const v = spans({ node: sel.anchorNode, offset: sel.anchorOffset }, { node: sel.focusNode, offset: sel.focusOffset });
+      if (v && v.length > 1) {
+        clipNow = capture(v);
+        if (clipNow) { ranged = true; sel.removeAllRanges(); setHL('mm-pick', v); shownSig = ''; }
+      }
+    }
+    peek(r, ranged);
+  }
+  /* 끌어 고르면 먼저 라벨 자리에 작은 동그란 단추(먼백업 표시)만 — 페이지 바탕과 비슷한 색. 누르면 라벨이 펼쳐진다 */
+  function peek(rect, ranged) {
+    ui();
+    clearTimeout(hideT);
+    lastRect = rect; lastRanged = !!ranged;
+    box.innerHTML = ''; box.className = 'bar peek';
+    const b = btn('', () => show(lastRect, lastRanged), 'pk'); b.title = '먼백업 — 눌러서 펼치기';
+    b.appendChild(el2('span', 'mark'));
+    box.appendChild(b);
+    box.hidden = false;
+    place(rect);
+    const q = box.getBoundingClientRect(), c = pageRGB(q.left + q.width / 2, q.top + q.height / 2);
+    const L = (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255, dark = L < 0.5;
+    const t = dark ? 255 : 0, k = dark ? 0.12 : 0.05;   /* 바탕에서 조금만 띄운 색 */
+    b.style.background = 'rgb(' + c.map(v => Math.round(v + (t - v) * k)).join(',') + ')';
+    b.style.boxShadow = dark ? '0 3px 12px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.16)' : '0 3px 12px rgba(0,0,0,.14),0 0 0 1px rgba(0,0,0,.08)';
   }
   const ours = e => host && e.composedPath().includes(host);
   /* 누르고 있는지 — 창 단계에서 먼저 본다 (사이트가 문서의 mouseup 을 막아도) */
@@ -1435,8 +1825,8 @@
   window.addEventListener('touchstart', () => { touching = true; }, { capture: true, passive: true });
   ['touchend', 'touchcancel'].forEach(ev => window.addEventListener(ev, () => { touching = false; }, { capture: true, passive: true }));
   window.addEventListener('mouseup', e => { if (dead() || ours(e) || teach) return; if (rng) { setTimeout(() => rangeUp(e), 10); return; } setTimeout(check, 10); }, true);
-  document.addEventListener('click', e => { if (rng && !ours(e)) { e.preventDefault(); e.stopPropagation(); } }, true);   /* 범위를 잡는 동안 링크 · 단추가 눌리지 않게 */
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (teach) teachEnd(); else if (rng) rangeEnd(); else if (panel) { panel.remove(); panel = null; hide(); } } }, true);
+  document.addEventListener('click', e => { if (rng && !ours(e) && !passCtrl(e.target)) { e.preventDefault(); e.stopPropagation(); } }, true);   /* 범위를 잡는 동안: 글 · 링크는 눌리지 않게, 사이트 단추(맨 아래로 등)는 그대로 */
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (T && T.active()) T.esc(); else if (teach) teachEnd(); else if (rng) rangeEnd(); else if (panel) { panel.remove(); panel = null; hide(); } } }, true);
   document.addEventListener('keyup', e => { if (e.shiftKey || e.key === 'Shift') setTimeout(check, 10); }, true);
   /* 선택이 멈추면 — 폰(길게 눌러 고르기)과, mouseup 이 오지 않는 사이트를 위해 PC 에서도 */
   let selT = 0;
@@ -1449,12 +1839,18 @@
       check();
     }, isCoarse() ? 450 : 320);
   });
-  document.addEventListener('mousedown', e => { if (ours(e) || rng || panel || teach) return; if (box && !box.hidden && !box.querySelector('.msg')) hide(); }, true);
-  window.addEventListener('scroll', () => { if (hovBox && teach) hovBox.hidden = true; if (rng || panel || teach) return; if (box && !box.hidden && !box.querySelector('.msg')) hide(); }, { passive: true });
+  document.addEventListener('mousedown', e => { if (ours(e) || rng || panel || teach || isPinned()) return; if (box && !box.hidden && !box.querySelector('.msg')) hide(); }, true);
+  window.addEventListener('scroll', () => { if (hovBox && teach) hovBox.hidden = true; if (rng || panel || teach || isPinned()) return; if (box && !box.hidden && !box.querySelector('.msg')) hide(); }, { passive: true });
   /* 채팅 목록이 안쪽 상자에서 스크롤돼도: 알약 · 확인 칠을 따라 옮긴다 */
   document.addEventListener('scroll', () => {
     if (rng && rng.pills) pillsSoon();
     if (teach && teach.sticky && teach.msg) { clearTimeout(teach._fl); teach._fl = setTimeout(() => { if (teach && teach.sticky) flashMsgs({ messages: teach.msg }, true); }, 60); }
   }, { capture: true, passive: true });
   window.addEventListener('resize', () => { if (rng && rng.pills) pillsSoon(); }, { passive: true });
+  let hovXY = null, hovRaf = 0;
+  document.addEventListener('mousemove', e => {
+    if (!rng || !rng.pills || ours(e)) return;
+    hovXY = [e.clientX, e.clientY];
+    if (!hovRaf) hovRaf = requestAnimationFrame(() => { hovRaf = 0; if (rng && rng.pills && hovXY) pillHover(pillRowAt(hovXY[0], hovXY[1])); });
+  }, { capture: true, passive: true });
 })();

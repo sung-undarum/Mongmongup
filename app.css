@@ -1,4 +1,4 @@
-/* 먼백업 — 빌드 1.11.9-ffe71550 */
+/* 먼백업 — 빌드 1.13.3-9ff558df */
 /* ══════════════════════════════════════════════════════════
    먼백업 — 앱 화면: 연회색 바탕 · 반투명 레일 · 12px 라운드.
    용지(발췌 이미지)는 render.css 가 따로 그린다.
@@ -452,6 +452,28 @@ body.marking .pagehost .mm-hl,body.marking .pagehost .mm-mask,body.marking .page
 .rule-l{display:grid;grid-template-columns:3.6em 1fr;gap:6px;line-height:1.5;color:var(--ink-2)}.rule-l>span:first-child{color:var(--label);font-weight:650}.rule-l i{font-style:normal;color:var(--label)}
 .rule-json{width:100%;min-height:300px;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre;resize:vertical}
 .blist-bar{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+/* 번역 연결 */
+.bitem .tx .gl{color:var(--ink-2);font-size:11.5px}.bitem .tx .gl.lk{color:var(--accent)}
+.bitem .act button.tr{width:auto;padding:0 5px;font-size:10.5px;font-weight:700}
+.trn-list{display:flex;flex-direction:column;gap:8px;margin-top:10px;max-height:60vh;overflow:auto}
+.trn-it{padding:10px 12px;border-radius:12px;background:var(--fill)}
+.trn-it.has{box-shadow:inset 3px 0 0 var(--accent)}
+.trn-it.off{opacity:.55}
+.trn-it .fx{font-size:13.5px;font-weight:600;line-height:1.45;word-break:break-all}
+.trn-it .fx b{color:var(--ink-2);font-weight:700;margin-right:2px}
+.trn-it .gl{margin-top:3px;font-size:12.5px;line-height:1.45;color:var(--ink-2);word-break:break-all}
+.trn-it .gl.none{color:var(--label)}
+.trn-it .gl small{margin-left:4px;font-size:10.5px;color:var(--label)}
+.trn-it .acts{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;align-items:center}
+.trn-it .acts input.tx{flex:1 1 180px;min-width:0}
+/* 괄호 글 빼기 */
+.brk-list{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.brk-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:var(--fill)}
+.brk-row.on{box-shadow:inset 0 0 0 1.5px var(--accent)}
+.brk-row .bk{flex:0 0 auto;min-width:44px;font-size:15px;letter-spacing:.06em;text-align:center}
+.brk-row .tx2{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
+.brk-row .tx2 .n{font-size:12.5px;font-weight:650}
+.brk-row .tx2 small{font-size:11.5px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .blist-tip{margin:-2px 0 8px}
 .bitem.pickable .tx{cursor:pointer}
 .bitem.sel{background:var(--accent-soft);box-shadow:inset 0 0 0 1.5px var(--accent)}
@@ -1010,6 +1032,22 @@ mark.tx-hit.on{background:#ff9f0a;color:#000}
 .tx-nm .ct{font-size:11px;color:var(--label);white-space:nowrap}
 .tx-sub{margin-top:6px;padding-left:10px;border-left:2px solid var(--sep)}
 .tx-pop{position:fixed;z-index:120;background:var(--panel-solid);border-radius:12px;box-shadow:var(--shadow-2);padding:8px}
+/* 결과 문단 막대 (화자 변경 · 수정하기 · 지우기) · 원본 칸 표시 막대 (반영하기 · 되돌리기) */
+.tx-hbar{position:fixed;z-index:115;display:flex;align-items:center;gap:2px;padding:3px;border-radius:10px;background:var(--panel-solid);box-shadow:var(--shadow-2),0 0 0 .5px var(--fill-2);animation:mkin .1s ease-out}
+.tx-hbar button{height:26px;padding:0 10px;border-radius:7px;font-size:12px;font-weight:600;color:var(--ink);white-space:nowrap}
+.tx-hbar button:hover{background:var(--fill)}
+.tx-hbar button.del{color:#e5484d}
+.tx-hbar button.pri{background:var(--accent);color:#fff}.tx-hbar button.pri:hover{filter:brightness(1.06);background:var(--accent)}
+.tx-hbar .hb-t{font-size:11.5px;color:var(--label);padding:0 6px 0 8px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tx-doc .p.hb-on{background:var(--fill);border-radius:6px}
+.tx-doc .p.ed-del{opacity:.45;text-decoration:line-through;text-decoration-color:rgba(120,120,128,.7);background:rgba(120,120,128,.12);border-radius:6px}
+.tx-doc .p.ed-mod{background:rgba(10,132,255,.12);box-shadow:inset 3px 0 0 rgba(10,132,255,.55);border-radius:4px 6px 6px 4px}
+.tx-edbox{margin:0 0 .85em;padding:8px;border-radius:10px;background:var(--panel-solid);box-shadow:0 0 0 1.5px var(--accent)}
+.tx-edbox textarea{width:100%;min-height:3em;resize:vertical;font:inherit;line-height:1.6;border:0;outline:0;background:transparent;color:inherit;padding:2px 4px}
+.tx-edbox .row{display:flex;align-items:center;gap:6px;justify-content:flex-end;margin-top:6px}.tx-edbox .row .hint{flex:1 1 auto;font-size:11px}
+/* 원본 칸: 지운 곳 회색(흐리게 — 번지지 않게) · 고친 곳 파란색 */
+::highlight(tx-del){background-color:rgba(120,120,128,.26);color:#9a9aa1}
+::highlight(tx-mod){background-color:rgba(10,132,255,.24)}
 .tx-pop-h{font-size:11px;color:var(--label);font-weight:650;padding:2px 6px 6px}
 .tx-pop-l{display:flex;flex-direction:column;max-height:46vh;overflow:auto}
 .tx-who{display:flex;align-items:center;gap:8px;min-height:32px;padding:0 8px;border-radius:8px;text-align:left;font-size:13px}

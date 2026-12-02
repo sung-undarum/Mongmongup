@@ -131,12 +131,40 @@ function carryLook(d,prev){
   if(Array.isArray(d.panels)) d.panels=d.panels.filter(x=>!appBgPart(x));
   return d;
 }
-function docFromClip(c,prev){
+function docFromClip(c,prev,keep){
   const d=carryLook(newDoc(c.text||''),prev);
   d.title=safeName(c.title||'');
   /* 테마를 정해 보낸 발췌는 그 테마 그대로 — 새 글이라도 기본 테마로 바꾸지 않는다 */
   if(c.theme&&Themes.exists(c.theme)){ d.theme=c.theme; d.themeSet=true; }
+  clipPics(d,c,keep);
   return d;
+}
+/* 확장에서 긁은 글의 본문 사진: 사진 바로 앞 글이 든 문단 뒤에 글 사이 사진으로.
+   keep — 편집할 글이면 사진을 저장소에도 (바로 내보내기 · 미리 재기는 이번 한 번만 쓰고 버린다) */
+function clipPics(d,c,keep){
+  const L=(c&&Array.isArray(c.imgs)?c.imgs:[]).filter(x=>x&&typeof x.data==='string'&&/^data:image\//.test(x.data));
+  if(!L.length) return;
+  let blocks=[]; try{ blocks=parseFor(d).blocks||[]; }catch(e){ blocks=[]; }
+  const norm=s=>String(s||'').replace(/[\s*_~"“”'‘’「」『』]/g,'');
+  let acc=''; const ends=[];
+  blocks.forEach(b=>{ acc+=norm((b.lead||'')+(b.text||b.title||'')); ends.push(acc.length); });
+  d.inl=Array.isArray(d.inl)?d.inl:[];
+  let from=0;
+  L.forEach(function(x){
+    const id='c'+hash(x.data.slice(0,4096)+x.data.length);
+    if(!Assets.map[id]) Assets.map[id]={data:x.data,w:+x.w||0,h:+x.h||0,t:Date.now()};
+    if(keep) Promise.resolve().then(()=>Store.set('asset:'+id,Assets.map[id])).catch(()=>{});
+    let at='@top', pos='before';
+    const p=norm(x.prev).slice(-30);
+    if(p&&blocks.length){
+      let k=acc.indexOf(p,from); if(k<0) k=acc.lastIndexOf(p);
+      let e=k>=0?k+p.length:-1;
+      if(e<0){ const q=p.slice(-10), j=acc.indexOf(q,from); if(j>=0) e=j+q.length; }
+      if(e>=0){ let bi=ends.findIndex(v=>v>=e); if(bi<0) bi=blocks.length-1; at=blocks[bi].key; pos='after'; from=e; }
+      else at='@end';
+    }
+    d.inl.push({id:'i'+uid(5),asset:id,at:at,pos:pos,w:100});
+  });
 }
 /* 바로 내보내기(확장 오프스크린처럼 편집 중인 글이 없을 때도): 저장해 둔 직전 글 */
 async function lastDoc(){
@@ -208,7 +236,7 @@ async function boot(){
   if(ENV.clip){
     const c=ENV.ext?await Store.get('clip:'+ENV.clip):await Bridge.clip(ENV.clip);
     if(c&&(ENV.tx||c.mode==='text')){ ENV.tx=true; TX.pendingClip=c; }   /* 텍스트 발췌로 온 것 */
-    else if(c&&!sameClip(doc,c)){ doc=docFromClip(c,doc); freshClip=true; }
+    else if(c&&!sameClip(doc,c)){ doc=docFromClip(c,doc,true); freshClip=true; }
     /* 주소에서 clip 을 지워, 새로고침해도 같은 글로 다시 덮어쓰지 않게 */
     if(c&&!ENV.ext){ try{ const u=new URL(location.href); u.searchParams.delete('clip'); u.hash=u.hash.replace(/clip=[\w-]+&?/,'').replace(/^#$/,''); history.replaceState(null,'',u.pathname+u.search+u.hash); }catch(e){ history.replaceState(null,'',location.pathname+location.search); } }
   }
@@ -285,7 +313,7 @@ function wire(){
   wireStage(); kbWatch();
   wireGrips();
   if(!ENV.offscreen) Mode.wire();
-  if(ENV.popup) wirePopup();
+  if(ENV.popup||(ENV.ext&&ENV.txq)) wirePopup();
 }
 /* 패널 ↔ 미리보기 손잡이: 넓은 화면은 패널 폭, 폰은 미리보기 높이. 두 번 누르면 처음대로 */
 function wireGrips(){
@@ -333,13 +361,24 @@ function wireGrips(){
     on(n,'dblclick',function(){ root.style.removeProperty(ax==='x'?'--rail':'--stage-h'); try{ localStorage.removeItem(ax==='x'?'mm.railW':'mm.stageH'); }catch(e){} refit(); });
   });
 }
+/* 확장앱의 편집 창(이미지 · 텍스트): ‘사이트에서’ 를 누르면 지금 글을 사이트(큰 화면 편집기)로 넘기고 이 창은 닫는다 */
 function wirePopup(){
-  const tr=$('.tb-right');
-  if(Settings.ext.siteUrl||ENV.ext){
-    const b=el('button','btn ghost','사이트에서'); b.title='큰 화면 편집기로 열기';
-    on(b,'click',()=>{ if(chrome&&chrome.runtime) chrome.runtime.sendMessage({type:'open-site',clip:{text:S.doc.raw,title:S.doc.title,theme:S.doc.theme}}); });
-    tr.insertBefore(b,$('#btnEditTheme'));
-  }
+  const tr=$('.tb-right'); if(!tr) return;
+  if(!(Settings.ext.siteUrl||ENV.ext)) return;
+  const b=el('button','btn ghost','‹ 사이트에서'); b.title='큰 화면 편집기(사이트)로 넘기고 이 창은 닫기';
+  on(b,'click',async()=>{
+    if(!(window.chrome&&chrome.runtime&&chrome.runtime.sendMessage)) return;
+    b.disabled=true;
+    try{
+      if(ENV.txq||isTxMode()){
+        /* 텍스트 발췌: 원본 · 방제 · 이름 · 아직 반영 안 한 지우기 · 고치기까지 */
+        const st=TX.st||{}, sp=st.sp||{};
+        await chrome.runtime.sendMessage({type:'text',clip:{html:(st.src&&st.src.html)||'',text:TXL.htmlToPlainText((st.src&&st.src.html)||''),title:st.file||(st.src&&st.src.name)||'',user:(sp.user&&sp.user.name)||'',char:sp.mode==='one'?((sp.char&&sp.char.name)||''):'',ed:st.ed||{}}});
+      }else await chrome.runtime.sendMessage({type:'open-site',clip:{text:S.doc.raw,title:S.doc.title,theme:S.doc.theme}});
+      setTimeout(()=>{ try{ window.close(); }catch(e){} },150);
+    }catch(e){ b.disabled=false; toast('사이트로 넘기지 못했습니다 — '+e.message,'warn'); }
+  });
+  const ref=$('#btnEditTheme'); if(ref&&ref.parentNode===tr) tr.insertBefore(b,ref); else tr.insertBefore(b,tr.firstChild);
 }
 
 /* 긁은 서식(HTML)에서 응답 경계를 찾아 문단마다 응답 번호를 붙인다 (못 찾으면 null) */
@@ -376,7 +415,7 @@ window.MM={
     /* 지금 편집 중인 것과 같은 글이면 그대로 (쓰던 테마 · 표시 · 스티커를 지키고) */
     if(sameClip(S.doc,clip)){ setTab('content'); return true; }
     if(typeof XHist!=='undefined') await XHist.touchNow();   /* 앞 발췌의 마지막 판을 📁 모음에 */
-    let d=docFromClip(clip,S.doc);
+    let d=docFromClip(clip,S.doc,true);
     S.doc=migrateDoc(d&&d.v?merge(newDoc(),d):newDoc());
     if(!Themes.exists(S.doc.theme)) S.doc.theme=Settings.defaultTheme;
     S.page=0; Hist.reset(); setTab('content'); refreshAll(); saveDoc();
@@ -460,6 +499,44 @@ window.MM={
     return out;
   },
   reload:async function(){ await loadLibrary(); },
+  /* 확장 스크린샷: 사이트 글의 복제본(모양을 글자 그대로 옮긴 것) → 먼백업 프리텐다드를 심은 SVG → 캔버스 → PNG.
+     바탕색 · 배경 사진(vis: 0 사진 없음 ~ 1 사진 그대로) · 위아래 여백 */
+  shot:async function(o){
+    await this.ready;
+    o=o||{};
+    const dp=new DOMParser().parseFromString('<!doctype html><html><body>'+String(o.html||'')+'</body></html>','text/html');
+    dp.querySelectorAll('script,iframe,object,embed,link,meta,style,base,form,frame,frameset').forEach(n=>n.remove());
+    dp.querySelectorAll('*').forEach(function(n){ Array.from(n.attributes).forEach(function(a){ const k=a.name.toLowerCase(); if(/^on/.test(k)||((k==='src'||k==='href'||k==='xlink:href')&&!/^data:image\//i.test(a.value))) n.removeAttribute(a.name); }); });
+    const pad=Math.max(0,Math.min(150,+o.vpad||0));
+    const box=document.createElement('div'); box.style.cssText='display:inline-block;padding:'+pad+'px 0;margin:0;background:transparent;line-height:normal';
+    Array.from(dp.body.childNodes).forEach(n=>box.appendChild(document.importNode(n,true)));
+    const host=exportHost(); host.appendChild(box);
+    await raf(); await raf();
+    const w=Math.max(1,Math.ceil(box.getBoundingClientRect().width)), h=Math.max(1,Math.ceil(box.getBoundingClientRect().height));
+    const fontCss=await Fonts.embed(['pretendard'],box.textContent||'');
+    const s=fitScale(w,h,+o.scale||2), W=Math.round(w*s), H=Math.round(h*s);
+    const xml=new XMLSerializer().serializeToString(box);
+    const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'"><foreignObject x="0" y="0" width="'+W+'" height="'+H+'">'+
+      '<div xmlns="http://www.w3.org/1999/xhtml" style="width:'+w+'px;height:'+h+'px;transform:scale('+s+');transform-origin:0 0;-webkit-text-size-adjust:100%">'+
+      '<style>'+xmlText(fontCss)+'</style>'+xml+'</div></foreignObject></svg>';
+    const im=new Image(); im.decoding='sync';
+    try{ await new Promise((res,rej)=>{ im.onload=res; im.onerror=()=>rej(new Error('svg')); im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg); }); try{ await im.decode(); }catch(e){} }
+    finally{ box.remove(); try{ host.remove(); }catch(e){} }
+    const c=document.createElement('canvas'); c.width=W; c.height=H;
+    const g=c.getContext('2d');
+    g.fillStyle=o.bg||'#ffffff'; g.fillRect(0,0,W,H);
+    const vis=Math.max(0,Math.min(1,+o.vis||0));
+    if(o.photo&&vis>0){
+      try{
+        const p=await loadImage(o.photo), k=Math.max(W/p.naturalWidth,H/p.naturalHeight), pw=p.naturalWidth*k, ph=p.naturalHeight*k;
+        g.drawImage(p,(W-pw)/2,(H-ph)/2,pw,ph);
+        g.globalAlpha=1-vis; g.fillStyle=o.bg||'#ffffff'; g.fillRect(0,0,W,H); g.globalAlpha=1;
+      }catch(e){}
+    }
+    g.drawImage(im,0,0,W,H);
+    const blob=await canvasToBlob(c,'image/png');
+    return [{name:safeFile(o.name||'스크린샷.png'),url:await blobToDataUrl(blob),w:W,h:H}];
+  },
   /* 확장 바로 내보내기: 관리 화면에서 고른 폴더가 있고 권한이 살아 있으면 거기에 (묻지 않는다 — 안 되면 확장이 다운로드 폴더로) */
   saveToDir:async function(files,kind){
     await this.ready;

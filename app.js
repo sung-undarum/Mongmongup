@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.11.9-ffe71550 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.3-9ff558df (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.11.9-ffe71550';
+const VERSION='1.13.3-9ff558df';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -620,11 +620,63 @@ function stripNoise(src,opt){
   const MODE=/^\s*(?:[\[【(]?[^\s|｜:：\]】)]{1,14}[\]】)]?\s*)?[|｜:：]{1,2}\s*[:：]?\s*(대화|지문|상황|나레이션|행동|생각|독백|묘사|서술|대사)\s*$/;
   const drop=[MODE,/^\s*(ooc\s*원본|원본|채팅\s*내역|메모\s*내역|메모장\s*내역|출력\s*내용|실제\s*출력(\s*내용)?)\s*[:：]?\s*$/i,/^\s*\/?\s*박스\s*생성\s*금지\s*\]?\s*$/];
   s=s.replace(/(["”」』])[ \t]*[:：][ \t]*(대화|지문|상황|나레이션|행동|생각|독백|묘사|서술|대사)[ \t]*$/gm,'$1');
-  return s.split('\n').filter(function(L){
+  s=s.split('\n').filter(function(L){
     if(opt.status!==false && /[📆🕜🏙🚪⏰🗓]/.test(L)&&L.indexOf('|')>=0) return false;
     for(let i=0;i<drop.length;i++) if(drop[i].test(L)) return false;
     return true;
   }).join('\n');
+  if(Array.isArray(opt.brk)&&opt.brk.length) s=stripBrk(s,opt.brk);
+  return s;
+}
+/* ---------- 괄호 글 빼기 (문단 목록에서 고른 괄호 모양) ----------
+   [상태창] · (속삭이며) 처럼 괄호 안에 든 글을 문단에서 뺀다 — 원본 글은 그대로(다시 끄면 돌아온다).
+   별표 *지문* · 대사 따옴표는 해당 없음. 줄 앞의 [이름] 화자 표시와 마크다운 링크 [글](주소)는 남긴다.
+   ASCII < > 는 채팅 머리(<보낸 사람 / 시간>) 꼴이라 넣지 않는다 */
+const BRK={sq:['[',']'],paren:['(',')'],fparen:['（','）'],lent:['【','】'],tort:['〔','〕'],curly:['{','}'],dang:['《','》'],ang:['〈','〉'],fsq:['［','］']};
+const BRK_LABEL={sq:'[ ]',paren:'( )',fparen:'（ ）',lent:'【 】',tort:'〔 〕',curly:'{ }',dang:'《 》',ang:'〈 〉',fsq:'［ ］'};
+const reEsc=s=>s.replace(/[\\^$.*+?()[\]{}|]/g,'\\$&');
+function brkSpans(line,k){
+  const p=BRK[k]; if(!p) return [];
+  const o=reEsc(p[0]), c=reEsc(p[1]);
+  const re=new RegExp(o+'[^'+o+c+'\\n]{0,400}'+c,'g'), out=[];
+  let tagEnd=-1;
+  if(k==='sq'||k==='lent'){
+    const t=/^\s*[\[【]\s*([^\]】\n]{1,14}?)\s*[\]】]\s*\S/.exec(line);
+    if(t&&!NOT_A_NAME.test(t[1])&&!/ooc/i.test(t[1])) tagEnd=line.indexOf(p[1])+1;   /* [이름] 대사 — 화자 표시 */
+  }
+  let m;
+  while((m=re.exec(line))){
+    const a=m.index, z=a+m[0].length;
+    if(tagEnd>0&&z<=tagEnd) continue;
+    if(k==='sq'&&line[z]==='(') continue;                 /* [글](주소) */
+    if(k==='paren'&&a>0&&line[a-1]===']') continue;
+    out.push([a,z,m[0]]);
+  }
+  return out;
+}
+function stripBrk(s,kinds){
+  return s.split('\n').map(function(L){
+    if(!L.trim()) return L;
+    let x=L;
+    kinds.forEach(function(k){ const sp=brkSpans(x,k); for(let i=sp.length-1;i>=0;i--) x=x.slice(0,sp[i][0])+x.slice(sp[i][1]); });
+    if(x===L) return L;
+    x=x.replace(/[ \t]{2,}/g,' ').replace(/^[ \t]+|[ \t]+$/g,'').replace(/\*\*(\s*)\*\*/g,'$1').replace(/(^|[^*])\*\s*\*(?!\*)/g,'$1')
+      .replace(/(^|\s)(\*{1,2})\s+(?=\S)/g,'$1$2').replace(/(\S)\s+(\*{1,2})(?=\s|$)/g,'$1$2');   /* 빠진 자리 옆 별표 안쪽 빈칸 */
+    return /^[\s*_~]*$/.test(x)?null:x;   /* 괄호 글뿐이던 줄은 통째로 */
+  }).filter(L=>L!==null).join('\n');
+}
+/* 글에 든 괄호 모양마다 몇 곳 · 보기 */
+function brkCount(raw){
+  const out={};
+  String(raw||'').split('\n').forEach(function(L){
+    if(L.indexOf('<')>=0&&/<\/?[a-z][^>]*>/i.test(L)) L=L.replace(/<[^>]+>/g,' ');
+    Object.keys(BRK).forEach(function(k){
+      const sp=brkSpans(L,k); if(!sp.length) return;
+      const o=out[k]=out[k]||{n:0,ex:[]};
+      o.n+=sp.length; sp.forEach(s=>{ if(o.ex.length<3) o.ex.push(s[2].slice(0,40)); });
+    });
+  });
+  return out;
 }
 
 /* ---------- 대사 / 지문 / 속마음 나누기 ---------- */
@@ -803,13 +855,20 @@ function scriptMix(t){
   const fo=(t.match(/[A-Za-zÀ-ÖØ-öø-ÿĀ-ž\u0400-\u04FF\u3040-\u30FF\u4E00-\u9FFF]/g)||[]).length;
   return {ko:ko,fo:fo,foreign:fo>=3&&ko/(ko+fo)<.15,korean:ko>=2&&ko/(ko+fo)>.5};
 }
+/* 괄호 · 따옴표로 감싼 해석 줄 — 이 꼴이면 짧은 외국어(嗯…… · Hm.) · 짧은 해석(응……)도 뜻풀이로 본다 */
+const GLOSS_WRAP=/^[(（\[『「"“'‘]([\s\S]+)[)）\]』」"”'’]$/;
+function foreignFor(prev,line){
+  const k=scriptMix(prev); if(k.foreign) return true;
+  return k.fo>=1&&k.ko===0&&GLOSS_WRAP.test(String(line||'').trim());
+}
 /* 외국어 대사 바로 뒤의 한국어 줄이 그 뜻인가: 괄호 · 따옴표로 감쌌거나, 짧고 지문처럼 ‘~다.’로 끝나지 않을 때 */
-function glossOf(prevText,line){
+function glossOf(prevText,line,loose){
   const t=String(line||'').trim(); if(!t) return null;
-  const m=/^[(（\[『「"“'‘]([\s\S]+)[)）\]』」"”'’]$/.exec(t);
+  const m=GLOSS_WRAP.exec(t);
   const inner=m?m[1].trim():t;
-  const k=scriptMix(inner); if(!k.korean) return null;
-  if(m) return inner;
+  const k=scriptMix(inner); if(!(k.korean||(m&&k.ko>=1&&k.fo===0))) return null;
+  /* 짧은 외국어(OK. · 嗯) 뒤 괄호 줄이 ‘~다’ 로 끝나면 해석이 아니라 행동 지문 — (고개를 끄덕인다) */
+  if(m) return loose&&/다[.。…!?]*$/.test(inner)?null:inner;
   const plen=String(prevText||'').replace(/<[^>]+>/g,'').length;
   if(/다[.。…]*["”]?\s*$/.test(inner)) return null;
   /* 지문 문장(‘~다.’)이 들어 있거나 따옴표 대사를 품은 줄은 뜻풀이가 아니다 */
@@ -1258,14 +1317,15 @@ function parseTextDoc(src,opt,known){
     }
     /* 외국어 대사 바로 뒤 한국어 뜻풀이는 그 대사에 붙인다 */
     const pb=blocks[blocks.length-1];
-    if(pb&&pb.type==='p'&&pb.kind==='d'&&!pb.gloss&&!explicit&&scriptMix(pb.text).foreign){
-      const g=glossOf(pb.text,L);
+    if(pb&&pb.type==='p'&&pb.kind==='d'&&!pb.gloss&&!explicit&&foreignFor(pb.text,L)){
+      const g=glossOf(pb.text,L,!scriptMix(pb.text).foreign);
       if(g){ pb.gloss=g; gap=false; continue; }
     }
     /* 외국어 대사 바로 뒤 같은 줄 괄호 속 한국어 뜻풀이:  "English…" (한국어…) → 대사 + 뜻풀이(다음 줄 뜻풀이와 같게) */
     let gl0=null;
     { const gm=/^(\s*[“"「『‘'«][\s\S]*[”"」』’'»])\s*[(（]([^()（）]+)[)）]\s*$/.exec(text);
-      if(gm&&scriptMix(gm[1]).foreign&&scriptMix(gm[2]).korean){ text=gm[1].trim(); gl0=gm[2].trim(); } }
+      if(gm){ const a=scriptMix(gm[1]), b=scriptMix(gm[2]);
+        if((a.foreign||(a.fo>=1&&a.ko===0))&&(b.korean||(b.ko>=1&&b.fo===0))){ text=gm[1].trim(); gl0=gm[2].trim(); } } }
     let segs=segment(text,mode,opt);
     /* '이름: 대사' 처럼 화자가 분명한데 따옴표가 없으면 그 줄은 대사다 */
     if(explicit&&mode!=='none'&&!segs.some(g=>g.k==='d'||g.k==='t')&&!/^\s*\*[^*]/.test(text)) segs=segs.map(g=>({k:'d',s:g.s}));
@@ -2518,7 +2578,7 @@ function parseFor(doc){
   const rules=readRules();
   const k=doc.raw.length+'|'+hash(doc.raw)+'|'+JSON.stringify(p)+'|'+Chars.sig()+'|'+rulesSig(rules);
   if(PCache.k===k) return PCache.v;
-  const v=parseDoc(doc.raw,{fmt:p.fmt,mode:p.mode,split:p.lines,thought:p.thought,details:p.details,ooc:p.ooc,md:p.md,known:known,rules:rules});
+  const v=parseDoc(doc.raw,{fmt:p.fmt,mode:p.mode,split:p.lines,thought:p.thought,details:p.details,ooc:p.ooc,md:p.md,brk:p.brk,known:known,rules:rules});
   PCache={k:k,v:v};
   return v;
 }
@@ -2538,11 +2598,32 @@ function leadFmt(P){
   const sep=top(sepN), q=top(qN);
   return (P._lf={sep:sep==null?null:sep,q:q||''});
 }
+/* ---------- 번역(뜻풀이) 잇기 — 자동으로 붙지 않은 외국어 대사에 손으로 ----------
+   bov[k].glossFrom = 다른 문단 열쇠(그 문단 글을 번역으로 — 그 문단은 그림에서 빠진다) · gloss = 직접 쓴 번역 · noGloss = 자동 번역 끄기.
+   원본 글은 그대로라 언제든 되돌린다 */
+function glossTextOf(b){ const t=String((b&&b.text)||'').trim(); const m=GLOSS_WRAP.exec(t); return (m?m[1]:t).trim(); }
+function glossInfo(doc,b,byKey){
+  const o=(doc.bov||{})[b.key]||{};
+  if(o.noGloss) return {g:'',src:'off'};
+  if(o.glossFrom&&byKey[o.glossFrom]) return {g:glossTextOf(byKey[o.glossFrom]),src:'link',from:o.glossFrom};
+  if(o.gloss) return {g:String(o.gloss),src:'own'};
+  return b.gloss?{g:b.gloss,src:'auto'}:{g:'',src:''};
+}
+/* 번역으로 이어 쓴 문단 → 그 대사 열쇠 */
+function glossLinked(doc,byKey){
+  const m={}, bov=doc.bov||{};
+  Object.keys(bov).forEach(function(k){ const o=bov[k], f=o&&o.glossFrom; if(f&&byKey[f]&&byKey[k]&&!o.hide&&!m[f]) m[f]=k; });
+  return m;
+}
+function isForeignLine(t){ const k=scriptMix(t); return k.fo>=1&&k.ko/(k.ko+k.fo)<.3; }
 function docBlocks(doc){
   const P=parseFor(doc), out=[];
+  const byKey={}; P.blocks.forEach(b=>{ byKey[b.key]=b; });
+  const used=glossLinked(doc,byKey);
   P.blocks.forEach(function(b){
     const o=doc.bov&&doc.bov[b.key];
     if(o&&o.hide) return;
+    if(used[b.key]) return;   /* 다른 대사의 번역으로 이은 문단 */
     let x=b;
     if(o&&(o.kind||o.who!=null)){
       x=Object.assign({},b);
@@ -2560,6 +2641,11 @@ function docBlocks(doc){
           if(x.segs) x.segs=[{k:x.segs[0].k==='x'?'x':'d',s:x.text}];
         }
       }
+    }
+    if(o&&(o.noGloss||o.glossFrom||o.gloss)){
+      if(x===b) x=Object.assign({},b);
+      const gi=glossInfo(doc,b,byKey);
+      if(gi.g) x.gloss=gi.g; else delete x.gloss;
     }
     out.push(x);
   });
@@ -3498,11 +3584,12 @@ function setVars(page,th){
     /* 채팅 화면에 실제로 깔리는 것은 페이지 바탕이다 — 바탕만 바꾸면 채팅 색 조합의 bg 는 예전 색 그대로라, 이름 · 시각이 바탕에 묻혔다
        (남색 바탕에 남색 이름). 단색 바탕이면 그 색에 맞춰 읽히는지 본다 */
     const B=th.bg&&th.bg.type==='solid'&&th.bg.color?th.bg.color:C.bg;
-    v['--bar-bg']=C.barBg; v['--bar-c']=rd(C.barC,C.barBg,4.5); v['--me-bg']=C.meBg; v['--me-c']=rd(C.meC,C.meBg,4.5); v['--you-bg']=C.youBg; v['--you-c']=rd(C.youC,C.youBg,4.5);
+    /* 말풍선 글자: 고른 색 그대로 (빨강 · 회색처럼 바탕과 대비가 낮아도) — 바탕과 거의 같아 안 보일 때만 자동으로 */
+    v['--bar-bg']=C.barBg; v['--bar-c']=rd(C.barC,C.barBg,4.5); v['--me-bg']=C.meBg; v['--me-c']=rd(C.meC,C.meBg,1.4); v['--you-bg']=C.youBg; v['--you-c']=rd(C.youC,C.youBg,1.4);
     v['--name-c']=C.name2||rdSoft(C.nameC,B,3); v['--time-c']=rdSoft(C.timeC,B,2.2); v['--date-bg']=C.dateBg; v['--date-c']=rd(C.dateC,C.dateBg,3); v['--input-bg']=C.inputBg;
     v['--chat-r']=C.r+'em'; v['--chat-av-r']=sp.shape==='circle'?'50%':sp.shape==='square'?'6px':(C.avR||'38%');
     const darkChat=lum(B)<.35;
-    v['--sys-bg']=darkChat?'rgba(255,255,255,.09)':'rgba(255,255,255,.66)'; v['--sys-c']=darkChat?'#e5e5ea':mix(C.barC,'#000000',.15);
+    v['--sys-bg']=darkChat?'rgba(255,255,255,.09)':'rgba(255,255,255,.66)'; v['--sys-c']=C.sysC||(darkChat?'#e5e5ea':mix(C.barC,'#000000',.15));
   }
   if(th.layout==='memo'){
     const M=th.memo;
@@ -4480,7 +4567,9 @@ const PhotoPick={
    STATE — 설정 · 캐릭터 · 지금 문서 · 되돌리기 · 자동 저장
    ============================================================ */
 const DEFAULT_SITES=['https://crack.wrtn.ai/*','https://rofan.ai/*','https://*.rofan.ai/*','https://zeta-ai.io/*','https://babechat.ai/*',
-  'https://character.ai/*','https://chatgpt.com/*','https://claude.ai/*','https://gemini.google.com/*','https://janitorai.com/*'];
+  'https://character.ai/*','https://janitorai.com/*'];
+/* 예전 기본 사이트에 있던 범용 AI — 확장앱이 켜지지 않게 저장된 목록에서도 한 번 뺀다 */
+const DROP_SITES=/^https:\/\/(chatgpt\.com|claude\.ai|gemini\.google\.com)\//;
 const SETTINGS0={
   defaultTheme:'plain', favs:['plain','novel','kakao','photo','log'], scale:2, fmt:'auto', author:'',
   parse:{fmt:'auto',mode:'auto',lines:'line',thought:true,details:'keep',ooc:true,rules:[]},
@@ -4561,6 +4650,7 @@ const Skins={
 /* 한 번만: 기본 테마를 ‘기본(붙여넣은 그대로)’으로, 즐겨찾기 맨 앞에도 */
 function settingsMigrate(){
   let ch=false;
+  if(Settings.ext&&Settings.ext.sitesV!==1){ Settings.ext.sitesV=1; if(Array.isArray(Settings.ext.sites)) Settings.ext.sites=Settings.ext.sites.filter(s=>!DROP_SITES.test(String(s))); ch=true; }
   if(Settings.defV!==2){
     Settings.defV=2;
     if(!Settings.defaultTheme||Settings.defaultTheme==='novel') Settings.defaultTheme='plain';
@@ -6768,6 +6858,87 @@ function bulkSpeakers(){
   body.appendChild(list);
   M=Modal.open({title:'화자 일괄 바꾸기',body:body,cls:'small',buttons:[{t:'닫기'}]});
 }
+/* 번역 연결: 한국어가 아닌 대사마다 — 아래 문단을 번역으로 · 직접 쓰기 · 자동 번역 끄기 · 떼기 (onlyKey: 그 대사 하나만) */
+function setGloss(key,o){
+  change(function(d){
+    d.bov=d.bov||{}; const x=d.bov[key]=d.bov[key]||{};
+    delete x.gloss; delete x.glossFrom; delete x.noGloss;
+    Object.assign(x,o||{});
+    if(!Object.keys(x).length) delete d.bov[key];
+  },{panes:['content']});
+}
+function transPick(onlyKey){
+  const P=parseFor(S.doc), byKey={}; P.blocks.forEach(b=>{ byKey[b.key]=b; });
+  const body=el('div','pp trn');
+  body.appendChild(el('div','hint bulk-sub','자동으로 번역이 붙지 않은 외국어 대사에 번역을 잇습니다. <b>아래 문단을 번역으로</b> 쓰면 그 문단은 그림에서 빠지고 대사 밑 작은 줄로 들어가요. 원본 글은 그대로라 언제든 떼면 돌아옵니다.'));
+  const list=el('div','trn-list'); body.appendChild(list);
+  const cut=(t,n)=>{ t=String(t||'').replace(/\s+/g,' ').trim(); return t.length>n?t.slice(0,n)+'…':t; };
+  const SRC={auto:'자동',link:'아래 문단',own:'직접 씀'};
+  const paint=function(){
+    list.innerHTML='';
+    const d=S.doc, used=glossLinked(d,byKey);
+    const items=P.blocks.filter(b=>onlyKey?b.key===onlyKey:((b.type==='p'||b.type==='chat')&&!used[b.key]&&isForeignLine(b.text)));
+    if(!items.length){ list.appendChild(el('div','hint','한국어가 아닌 대사가 없습니다.')); return; }
+    items.forEach(function(b){
+      const gi=glossInfo(d,b,byKey), o=(d.bov||{})[b.key]||{};
+      const card=el('div','trn-it'+(gi.g?' has':'')+(o.hide?' off':''));
+      card.appendChild(el('div','fx',(b.who?'<b>'+esc(b.who)+'</b> ':'')+esc(cut(b.text,160))));
+      card.appendChild(el('div','gl'+(gi.g?'':' none'),gi.g?'↳ '+esc(gi.g)+' <small>'+(SRC[gi.src]||'')+'</small>':(gi.src==='off'?'자동 번역을 뺐어요':'번역 없음')));
+      const acts=el('div','acts');
+      const i=P.blocks.indexOf(b), nx=P.blocks[i+1];
+      if(gi.src!=='auto'&&nx&&(nx.type==='p'||nx.type==='chat')&&!isForeignLine(nx.text)&&!(used[nx.key]&&used[nx.key]!==b.key)&&!(gi.src==='link'&&gi.from===nx.key)&&glossTextOf(nx)){
+        const lk=UI.btn('아래 문단을 번역으로 · '+cut(glossTextOf(nx),22),()=>{ setGloss(b.key,{glossFrom:nx.key}); paint(); },(gi.g?'ghost':'primary')+' sm');
+        lk.title=glossTextOf(nx); acts.appendChild(lk);
+      }
+      acts.appendChild(UI.btn(gi.src==='own'?'고치기':'직접 쓰기',function(){
+        acts.innerHTML='';
+        const inp=el('input','tx'); inp.value=gi.g||''; inp.placeholder='번역 (한국어)'; inp.spellcheck=false;
+        const ok=()=>{ const v=inp.value.trim(); setGloss(b.key,v?{gloss:v}:{}); paint(); };
+        on(inp,'keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); ok(); } else if(e.key==='Escape'){ e.stopPropagation(); paint(); } });
+        acts.appendChild(inp); acts.appendChild(UI.btn('확인',ok,'primary sm')); acts.appendChild(UI.btn('취소',()=>paint(),'ghost sm'));
+        setTimeout(()=>{ inp.focus(); inp.select(); },30);
+      },'ghost sm'));
+      if(gi.src==='auto'){ const x=UI.btn('자동 번역 빼기',()=>{ setGloss(b.key,{noGloss:true}); paint(); },'ghost sm'); x.title='잘못 붙은 자동 번역 줄을 그림에서 뺍니다 — ‘자동으로 되돌리기’ 로 다시'; acts.appendChild(x); }
+      else if(gi.src) acts.appendChild(UI.btn(gi.src==='off'?'자동으로 되돌리기':'번역 떼기',()=>{ setGloss(b.key,{}); paint(); },'ghost sm'));
+      card.appendChild(acts);
+      list.appendChild(card);
+    });
+  };
+  paint();
+  Modal.open({title:'번역 연결',body:body,cls:'small',buttons:[{t:'닫기'}]});
+}
+/* 괄호 글 빼기: 글에 든 괄호 모양마다 켜고 끈다 — 원본 글은 그대로 (doc.parse.brk) */
+function brkPick(){
+  const body=el('div','pp brk');
+  body.appendChild(el('div','hint bulk-sub','고른 괄호 안에 든 글을 문단에서 뺍니다. 원본 글은 그대로라 다시 끄면 돌아와요. 별표 <b>*지문*</b> · 대사 따옴표는 해당 없고, 줄 앞의 <b>[이름]</b> 화자 표시는 남깁니다.'));
+  const list=el('div','brk-list');
+  const paint=function(){
+    list.innerHTML='';
+    const bk=brkCount(S.doc.raw), onK=new Set((S.doc.parse&&S.doc.parse.brk)||[]);
+    const ks=Object.keys(BRK).filter(k=>bk[k]||onK.has(k));
+    if(!ks.length){ list.appendChild(el('div','hint','괄호 안에 든 글이 없습니다.')); return; }
+    ks.forEach(function(k){
+      const r=el('div','brk-row'+(onK.has(k)?' on':''));
+      r.appendChild(el('b','bk',esc(BRK_LABEL[k])));
+      const tx=el('div','tx2');
+      tx.appendChild(el('span','n',(bk[k]?bk[k].n:0)+'곳'));
+      tx.appendChild(el('small',null,((bk[k]&&bk[k].ex)||[]).map(esc).join(' · ')));
+      r.appendChild(tx);
+      r.appendChild(UI.toggle(onK.has(k),function(v){
+        change(function(d){
+          d.parse=d.parse||{};
+          const s=new Set(d.parse.brk||[]); if(v) s.add(k); else s.delete(k);
+          if(s.size) d.parse.brk=Object.keys(BRK).filter(x=>s.has(x)); else delete d.parse.brk;
+        },{panes:['content']});
+        r.classList.toggle('on',v);
+      }));
+      list.appendChild(r);
+    });
+  };
+  paint();
+  body.appendChild(list);
+  Modal.open({title:'괄호 글 빼기',body:body,cls:'small',buttons:[{t:'닫기'}]});
+}
 function paneContentList(){
   const g=$('#blockList'); if(!g) return;
   const b=$('.grp-b',g); b.innerHTML='';
@@ -6779,6 +6950,20 @@ function paneContentList(){
   const bar=el('div','blist-bar');
   bar.appendChild(UI.btn('화자 일괄 바꾸기',()=>bulkSpeakers(),'ghost sm'));
   bar.appendChild(UI.btn(BSel.on?'고르기 끝':'골라서 화자 지정',()=>{ BSel.on=!BSel.on; BSel.keys.clear(); BSel.last=null; paneContentList(); },'sm '+(BSel.on?'primary':'ghost')));
+  /* 번역 연결: 외국어 대사가 있을 때 — 번역이 안 붙은 수 */
+  { const byK={}; P.blocks.forEach(x=>{ byK[x.key]=x; }); const usedG=glossLinked(doc,byK);
+    const fx=P.blocks.filter(x=>(x.type==='p'||x.type==='chat')&&!usedG[x.key]&&isForeignLine(x.text));
+    if(fx.length){
+      const miss=fx.filter(x=>!glossInfo(doc,x,byK).g).length;
+      const t=UI.btn('번역 연결'+(miss?' · 없음 '+miss:''),()=>transPick(),'sm '+(miss?'ghost':'ghost'));
+      t.title='한국어가 아닌 대사에 번역을 잇기 — 자동으로 안 붙었을 때 (아래 문단을 번역으로 · 직접 쓰기)'; bar.appendChild(t);
+    } }
+  /* 괄호 글 빼기: 글에 괄호 안 글이 있을 때 — 고른 괄호 모양만 */
+  { const bk=brkCount(doc.raw), onK=(doc.parse&&doc.parse.brk)||[];
+    if(Object.keys(bk).length||onK.length){
+      const t=UI.btn(onK.length?'괄호 글 빼는 중 · '+onK.map(k=>BRK_LABEL[k]).join(' '):'괄호 글 빼기',()=>brkPick(),'sm '+(onK.length?'primary':'ghost'));
+      t.title='[ ] · ( ) 처럼 괄호 안에 든 글을 문단에서 빼기 (별표 지문 · 대사 따옴표는 해당 없음)'; bar.appendChild(t);
+    } }
   b.appendChild(bar);
   let selBar=null;
   const selPaint=function(){
@@ -6810,6 +6995,8 @@ function paneContentList(){
   if(BSel.on) on(list,'mousedown',e=>{ if(e.shiftKey) e.preventDefault(); });   /* Shift+누르기가 글자를 고르지 않게 */
   const br=new Set(doc.breaks||[]);
   const names=P.names.slice(); Chars.list().forEach(c=>{ if(names.indexOf(c.name)<0) names.push(c.name); });
+  const byKeyL={}; P.blocks.forEach(x=>{ byKeyL[x.key]=x; });
+  const usedL=glossLinked(doc,byKeyL);
   P.blocks.slice(0,600).forEach(function(blk){
     const o=(doc.bov||{})[blk.key]||{};
     const kind=o.kind||blk.kind, who=o.who!=null?o.who:blk.who;
@@ -6826,6 +7013,11 @@ function paneContentList(){
       tx.appendChild(w);
     }
     tx.appendChild(document.createTextNode((blk.text||blk.title||(blk.html?blk.html.replace(/<[^>]+>/g,' '):'')).slice(0,140)));
+    if(blk.type==='p'||blk.type==='chat'){
+      const gi=glossInfo(doc,blk,byKeyL);
+      if(gi.g) tx.appendChild(el('span','gl',' ↳ '+esc(gi.g.slice(0,80))));
+      if(usedL[blk.key]){ it.classList.add('off'); tx.appendChild(el('span','gl lk',' ↑ 위 대사의 번역으로 씀')); }
+    }
     on(tx,'click',async function(e){
       if(blk.type!=='p'&&blk.type!=='chat') return;
       if(BSel.on){   /* 골라서 지정: 누르면 고르기 · Shift 는 사이를 한꺼번에 */
@@ -6846,6 +7038,11 @@ function paneContentList(){
     on(hide,'click',()=>setBov(blk.key,'hide',o.hide?undefined:true));
     const cut=el('button',br.has(blk.key)?'on':'',gico('cut','✂')); cut.title='이 문단 다음에서 이미지 나누기';
     on(cut,'click',()=>change(d=>{ const s=new Set(d.breaks); if(s.has(blk.key)) s.delete(blk.key); else s.add(blk.key); d.breaks=Array.from(s); },{panes:['content']}));
+    if((blk.type==='p'||blk.type==='chat')&&!usedL[blk.key]&&isForeignLine(blk.text)){
+      const has=!!glossInfo(doc,blk,byKeyL).g;
+      const tr=el('button','tr'+(has?' on':''),'번역'); tr.title=has?'번역 고치기 · 떼기':'이 대사에 번역 잇기';
+      on(tr,'click',()=>transPick(blk.key)); act.appendChild(tr);
+    }
     act.appendChild(hide); act.appendChild(cut);
     it.appendChild(act);
     list.appendChild(it);
@@ -7155,7 +7352,7 @@ function bgBar(){
 }
 /* ── 내가 저장한 색 조합: 채팅 · 메모 · 판화 — 하나씩 따로(Skins, skin:id) 남아 기기끼리 · 깃헙 백업으로 같이 간다. 지금 색을 이름 붙여 저장하고,
    누르면 입히고, 꾹(또는 오른쪽 단추) 누르거나 꾸미기의 ✕ 로 지운다 ── */
-const SKIN_KEYS={chat:['bg','barBg','barC','meBg','meC','youBg','youC','nameC','name2','timeC','dateBg','dateC','inputBg'],memo:['bg','barBg','title','body','sub','acc','tagBg','tagC']};
+const SKIN_KEYS={chat:['bg','barBg','barC','meBg','meC','youBg','youC','nameC','name2','timeC','dateBg','dateC','inputBg','sysC'],memo:['bg','barBg','title','body','sub','acc','tagBg','tagC']};
 function mySkins(kind){ return Skins.list(kind); }
 function skinNow(kind){
   const th=TH();
@@ -7233,10 +7430,10 @@ function applyBg(c){
   if(th.frame.on) set('frame.color',dark?mix(c,'#ffffff',.3):mix(c,'#000000',.25));
   themeCommit();
 }
-function applyChatSkin(k){ const s=CHAT_SKINS[k], id=S.doc.theme; Object.keys(s).forEach(kk=>{ if(kk!=='n') Themes.setOv(id,'chat.'+kk,s[kk]); }); Themes.setOv(id,'chat.name2',undefined); Themes.setOv(id,'bg.type','solid'); Themes.setOv(id,'bg.color',s.bg); themeCommit(); }
+function applyChatSkin(k){ const s=CHAT_SKINS[k], id=S.doc.theme; Object.keys(s).forEach(kk=>{ if(kk!=='n') Themes.setOv(id,'chat.'+kk,s[kk]); }); Themes.setOv(id,'chat.name2',undefined); Themes.setOv(id,'chat.sysC',undefined); Themes.setOv(id,'bg.type','solid'); Themes.setOv(id,'bg.color',s.bg); themeCommit(); }
 function applyChatColor(v){
   const id=S.doc.theme, set=(p,x)=>Themes.setOv(id,'chat.'+p,x);
-  set('name2',undefined); set('meBg',v); set('meC',inkOn(v)); set('bg',mix(v,'#ffffff',.8)); set('barBg',mix(v,'#ffffff',.88)); set('barC',mix(v,'#000000',.7));
+  set('name2',undefined); set('sysC',undefined); set('meBg',v); set('meC',inkOn(v)); set('bg',mix(v,'#ffffff',.8)); set('barBg',mix(v,'#ffffff',.88)); set('barC',mix(v,'#000000',.7));
   set('youBg','#ffffff'); set('youC','#1b1b1f'); set('nameC',mix(v,'#000000',.6)); set('timeC',mix(v,'#000000',.35)); set('dateBg',mix(v,'#ffffff',.45)); set('dateC','#ffffff');
   Themes.setOv(id,'bg.type','solid'); Themes.setOv(id,'bg.color',mix(v,'#ffffff',.8));
   themeCommit();
@@ -7305,6 +7502,10 @@ function ovSet(p,v,live){
     if(v==='add'){ Themes.setOv(id,'dlg.quote',/^(curly|straight|corner|dcorner)$/.test(q)?q:'curly'); Themes.setOv(id,'dlg.addq',true); }
     else Themes.setOv(id,'dlg.quote',v);
     Hist.commit(); scheduleRender(); refreshOvNote(); stySums(); return;
+  }
+  if((p==='chat.meBg'||p==='chat.youBg')&&v){
+    const k=p==='chat.meBg'?'chat.meC':'chat.youC';
+    try{ if(contrast(getPath(TH(),k),v)<2) Themes.setOv(S.doc.theme,k,inkOn(v)); }catch(e){}
   }
   setOv(p,v,live); if(!live){ favBar(); stySums(); }
 }
@@ -7399,7 +7600,10 @@ function paneStyle(){
       {p:'text.align',l:'정렬',t:'seg',opts:[['left','왼쪽'],['center','가운데'],['right','오른쪽'],['justify','양쪽']]},
       {p:'@imode',l:'들여쓰기',t:'seg',opts:[['auto','자동'],['on','넣기'],['off','빼기']],if:()=>L==='prose',hint:'자동: 이름 · 프사가 안 보이는(따옴표가 붙는) 테마는 넣습니다'},
       {p:'text.indent',l:'들여쓰기 폭',t:'slider',min:.25,max:4,step:.25,u:'em',if:g=>L==='prose'&&g('@imode')==='on'},
-      {p:'text.color',l:'글자 색',t:'color',extra:extra}
+      {p:'text.color',l:'글자 색',t:'color',extra:extra,if:()=>L!=='chat'},
+      {p:'chat.youC',l:'상대 글자',t:'color',extra:extra,if:()=>L==='chat'},
+      {p:'chat.meC',l:'내 글자',t:'color',extra:extra,if:()=>L==='chat'},
+      {p:'chat.sysC',l:'가운데 글',t:'color',empty:true,emptyLabel:'자동',extra:extra,if:()=>L==='chat',hint:'지문 · 알림처럼 가운데 띠에 들어가는 글'}
     ],ovGet,ovSet,b);
     more('text',b,[
       {p:'text.ls',l:'자간',t:'slider',min:-.1,max:.3,step:.005,u:'em'},
@@ -7496,7 +7700,7 @@ function paneStyle(){
     UI.form([{p:'chat.status',l:'상태 표시줄',t:'toggle'},{p:'chat.top',l:'대화방 이름 줄',t:'toggle'},{p:'chat.input',l:'입력 칸',t:'toggle'},{p:'chat.time',l:'보낸 시각',t:'toggle'}],ovGet,ovSet,b);
     more('chat',b,[
       {p:'chat.title',l:'방 이름',t:'text',ph:'비우면 상대 이름 (여럿이면 제목)'},{p:'chat.date',l:'날짜 띠',t:'text',ph:'예: 2026년 12월 1일 화요일'},{p:'chat.clock',l:'시계',t:'text'},
-      {p:'chat.meBg',l:'내 말풍선',t:'color'},{p:'chat.meC',l:'내 글자',t:'color'},{p:'chat.youBg',l:'상대 말풍선',t:'color'},{p:'chat.youC',l:'상대 글자',t:'color'},
+      {p:'chat.meBg',l:'내 말풍선',t:'color'},{p:'chat.youBg',l:'상대 말풍선',t:'color'},
       {p:'bg.color',l:'바탕',t:'color'},{p:'chat.barBg',l:'윗줄 바탕',t:'color'},{p:'chat.r',l:'말풍선 둥글기',t:'slider',min:0,max:1.6,step:.05,u:'em'}
     ]);
   });
@@ -7879,7 +8083,7 @@ function paneSettings(){
     const a=el('button','add','<b>＋</b>올리기');
     on(a,'click',async()=>{ const fs=await pickFile('image/*',true); for(const f of fs){ let d=await readFile(f); if(kind==='stickers'){ const im=await loadImage(d); d=trimCanvas(toCanvas(im,1600),8).toDataURL('image/png'); } else { const im=await loadImage(d); const c=toCanvas(im,2400); d=canvasOut(c,hasAlpha(c)); } const id=await Assets.add(d,{}); Lib.add(kind,id); } paneSettings(); });
     grid.appendChild(a);
-    Lib[kind].forEach(function(id){ const u=Assets.url(id); if(!u) return; const b=el('button'); b.innerHTML='<img alt="" src="'+u+'"><span class="x">✕</span>'; on($('.x',b),'click',()=>{ Lib.remove(kind,id); paneSettings(); }); grid.appendChild(b); });
+    Lib[kind].forEach(function(id){ const u=Assets.url(id); if(!u) return; const b=el('button'); b.innerHTML='<img alt="" src="'+u+'"><span class="x">'+gico('x','✕')+'</span>'; on($('.x',b),'click',()=>{ Lib.remove(kind,id); paneSettings(); }); grid.appendChild(b); });
     gp.body.appendChild(grid);
   });
   p.appendChild(gp);
@@ -8169,7 +8373,7 @@ function themeEditor(box){
     {p:'text.pgap',l:'문단 간격',t:'slider',min:0,max:3,step:.05,u:'em'},{p:'text.blank',l:'빈 줄 간격',t:'slider',min:0,max:3,step:.05,u:'em'},
     {p:'text.indent',l:'들여쓰기',t:'slider',min:0,max:4,step:.25,u:'em'},
     {p:'text.align',l:'정렬',t:'seg',opts:[['left','왼쪽'],['center','가운데'],['right','오른쪽'],['justify','양쪽']]},
-    {p:'text.color',l:'색',t:'color',extra:extra},
+    {p:'text.color',l:'색',t:'color',extra:extra,if:()=>th.layout!=='chat'},   /* 채팅 화면의 글자색은 아래 ‘채팅 색’ (말풍선마다) */
     {p:'text.cols',l:'단',t:'seg',opts:[[1,'1단'],[2,'2단'],[3,'3단']]},
     {p:'text.colGap',l:'단 사이',t:'slider',min:10,max:400,step:5,u:'px',if:g=>g('text.cols')>1},
     {p:'hr.style',l:'구분선 (---)',t:'seg',opts:[['line','선'],['dots','별표'],['space','빈칸']]}
@@ -8257,7 +8461,7 @@ function themeEditor(box){
   ],gart);
   if(th.layout==='chat'){
     const gch=G('채팅 색 (전부)','chat');
-    form(['bg','barBg','barC','meBg','meC','youBg','youC','nameC','timeC','dateBg','dateC','inputBg'].map(k=>({p:'chat.'+k,l:{bg:'바탕',barBg:'윗줄 바탕',barC:'윗줄 글자',meBg:'내 말풍선',meC:'내 글자',youBg:'상대 말풍선',youC:'상대 글자',nameC:'이름',timeC:'시각',dateBg:'날짜 띠',dateC:'날짜 글자',inputBg:'입력 칸'}[k],t:'color'})).concat([{p:'chat.avR',l:'얼굴 모양',t:'seg',opts:[['50%','동그라미'],['38%','둥근 네모'],['10%','네모']]}]),gch);
+    form(['bg','barBg','barC','meBg','meC','youBg','youC','nameC','timeC','dateBg','dateC','inputBg'].map(k=>({p:'chat.'+k,l:{bg:'바탕',barBg:'윗줄 바탕',barC:'윗줄 글자',meBg:'내 말풍선',meC:'내 글자',youBg:'상대 말풍선',youC:'상대 글자',nameC:'이름',timeC:'시각',dateBg:'날짜 띠',dateC:'날짜 글자',inputBg:'입력 칸'}[k],t:'color'})).concat([{p:'chat.sysC',l:'가운데 글',t:'color',empty:true,emptyLabel:'자동'},{p:'chat.avR',l:'얼굴 모양',t:'seg',opts:[['50%','동그라미'],['38%','둥근 네모'],['10%','네모']]}]),gch);
   }
   if(th.layout==='memo'){
     const gm=G('메모 색 (전부)','memo');
@@ -10570,6 +10774,7 @@ const TX0={
     deleteContainsEnabled:false,deleteContainsToken:'',deleteContainsMode:'review',removeTables:false,
     reviewDup:true,reviewOoc:true,oocCascadeMode:'next',chapterSeparator:'',chapterSplitMode:'none'},
   dec:{dup:{},ooc:{},kw:{}},
+  ed:{},   /* 결과에서 지우기 · 고치기 — 원본에 반영하기 전까지 문단 열쇠마다 {op:'del'} · {op:'mod',text} */
   sp:{on:true,mode:'story',style:'above',marker:'none',custom:'',paint:'name',scope:'output',inputBox:false,
     user:{name:'',color:'#3B82F6'},char:{name:'',color:'#F26B5B'},narr:{label:false,name:'나레이션',color:'#8E8E93'},
     names:[],ovr:{}},
@@ -10838,9 +11043,13 @@ function txCompute(){
   const kw=TXL.getDeleteContainsTokens();
   const kwItems=TXL.buildContainsReviewItems(det,drop,kw,plan.dropChunkIds);
   let items=txRender(det,{drop:drop,dropChunk:plan.dropChunkIds,oocStrip:oocStrip,kw:kw});
+  /* 결과에서 지우기 · 고치기(원본에 반영 전): 고친 글로 바꿔 화자를 찾고, 지운 문단은 미리보기에만 흐리게 남긴다 */
+  const ED=st.ed||{};
+  items.forEach(function(it){ const e=ED[it.key]; if(!e) return; if(e.op==='del') it.edDel=true; else if(e.op==='mod'&&typeof e.text==='string'){ it.edOrig=it.text; it.text=e.text; it.edMod=true; } });
   items=txAssign(txSpeakers(items));
-  const quoted=items.map(txQuote);
-  TX.res={blocks:blocks,chunks:det,items:items,dup:dup,ooc:ooc,kw:kwItems,drop:drop,parsed:P};
+  items.map(txQuote);
+  const all=items; items=all.filter(it=>!it.edDel);
+  TX.res={blocks:blocks,chunks:det,items:items,all:all,dup:dup,ooc:ooc,kw:kwItems,drop:drop,parsed:P};
   TX.res.text=txOut('txt');
   TX.res.stats=txStats();
 }
@@ -10870,7 +11079,7 @@ function txGroups(target){
   const R=TX.res; if(!R) return [];
   const sp=TX.st.sp, lab=txLabelsOn(target), story=sp.mode==='story', groups=[];
   let g=null;
-  R.items.forEach(function(it){
+  (target==='preview'&&R.all?R.all:R.items).forEach(function(it){   /* 미리보기에는 지운 문단도 흐리게 */
     if(it.labelOnly&&sp.on) return;   /* ■ 이름 줄은 이름표로 바뀐다 */
     if(!g||g.blockId!==it.blockId){ g={blockId:it.blockId,owner:it.owner,input:sp.on&&sp.inputBox&&it.owner==='user',paras:[]}; groups.push(g); }
     g.paras.push(it);
@@ -10941,7 +11150,7 @@ function txParaHtml(p,o){
   let body=txInline(p.show);
   if(paint==='line'&&p.kind==='normal'&&p.spk&&p.spk!=='@narr'&&TX.st.sp.on&&(o.target==='preview'||txLabelsOn(o.target))) body='<span style="color:'+txColor(p.spk,p.owner==='user'?'user':'char')+'">'+body+'</span>';
   const lab=p.lab?'<b class="lab"'+(paint!=='none'?' style="color:'+col+'"':'')+'>'+esc(txLabelText(p.lab))+(inline?':':'')+'</b>':'';
-  const cls='p '+(p.kind==='scene'||p.asNarr?'scene':p.kind==='normal'?'dlg':p.kind==='gloss'?'gloss':'etc');
+  const cls='p '+(p.kind==='scene'||p.asNarr?'scene':p.kind==='normal'?'dlg':p.kind==='gloss'?'gloss':'etc')+(o.target==='preview'?(p.edDel?' ed-del':p.edMod?' ed-mod':''):'');
   const da=o.target==='preview'?' data-k="'+p.key+'"'+(p.ovr?' data-ov="1"':''):'';
   if(!lab) return '<p class="'+cls+'"'+da+'>'+body+'</p>';
   return inline?'<p class="'+cls+'"'+da+'>'+lab+' '+body+'</p>':'<div class="lb"'+(paint!=='none'?' style="color:'+col+'"':'')+'>'+esc(txLabelText(p.lab))+'</div><p class="'+cls+'"'+da+'>'+body+'</p>';
@@ -11184,6 +11393,7 @@ function txQuickApply(st,Q){
 /* 받은 글(확장 라벨) → 텍스트 발췌 상태에 넣기 (방제 · 유저 · 캐릭터 포함) */
 function txClipInto(st,c,html){
   st.src={html:html,name:c.title||''};
+  st.ed={};
   st.dec={dup:{},ooc:{},kw:{}};
   st.file=(c.title||'').trim();
   if(c.user&&String(c.user).trim()) st.sp.user=Object.assign({},st.sp.user||{},{name:String(c.user).trim()});
@@ -11220,6 +11430,7 @@ function txLoadClip(c){
   if(!TXL.htmlToPlainText(html).trim()){ toast('가져온 글이 비어 있습니다','warn'); txRun(); return; }
   /* 확장앱 라벨에서 정한 방제 · 유저 이름(내 이름) · 캐릭터(1:1 상대 — 비우고 보냈으면 여러 캐릭터) */
   txClipInto(TX.st,c,html);
+  if(c.ed&&typeof c.ed==='object') TX.st.ed=clone(c.ed);   /* 편집 창에서 넘어온, 아직 원본에 반영 안 한 지우기 · 고치기 */
   /* 확장의 ‘편집’ 창: 바로 내보내기 설정이 있으면 그 설정을 펴 놓고 고친다 */
   if(ENV.txq&&Settings.ext.txQuick) txQuickApply(TX.st,Settings.ext.txQuick);
   TX.save(); txSrcPaint(); txRun();
@@ -11239,7 +11450,7 @@ function txLoadText(raw,name){
   }else html=TXL.plainTextToHtml(raw);
   if(!TXL.htmlToPlainText(html).trim()){ toast('불러온 파일에서 글을 찾지 못했습니다','warn'); return; }
   st.src={html:html,name:name};
-  st.dec={dup:{},ooc:{},kw:{}};
+  st.dec={dup:{},ooc:{},kw:{}}; st.ed={}; TX.undo=[];
   if(ovr&&Object.keys(ovr).length){ st.sp.ovr=ovr; st.sp.on=true; }
   if(name&&!st.file) st.file=name.replace(/\.[^.]+$/,'');
   TX.save(); txSrcPaint(); txRun();
@@ -11319,9 +11530,12 @@ function txUi(){
   const doc=$('#txDoc');
   /* Shift+누르기는 글 고르기를 늘리지 않고 문단 범위로 */
   on(doc,'mousedown',function(e){ if(e.shiftKey&&TX._lastK&&TX.st.sp.on&&e.target.closest('.p[data-k]')) e.preventDefault(); });
+  txHoverWire(doc);
   on(doc,'click',function(e){
     const p=e.target.closest('.p[data-k]');
-    if(!p||!TX.st.sp.on) return;
+    if(!p) return;
+    if(txNoHover()){ TX._hb&&TX._hb.show(p); return; }   /* 손가락: 누르면 화자 · 수정 · 지우기 막대 */
+    if(!TX.st.sp.on||p.classList.contains('ed-del')) return;
     if(!(e.shiftKey&&TX._lastK)&&getSelection&&String(getSelection())) return;   /* 글을 고르는 중이면 */
     /* Shift 를 누른 채 누르면: 앞서 누른 문단부터 여기까지 한꺼번에 */
     const k=p.getAttribute('data-k');
@@ -11342,6 +11556,7 @@ function txTabs(){
 function txPane(t){ ({in:txPaneIn,clean:txPaneClean,name:txPaneName,review:txPaneReview,epub:txPaneEpub}[t]||txPaneIn)(); }
 function txPaint(){
   txDocPaint(); txStatsPaint();
+  txMarkSrc(); txUndoUi();
   const R=TX.res, n=R?R.dup.length+R.ooc.length+R.kw.length:0, b=$('#txTabs [data-tab="review"]');
   if(b) b.innerHTML='검토'+(n?'<i class="tbadge">'+n+'</i>':'');
   if(TX.tab==='review') txPaneReview();
@@ -11362,6 +11577,7 @@ function txBar(){
   [i,cnt,pv,nx].forEach(n=>f.appendChild(n));
   b.appendChild(f);
   const r=el('div','tx-bar-r');
+  const ub=UI.btn('↶ 되돌리기',txUndo,'ghost sm'); ub.classList.add('tx-undo'); ub.title='결과에서 지우기 · 고치기 · 원본에 반영하기를 하나씩 되돌립니다'; r.appendChild(ub);
   r.appendChild(UI.seg([['read','읽기'],['text','텍스트']],TX.st.view.mode,v=>{ TX.st.view.mode=v; TX.save(); txDocPaint(); }));
   const fs=el('div','tx-fs');
   const dn=el('button','btn ico sm','가−'), up=el('button','btn ico sm','가+'), v=el('span','v',TX.st.view.size+'');
@@ -11480,6 +11696,177 @@ function txWhoPop(p,keys){
   function close(){ pop.remove(); p.classList.remove('picking'); document.removeEventListener('pointerdown',off,true); }
   setTimeout(()=>document.addEventListener('pointerdown',off,true),0);
 }
+/* ── 결과 문단 막대: 화자 변경 · 수정하기 · 지우기 (마우스를 올리면, 손가락은 누르면) ── */
+function txNoHover(){ try{ return matchMedia('(hover: none)').matches; }catch(e){ return false; } }
+function txItem(key){ const R=TX.res; return R?(R.all||R.items).find(x=>x.key===key):null; }
+function txHoverWire(doc){
+  let bar=null, cur=null, hideT=0;
+  const hide=()=>{ clearTimeout(hideT); if(bar){ bar.remove(); bar=null; } if(cur) cur.classList.remove('hb-on'); cur=null; };
+  const later=()=>{ clearTimeout(hideT); hideT=setTimeout(hide,260); };
+  function show(p){
+    if(!p||!p.isConnected) return;
+    clearTimeout(hideT);
+    if(cur===p&&bar) return;
+    hide(); cur=p; p.classList.add('hb-on');
+    const key=p.getAttribute('data-k'), it=txItem(key); if(!it){ hide(); return; }
+    bar=el('div','tx-hbar'); document.body.appendChild(bar);
+    on(bar,'mouseenter',()=>clearTimeout(hideT)); on(bar,'mouseleave',()=>{ if(!txNoHover()) later(); });
+    const b=(label,fn,cls,title)=>{ const x=el('button',cls||'',label); if(title) x.title=title; on(x,'click',e=>{ e.stopPropagation(); const q=cur; hide(); fn(q); }); bar.appendChild(x); return x; };
+    if(it.edDel){ b('되살리기',q=>txEdSet(key,null),'','지운 문단을 되살립니다'); }
+    else{
+      if(TX.st.sp.on) b('화자 변경',q=>txWhoPop(q),'','이 문단의 화자');
+      b('수정하기',q=>txEditPara(q),'','이 문단 글 고치기 (원본에는 ‘반영하기’ 전까지 파랗게 표시)');
+      if(it.edMod) b('원래대로',q=>txEdSet(key,null),'','고치기 전 글로');
+      b('지우기',q=>txEdSet(key,{op:'del'}),'del','이 문단 지우기 (원본에는 ‘반영하기’ 전까지 회색으로 표시)');
+    }
+    const r=p.getBoundingClientRect(), bw=bar.offsetWidth, bh=bar.offsetHeight;
+    let y=r.top-bh-4; if(y<8) y=Math.min(innerHeight-bh-8,r.bottom+4);
+    bar.style.left=clamp(r.right-bw,8,innerWidth-bw-8)+'px'; bar.style.top=y+'px';
+  }
+  on(doc,'mouseover',e=>{ if(txNoHover()) return; const p=e.target.closest('.p[data-k]'); if(p) show(p); else if(cur) later(); });
+  on(doc,'mouseleave',()=>{ if(cur&&!txNoHover()) later(); });   /* 손가락으로 누를 때 따라오는 가짜 마우스 떠남은 흘린다 */
+  on(document,'pointerdown',e=>{ if(bar&&!bar.contains(e.target)&&!(cur&&cur.contains(e.target))) hide(); },true);
+  document.addEventListener('scroll',()=>{ if(bar) hide(); },{capture:true,passive:true});
+  TX._hb={show:show,hide:hide};
+}
+/* 지우기 · 고치기 정하기 (null = 없애기). 되돌리기를 위해 앞 상태를 쌓아 둔다 */
+function txEdSet(key,v){
+  txEdPush();
+  TX.st.ed=TX.st.ed||{};
+  if(v==null) delete TX.st.ed[key]; else TX.st.ed[key]=v;
+  TX.save(); txRun();
+  if(v&&v.op==='del') toast('지웠습니다 — 원본에는 회색으로 표시돼요 · 마우스를 올려 ‘반영하기’');
+}
+/* 문단 글 고치기: 그 자리에 칸을 펴서 */
+function txEditPara(p){
+  const key=p.getAttribute('data-k'), it=txItem(key); if(!it) return;
+  const orig=it.edOrig!=null?it.edOrig:it.text;
+  const box=el('div','tx-edbox'), ta=el('textarea','tx'); ta.value=it.text; ta.rows=Math.min(12,Math.max(2,Math.ceil(it.text.length/38)+String(it.text).split('\n').length-1));
+  const row=el('div','row');
+  const ok=UI.btn('확인',()=>save(),'primary sm'), no=UI.btn('취소',()=>close(),'ghost sm');
+  row.appendChild(el('span','hint','Ctrl+Enter 확인 · Esc 취소')); row.appendChild(no); row.appendChild(ok);
+  box.appendChild(ta); box.appendChild(row);
+  p.hidden=true; p.parentNode.insertBefore(box,p.nextSibling);
+  ta.focus(); ta.setSelectionRange(ta.value.length,ta.value.length);
+  on(ta,'keydown',e=>{ if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){ e.preventDefault(); save(); } if(e.key==='Escape'){ e.preventDefault(); close(); } });
+  function close(){ box.remove(); p.hidden=false; }
+  function save(){
+    const v=ta.value.replace(/\s+$/,'');
+    close();
+    if(v===it.text) return;
+    if(!v.trim()) txEdSet(key,{op:'del'});
+    else if(v===orig) txEdSet(key,null);
+    else{ txEdSet(key,{op:'mod',text:v}); toast('고쳤습니다 — 원본에는 파랗게 표시돼요 · 마우스를 올려 ‘반영하기’'); }
+  }
+}
+/* 되돌리기: 지우기 · 고치기 · 반영하기 · 비우기를 하나씩 */
+function txEdPush(){ const U=TX.undo||(TX.undo=[]); U.push({html:TX.st.src.html||'',name:TX.st.src.name||'',ed:clone(TX.st.ed||{})}); if(U.length>40) U.shift(); txUndoUi(); }
+function txUndo(){
+  const U=TX.undo||[]; const s=U.pop(); if(!s){ toast('되돌릴 것이 없습니다'); return; }
+  const srcChanged=s.html!==(TX.st.src.html||'');
+  TX.st.src={html:s.html,name:s.name}; TX.st.ed=s.ed||{};
+  TX.save(); if(srcChanged) txSrcPaint(); txRun();
+  toast('되돌렸습니다');
+}
+function txUndoUi(){ const n=(TX.undo||[]).length; $$('.tx-undo').forEach(b=>{ b.disabled=!n; }); }
+
+/* ── 원본 칸 표시: 결과에서 지운 곳은 회색 · 고친 곳은 파란색 (원본 글은 그대로 — 브라우저 강조로만) ── */
+const TX_SKIP=/[\s*_~`]/;
+function txMarkSrc(){
+  TX._mk=[];
+  try{ if(window.CSS&&CSS.highlights){ CSS.highlights.delete('tx-del'); CSS.highlights.delete('tx-mod'); } }catch(e){}
+  const box=$('#txSrc'), ED=TX.st.ed||{}, R=TX.res;
+  const ap=$('.tx-applyall'), keys=Object.keys(ED);
+  if(!box||!R||!keys.length||box.contentEditable!=='true'){ if(ap) ap.hidden=true; if(TX._sb) TX._sb.hide(); return; }
+  const pend=(R.all||R.items).filter(it=>ED[it.key]);
+  if(!pend.length){ if(ap) ap.hidden=true; return; }
+  /* 원본 글자(빈칸 · 꾸밈 기호 빼고)와 그 자리 */
+  const nodes=[], at=[], off=[]; let flat='';
+  const w=document.createTreeWalker(box,NodeFilter.SHOW_TEXT);
+  for(let t=w.nextNode();t;t=w.nextNode()){ const v=t.nodeValue, ni=nodes.push(t)-1; for(let i=0;i<v.length;i++){ if(TX_SKIP.test(v[i])) continue; flat+=v[i]; at.push(ni); off.push(i); } }
+  const chunk=id=>(R.chunks||[]).find(c=>c.id===id);
+  let from=0;
+  pend.forEach(function(it){
+    const c=chunk(it.id), raw=String((c&&c.text)||it.edOrig||it.text||'').replace(/<[^>]+>/g,'');
+    let nd=''; for(const ch of raw) if(!TX_SKIP.test(ch)) nd+=ch;
+    if(!nd) return;
+    let i=flat.indexOf(nd,from); if(i<0) i=flat.indexOf(nd);
+    if(i<0) return;
+    from=i+nd.length;
+    const r=document.createRange(); r.setStart(nodes[at[i]],off[i]); const j=i+nd.length-1; r.setEnd(nodes[at[j]],off[j]+1);
+    const e=ED[it.key]; TX._mk.push({key:it.key,op:e.op,text:e.text,range:r});
+  });
+  try{
+    if(window.CSS&&CSS.highlights&&window.Highlight){
+      const d=TX._mk.filter(m=>m.op==='del').map(m=>m.range), m2=TX._mk.filter(m=>m.op==='mod').map(m=>m.range);
+      if(d.length) CSS.highlights.set('tx-del',new Highlight(...d));
+      if(m2.length) CSS.highlights.set('tx-mod',new Highlight(...m2));
+    }
+  }catch(e){}
+  if(ap){ ap.hidden=!TX._mk.length; ap.textContent='모두 반영 '+TX._mk.length; }
+  txSrcHoverWire(box);
+}
+/* 원본 칸에서 표시 위에 마우스를 올리면(손가락은 누르면) 반영하기 · 되돌리기 */
+function txSrcHoverWire(box){
+  if(box._mkw) return; box._mkw=1;
+  let bar=null, cur=null, hideT=0;
+  const hide=()=>{ clearTimeout(hideT); if(bar){ bar.remove(); bar=null; } cur=null; };
+  const later=()=>{ clearTimeout(hideT); hideT=setTimeout(hide,300); };
+  const hit=(x,y)=>{ let c=null; try{ if(document.caretRangeFromPoint){ const r=document.caretRangeFromPoint(x,y); if(r) c={n:r.startContainer,o:r.startOffset}; } else if(document.caretPositionFromPoint){ const q=document.caretPositionFromPoint(x,y); if(q) c={n:q.offsetNode,o:q.offset}; } }catch(e){} if(!c) return null;
+    return (TX._mk||[]).find(m=>{ try{ if(!m.range.isPointInRange(c.n,c.o)) return false; const rs=m.range.getClientRects(); for(const q of rs){ if(x>=q.left-2&&x<=q.right+2&&y>=q.top-2&&y<=q.bottom+2) return true; } return false; }catch(e){ return false; } })||null; };
+  function show(m,x,y){
+    clearTimeout(hideT);
+    if(cur===m&&bar) return;
+    hide(); cur=m;
+    bar=el('div','tx-hbar src'); document.body.appendChild(bar);
+    on(bar,'mouseenter',()=>clearTimeout(hideT)); on(bar,'mouseleave',()=>{ if(!txNoHover()) later(); });
+    if(m.op==='mod') bar.appendChild(el('span','hb-t','→ '+esc(String(m.text||'').replace(/\s+/g,' ').slice(0,40))+(String(m.text||'').length>40?'…':'')));
+    else bar.appendChild(el('span','hb-t','지운 곳'));
+    const b=(label,fn,cls)=>{ const z=el('button',cls||'',label); on(z,'click',e=>{ e.stopPropagation(); const q=cur; hide(); fn(q); }); bar.appendChild(z); };
+    b('반영하기',q=>txApplyMk([q]),'pri');
+    b('되돌리기',q=>txEdSet(q.key,null));
+    const rs=m.range.getClientRects(), r=rs.length?rs[0]:m.range.getBoundingClientRect(), bw=bar.offsetWidth, bh=bar.offsetHeight;
+    let top=r.top-bh-4; if(top<8) top=r.bottom+4;
+    bar.style.left=clamp((x!=null?x:r.left)-bw/2,8,innerWidth-bw-8)+'px'; bar.style.top=clamp(top,8,innerHeight-bh-8)+'px';
+  }
+  on(box,'mousemove',e=>{ if(txNoHover()||!(TX._mk||[]).length) return; const m=hit(e.clientX,e.clientY); if(m) show(m,e.clientX,e.clientY); else if(cur) later(); });
+  on(box,'mouseleave',()=>{ if(cur&&!txNoHover()) later(); });
+  on(box,'click',e=>{ if(!(TX._mk||[]).length) return; const m=hit(e.clientX,e.clientY); if(m) show(m,e.clientX,e.clientY); });
+  on(document,'pointerdown',e=>{ if(bar&&!bar.contains(e.target)&&!box.contains(e.target)) hide(); },true);
+  document.addEventListener('scroll',()=>{ if(bar) hide(); },{capture:true,passive:true});
+  TX._sb={hide:hide};
+}
+/* 반영하기: 원본 칸의 글을 실제로 바꾼다 (뒤에서부터) */
+function txApplyMk(list){
+  list=(list||[]).filter(m=>m&&m.range); if(!list.length) return;
+  const box=$('#txSrc'); if(!box) return;
+  txEdPush();
+  list.sort((a,b)=>b.range.compareBoundaryPoints(Range.START_TO_START,a.range));
+  const BLK='p,div,li,blockquote,section,article,pre,h1,h2,h3,h4,h5,h6,details,summary';
+  list.forEach(function(m){
+    const r=m.range, start=r.startContainer;
+    r.deleteContents();
+    if(m.op==='mod'){
+      const f=document.createDocumentFragment();
+      String(m.text||'').split('\n').forEach((ln,i)=>{ if(i) f.appendChild(document.createElement('br')); f.appendChild(document.createTextNode(ln)); });
+      r.insertNode(f);
+    }else{
+      /* 비게 된 문단 상자는 걷는다 */
+      let b=(start.nodeType===1?start:start.parentElement); b=b&&b.closest?b.closest(BLK):null;
+      while(b&&b!==box&&box.contains(b)&&!b.textContent.trim()&&!b.querySelector('img,hr,video')){ const up=b.parentElement; b.remove(); b=up&&up!==box?up.closest(BLK):null; }
+    }
+    delete TX.st.ed[m.key];
+  });
+  txSrcCommit();
+  toast(list.length>1?list.length+'곳을 원본에 반영했습니다':'원본에 반영했습니다');
+}
+function txApplyAll(){
+  const n=Object.keys(TX.st.ed||{}).length, m=(TX._mk||[]).length;
+  if(!m){ toast('원본에서 찾은 곳이 없습니다','warn'); return; }
+  txApplyMk((TX._mk||[]).slice());
+  if(n>m) toast('원본에서 찾지 못한 '+(n-m)+'곳은 결과에만 남아요','warn');
+}
+
 function txAddName(v,manual){
   const L=TX.st.sp.names||(TX.st.sp.names=[]);
   const parts=String(v).split(/\s*[,，、]\s*/).map(s=>s.trim()).filter(Boolean); if(!parts.length) return;
@@ -11532,7 +11919,8 @@ async function txPasteBtn(){
 }
 async function txClear(){
   if(TX.st.src.html&&!(await Modal.confirm('원본을 비울까요?','붙여넣은 글과 검토 선택을 지웁니다.','비우기'))) return;
-  TX.st.src={html:'',name:''}; TX.st.dec={dup:{},ooc:{},kw:{}}; TX.save(); txSrcPaint(); txRun();
+  txEdPush();
+  TX.st.src={html:'',name:''}; TX.st.dec={dup:{},ooc:{},kw:{}}; TX.st.ed={}; TX.save(); txSrcPaint(); txRun();
 }
 /* 가운데 왼쪽 ‘원본’ 칸: 붙여넣기 · 고치기 → 오른쪽 결과가 바로 */
 function txSrcWire(){
@@ -11551,6 +11939,9 @@ function txSrcWire(){
   bar.appendChild(el('b','tx-pt','원본'));
   bar.appendChild(el('span','tx-srcinfo',''));
   const r=el('div','tx-bar-r');
+  /* 결과에서 지우고 고친 것을 원본에 한꺼번에 · 되돌리기 */
+  const ap=UI.btn('모두 반영',()=>txApplyAll(),'primary sm'); ap.classList.add('tx-applyall'); ap.hidden=true; ap.title='결과에서 지우고 고친 곳(원본에 회색 · 파란색으로 표시)을 원본에 한꺼번에 반영'; r.appendChild(ap);
+  const ub=UI.btn('↶',txUndo,'ghost sm'); ub.classList.add('tx-undo'); ub.title='되돌리기'; r.appendChild(ub);
   /* 원본 | 결과 나누는 방향 */
   const dw=el('span','tx-dir'); dw.title='원본 · 결과를 좌우로 / 위아래로';
   dw.appendChild(UI.seg([['h','좌우'],['v','위아래']],txSplitDir(),v=>{ try{ localStorage.setItem('mm.txSplit',v); }catch(e){} txSplitApply(); }));
@@ -12311,12 +12702,40 @@ function carryLook(d,prev){
   if(Array.isArray(d.panels)) d.panels=d.panels.filter(x=>!appBgPart(x));
   return d;
 }
-function docFromClip(c,prev){
+function docFromClip(c,prev,keep){
   const d=carryLook(newDoc(c.text||''),prev);
   d.title=safeName(c.title||'');
   /* 테마를 정해 보낸 발췌는 그 테마 그대로 — 새 글이라도 기본 테마로 바꾸지 않는다 */
   if(c.theme&&Themes.exists(c.theme)){ d.theme=c.theme; d.themeSet=true; }
+  clipPics(d,c,keep);
   return d;
+}
+/* 확장에서 긁은 글의 본문 사진: 사진 바로 앞 글이 든 문단 뒤에 글 사이 사진으로.
+   keep — 편집할 글이면 사진을 저장소에도 (바로 내보내기 · 미리 재기는 이번 한 번만 쓰고 버린다) */
+function clipPics(d,c,keep){
+  const L=(c&&Array.isArray(c.imgs)?c.imgs:[]).filter(x=>x&&typeof x.data==='string'&&/^data:image\//.test(x.data));
+  if(!L.length) return;
+  let blocks=[]; try{ blocks=parseFor(d).blocks||[]; }catch(e){ blocks=[]; }
+  const norm=s=>String(s||'').replace(/[\s*_~"“”'‘’「」『』]/g,'');
+  let acc=''; const ends=[];
+  blocks.forEach(b=>{ acc+=norm((b.lead||'')+(b.text||b.title||'')); ends.push(acc.length); });
+  d.inl=Array.isArray(d.inl)?d.inl:[];
+  let from=0;
+  L.forEach(function(x){
+    const id='c'+hash(x.data.slice(0,4096)+x.data.length);
+    if(!Assets.map[id]) Assets.map[id]={data:x.data,w:+x.w||0,h:+x.h||0,t:Date.now()};
+    if(keep) Promise.resolve().then(()=>Store.set('asset:'+id,Assets.map[id])).catch(()=>{});
+    let at='@top', pos='before';
+    const p=norm(x.prev).slice(-30);
+    if(p&&blocks.length){
+      let k=acc.indexOf(p,from); if(k<0) k=acc.lastIndexOf(p);
+      let e=k>=0?k+p.length:-1;
+      if(e<0){ const q=p.slice(-10), j=acc.indexOf(q,from); if(j>=0) e=j+q.length; }
+      if(e>=0){ let bi=ends.findIndex(v=>v>=e); if(bi<0) bi=blocks.length-1; at=blocks[bi].key; pos='after'; from=e; }
+      else at='@end';
+    }
+    d.inl.push({id:'i'+uid(5),asset:id,at:at,pos:pos,w:100});
+  });
 }
 /* 바로 내보내기(확장 오프스크린처럼 편집 중인 글이 없을 때도): 저장해 둔 직전 글 */
 async function lastDoc(){
@@ -12388,7 +12807,7 @@ async function boot(){
   if(ENV.clip){
     const c=ENV.ext?await Store.get('clip:'+ENV.clip):await Bridge.clip(ENV.clip);
     if(c&&(ENV.tx||c.mode==='text')){ ENV.tx=true; TX.pendingClip=c; }   /* 텍스트 발췌로 온 것 */
-    else if(c&&!sameClip(doc,c)){ doc=docFromClip(c,doc); freshClip=true; }
+    else if(c&&!sameClip(doc,c)){ doc=docFromClip(c,doc,true); freshClip=true; }
     /* 주소에서 clip 을 지워, 새로고침해도 같은 글로 다시 덮어쓰지 않게 */
     if(c&&!ENV.ext){ try{ const u=new URL(location.href); u.searchParams.delete('clip'); u.hash=u.hash.replace(/clip=[\w-]+&?/,'').replace(/^#$/,''); history.replaceState(null,'',u.pathname+u.search+u.hash); }catch(e){ history.replaceState(null,'',location.pathname+location.search); } }
   }
@@ -12465,7 +12884,7 @@ function wire(){
   wireStage(); kbWatch();
   wireGrips();
   if(!ENV.offscreen) Mode.wire();
-  if(ENV.popup) wirePopup();
+  if(ENV.popup||(ENV.ext&&ENV.txq)) wirePopup();
 }
 /* 패널 ↔ 미리보기 손잡이: 넓은 화면은 패널 폭, 폰은 미리보기 높이. 두 번 누르면 처음대로 */
 function wireGrips(){
@@ -12513,13 +12932,24 @@ function wireGrips(){
     on(n,'dblclick',function(){ root.style.removeProperty(ax==='x'?'--rail':'--stage-h'); try{ localStorage.removeItem(ax==='x'?'mm.railW':'mm.stageH'); }catch(e){} refit(); });
   });
 }
+/* 확장앱의 편집 창(이미지 · 텍스트): ‘사이트에서’ 를 누르면 지금 글을 사이트(큰 화면 편집기)로 넘기고 이 창은 닫는다 */
 function wirePopup(){
-  const tr=$('.tb-right');
-  if(Settings.ext.siteUrl||ENV.ext){
-    const b=el('button','btn ghost','사이트에서'); b.title='큰 화면 편집기로 열기';
-    on(b,'click',()=>{ if(chrome&&chrome.runtime) chrome.runtime.sendMessage({type:'open-site',clip:{text:S.doc.raw,title:S.doc.title,theme:S.doc.theme}}); });
-    tr.insertBefore(b,$('#btnEditTheme'));
-  }
+  const tr=$('.tb-right'); if(!tr) return;
+  if(!(Settings.ext.siteUrl||ENV.ext)) return;
+  const b=el('button','btn ghost','‹ 사이트에서'); b.title='큰 화면 편집기(사이트)로 넘기고 이 창은 닫기';
+  on(b,'click',async()=>{
+    if(!(window.chrome&&chrome.runtime&&chrome.runtime.sendMessage)) return;
+    b.disabled=true;
+    try{
+      if(ENV.txq||isTxMode()){
+        /* 텍스트 발췌: 원본 · 방제 · 이름 · 아직 반영 안 한 지우기 · 고치기까지 */
+        const st=TX.st||{}, sp=st.sp||{};
+        await chrome.runtime.sendMessage({type:'text',clip:{html:(st.src&&st.src.html)||'',text:TXL.htmlToPlainText((st.src&&st.src.html)||''),title:st.file||(st.src&&st.src.name)||'',user:(sp.user&&sp.user.name)||'',char:sp.mode==='one'?((sp.char&&sp.char.name)||''):'',ed:st.ed||{}}});
+      }else await chrome.runtime.sendMessage({type:'open-site',clip:{text:S.doc.raw,title:S.doc.title,theme:S.doc.theme}});
+      setTimeout(()=>{ try{ window.close(); }catch(e){} },150);
+    }catch(e){ b.disabled=false; toast('사이트로 넘기지 못했습니다 — '+e.message,'warn'); }
+  });
+  const ref=$('#btnEditTheme'); if(ref&&ref.parentNode===tr) tr.insertBefore(b,ref); else tr.insertBefore(b,tr.firstChild);
 }
 
 /* 긁은 서식(HTML)에서 응답 경계를 찾아 문단마다 응답 번호를 붙인다 (못 찾으면 null) */
@@ -12556,7 +12986,7 @@ window.MM={
     /* 지금 편집 중인 것과 같은 글이면 그대로 (쓰던 테마 · 표시 · 스티커를 지키고) */
     if(sameClip(S.doc,clip)){ setTab('content'); return true; }
     if(typeof XHist!=='undefined') await XHist.touchNow();   /* 앞 발췌의 마지막 판을 📁 모음에 */
-    let d=docFromClip(clip,S.doc);
+    let d=docFromClip(clip,S.doc,true);
     S.doc=migrateDoc(d&&d.v?merge(newDoc(),d):newDoc());
     if(!Themes.exists(S.doc.theme)) S.doc.theme=Settings.defaultTheme;
     S.page=0; Hist.reset(); setTab('content'); refreshAll(); saveDoc();
@@ -12640,6 +13070,44 @@ window.MM={
     return out;
   },
   reload:async function(){ await loadLibrary(); },
+  /* 확장 스크린샷: 사이트 글의 복제본(모양을 글자 그대로 옮긴 것) → 먼백업 프리텐다드를 심은 SVG → 캔버스 → PNG.
+     바탕색 · 배경 사진(vis: 0 사진 없음 ~ 1 사진 그대로) · 위아래 여백 */
+  shot:async function(o){
+    await this.ready;
+    o=o||{};
+    const dp=new DOMParser().parseFromString('<!doctype html><html><body>'+String(o.html||'')+'</body></html>','text/html');
+    dp.querySelectorAll('script,iframe,object,embed,link,meta,style,base,form,frame,frameset').forEach(n=>n.remove());
+    dp.querySelectorAll('*').forEach(function(n){ Array.from(n.attributes).forEach(function(a){ const k=a.name.toLowerCase(); if(/^on/.test(k)||((k==='src'||k==='href'||k==='xlink:href')&&!/^data:image\//i.test(a.value))) n.removeAttribute(a.name); }); });
+    const pad=Math.max(0,Math.min(150,+o.vpad||0));
+    const box=document.createElement('div'); box.style.cssText='display:inline-block;padding:'+pad+'px 0;margin:0;background:transparent;line-height:normal';
+    Array.from(dp.body.childNodes).forEach(n=>box.appendChild(document.importNode(n,true)));
+    const host=exportHost(); host.appendChild(box);
+    await raf(); await raf();
+    const w=Math.max(1,Math.ceil(box.getBoundingClientRect().width)), h=Math.max(1,Math.ceil(box.getBoundingClientRect().height));
+    const fontCss=await Fonts.embed(['pretendard'],box.textContent||'');
+    const s=fitScale(w,h,+o.scale||2), W=Math.round(w*s), H=Math.round(h*s);
+    const xml=new XMLSerializer().serializeToString(box);
+    const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'"><foreignObject x="0" y="0" width="'+W+'" height="'+H+'">'+
+      '<div xmlns="http://www.w3.org/1999/xhtml" style="width:'+w+'px;height:'+h+'px;transform:scale('+s+');transform-origin:0 0;-webkit-text-size-adjust:100%">'+
+      '<style>'+xmlText(fontCss)+'</style>'+xml+'</div></foreignObject></svg>';
+    const im=new Image(); im.decoding='sync';
+    try{ await new Promise((res,rej)=>{ im.onload=res; im.onerror=()=>rej(new Error('svg')); im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg); }); try{ await im.decode(); }catch(e){} }
+    finally{ box.remove(); try{ host.remove(); }catch(e){} }
+    const c=document.createElement('canvas'); c.width=W; c.height=H;
+    const g=c.getContext('2d');
+    g.fillStyle=o.bg||'#ffffff'; g.fillRect(0,0,W,H);
+    const vis=Math.max(0,Math.min(1,+o.vis||0));
+    if(o.photo&&vis>0){
+      try{
+        const p=await loadImage(o.photo), k=Math.max(W/p.naturalWidth,H/p.naturalHeight), pw=p.naturalWidth*k, ph=p.naturalHeight*k;
+        g.drawImage(p,(W-pw)/2,(H-ph)/2,pw,ph);
+        g.globalAlpha=1-vis; g.fillStyle=o.bg||'#ffffff'; g.fillRect(0,0,W,H); g.globalAlpha=1;
+      }catch(e){}
+    }
+    g.drawImage(im,0,0,W,H);
+    const blob=await canvasToBlob(c,'image/png');
+    return [{name:safeFile(o.name||'스크린샷.png'),url:await blobToDataUrl(blob),w:W,h:H}];
+  },
   /* 확장 바로 내보내기: 관리 화면에서 고른 폴더가 있고 권한이 살아 있으면 거기에 (묻지 않는다 — 안 되면 확장이 다운로드 폴더로) */
   saveToDir:async function(files,kind){
     await this.ready;

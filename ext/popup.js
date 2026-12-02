@@ -5,7 +5,7 @@
   const S = st.settings || {};
   S.ext = Object.assign({ enabled: true, sites: [], labels: { quick: true, text: true, edit: true, site: true, range: true }, siteUrl: 'https://sung-undarum.github.io/Mongmongup/', quickTheme: '', quickScale: 2 }, S.ext || {});
   if (!S.ext.sites.length && !st.settings) {
-    S.ext.sites = ['https://crack.wrtn.ai/*', 'https://rofan.ai/*', 'https://*.rofan.ai/*', 'https://zeta-ai.io/*', 'https://babechat.ai/*', 'https://character.ai/*', 'https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*', 'https://janitorai.com/*'];
+    S.ext.sites = ['https://crack.wrtn.ai/*', 'https://rofan.ai/*', 'https://*.rofan.ai/*', 'https://zeta-ai.io/*', 'https://babechat.ai/*', 'https://character.ai/*', 'https://janitorai.com/*'];
   }
   const save = async () => { S.t = Date.now(); await chrome.storage.local.set({ settings: S }); chrome.runtime.sendMessage({ type: 'sites-changed' }).catch(() => {}); };
   const tg = (el, v) => el.classList.toggle('on', !!v);
@@ -26,7 +26,7 @@
       const ok = await chrome.permissions.request({ origins: [pat] }).catch(() => false);
       if (!ok) { $('#hint').textContent = '권한을 받지 못했습니다.'; return; }
       S.ext.sites.push(pat);
-      try { await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['ext/content.js'] }); } catch (e) { /* reload will do */ }
+      try { await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['ext/tools.js', 'ext/content.js'] }); } catch (e) { /* reload will do */ }
     }
     tg($('#here'), covered());
     await save();
@@ -34,7 +34,7 @@
   };
   /* 새 판이 사이트에 올라와 있으면 */
   try {
-    const u = await chrome.runtime.sendMessage({ type: 'update-check' });
+    const u = await chrome.runtime.sendMessage({ type: 'update-check', force: true });   /* 팝업을 열 때는 늘 새로 */
     if (u && u.newer && u.hide !== u.latest) {
       const b = $('#upd'); b.hidden = false;
       b.innerHTML = '<button class="x" id="updX" title="이 알림 닫기 (더 새 판이 나오면 다시 알려요)" aria-label="닫기">✕</button><b>새 버전 ' + u.latest + '</b> 이 있어요 (지금 ' + u.mine + ')<br><a id="updZip">zip 받기</a><a id="updHow">받는 법</a>';

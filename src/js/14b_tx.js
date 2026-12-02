@@ -14,6 +14,7 @@ const TX0={
     deleteContainsEnabled:false,deleteContainsToken:'',deleteContainsMode:'review',removeTables:false,
     reviewDup:true,reviewOoc:true,oocCascadeMode:'next',chapterSeparator:'',chapterSplitMode:'none'},
   dec:{dup:{},ooc:{},kw:{}},
+  ed:{},   /* 결과에서 지우기 · 고치기 — 원본에 반영하기 전까지 문단 열쇠마다 {op:'del'} · {op:'mod',text} */
   sp:{on:true,mode:'story',style:'above',marker:'none',custom:'',paint:'name',scope:'output',inputBox:false,
     user:{name:'',color:'#3B82F6'},char:{name:'',color:'#F26B5B'},narr:{label:false,name:'나레이션',color:'#8E8E93'},
     names:[],ovr:{}},
@@ -282,9 +283,13 @@ function txCompute(){
   const kw=TXL.getDeleteContainsTokens();
   const kwItems=TXL.buildContainsReviewItems(det,drop,kw,plan.dropChunkIds);
   let items=txRender(det,{drop:drop,dropChunk:plan.dropChunkIds,oocStrip:oocStrip,kw:kw});
+  /* 결과에서 지우기 · 고치기(원본에 반영 전): 고친 글로 바꿔 화자를 찾고, 지운 문단은 미리보기에만 흐리게 남긴다 */
+  const ED=st.ed||{};
+  items.forEach(function(it){ const e=ED[it.key]; if(!e) return; if(e.op==='del') it.edDel=true; else if(e.op==='mod'&&typeof e.text==='string'){ it.edOrig=it.text; it.text=e.text; it.edMod=true; } });
   items=txAssign(txSpeakers(items));
-  const quoted=items.map(txQuote);
-  TX.res={blocks:blocks,chunks:det,items:items,dup:dup,ooc:ooc,kw:kwItems,drop:drop,parsed:P};
+  items.map(txQuote);
+  const all=items; items=all.filter(it=>!it.edDel);
+  TX.res={blocks:blocks,chunks:det,items:items,all:all,dup:dup,ooc:ooc,kw:kwItems,drop:drop,parsed:P};
   TX.res.text=txOut('txt');
   TX.res.stats=txStats();
 }
@@ -314,7 +319,7 @@ function txGroups(target){
   const R=TX.res; if(!R) return [];
   const sp=TX.st.sp, lab=txLabelsOn(target), story=sp.mode==='story', groups=[];
   let g=null;
-  R.items.forEach(function(it){
+  (target==='preview'&&R.all?R.all:R.items).forEach(function(it){   /* 미리보기에는 지운 문단도 흐리게 */
     if(it.labelOnly&&sp.on) return;   /* ■ 이름 줄은 이름표로 바뀐다 */
     if(!g||g.blockId!==it.blockId){ g={blockId:it.blockId,owner:it.owner,input:sp.on&&sp.inputBox&&it.owner==='user',paras:[]}; groups.push(g); }
     g.paras.push(it);
@@ -385,7 +390,7 @@ function txParaHtml(p,o){
   let body=txInline(p.show);
   if(paint==='line'&&p.kind==='normal'&&p.spk&&p.spk!=='@narr'&&TX.st.sp.on&&(o.target==='preview'||txLabelsOn(o.target))) body='<span style="color:'+txColor(p.spk,p.owner==='user'?'user':'char')+'">'+body+'</span>';
   const lab=p.lab?'<b class="lab"'+(paint!=='none'?' style="color:'+col+'"':'')+'>'+esc(txLabelText(p.lab))+(inline?':':'')+'</b>':'';
-  const cls='p '+(p.kind==='scene'||p.asNarr?'scene':p.kind==='normal'?'dlg':p.kind==='gloss'?'gloss':'etc');
+  const cls='p '+(p.kind==='scene'||p.asNarr?'scene':p.kind==='normal'?'dlg':p.kind==='gloss'?'gloss':'etc')+(o.target==='preview'?(p.edDel?' ed-del':p.edMod?' ed-mod':''):'');
   const da=o.target==='preview'?' data-k="'+p.key+'"'+(p.ovr?' data-ov="1"':''):'';
   if(!lab) return '<p class="'+cls+'"'+da+'>'+body+'</p>';
   return inline?'<p class="'+cls+'"'+da+'>'+lab+' '+body+'</p>':'<div class="lb"'+(paint!=='none'?' style="color:'+col+'"':'')+'>'+esc(txLabelText(p.lab))+'</div><p class="'+cls+'"'+da+'>'+body+'</p>';
@@ -628,6 +633,7 @@ function txQuickApply(st,Q){
 /* 받은 글(확장 라벨) → 텍스트 발췌 상태에 넣기 (방제 · 유저 · 캐릭터 포함) */
 function txClipInto(st,c,html){
   st.src={html:html,name:c.title||''};
+  st.ed={};
   st.dec={dup:{},ooc:{},kw:{}};
   st.file=(c.title||'').trim();
   if(c.user&&String(c.user).trim()) st.sp.user=Object.assign({},st.sp.user||{},{name:String(c.user).trim()});
@@ -664,6 +670,7 @@ function txLoadClip(c){
   if(!TXL.htmlToPlainText(html).trim()){ toast('가져온 글이 비어 있습니다','warn'); txRun(); return; }
   /* 확장앱 라벨에서 정한 방제 · 유저 이름(내 이름) · 캐릭터(1:1 상대 — 비우고 보냈으면 여러 캐릭터) */
   txClipInto(TX.st,c,html);
+  if(c.ed&&typeof c.ed==='object') TX.st.ed=clone(c.ed);   /* 편집 창에서 넘어온, 아직 원본에 반영 안 한 지우기 · 고치기 */
   /* 확장의 ‘편집’ 창: 바로 내보내기 설정이 있으면 그 설정을 펴 놓고 고친다 */
   if(ENV.txq&&Settings.ext.txQuick) txQuickApply(TX.st,Settings.ext.txQuick);
   TX.save(); txSrcPaint(); txRun();
@@ -683,7 +690,7 @@ function txLoadText(raw,name){
   }else html=TXL.plainTextToHtml(raw);
   if(!TXL.htmlToPlainText(html).trim()){ toast('불러온 파일에서 글을 찾지 못했습니다','warn'); return; }
   st.src={html:html,name:name};
-  st.dec={dup:{},ooc:{},kw:{}};
+  st.dec={dup:{},ooc:{},kw:{}}; st.ed={}; TX.undo=[];
   if(ovr&&Object.keys(ovr).length){ st.sp.ovr=ovr; st.sp.on=true; }
   if(name&&!st.file) st.file=name.replace(/\.[^.]+$/,'');
   TX.save(); txSrcPaint(); txRun();

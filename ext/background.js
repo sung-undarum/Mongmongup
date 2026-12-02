@@ -6,7 +6,7 @@
 const DEFAULT_EXT = {
   enabled: true, quickTheme: '', quickPick: true, favList: [], quickScale: 2,
   sites: ['https://crack.wrtn.ai/*', 'https://rofan.ai/*', 'https://*.rofan.ai/*', 'https://zeta-ai.io/*', 'https://babechat.ai/*',
-    'https://character.ai/*', 'https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*', 'https://janitorai.com/*'],
+    'https://character.ai/*', 'https://janitorai.com/*'],
   siteUrl: 'https://sung-undarum.github.io/Mongmongup/',
   labels: { quick: true, text: true, edit: true, site: true, range: true }
 };
@@ -27,7 +27,7 @@ async function registerScripts() {
     try { if (await chrome.permissions.contains({ origins: [m] })) ok.push(m); } catch (e) { /* bad pattern */ }
   }
   const scripts = [];
-  if (ok.length) scripts.push({ id: 'mm-ai', matches: ok, js: ['ext/content.js'], runAt: 'document_idle', persistAcrossSessions: true });
+  if (ok.length) scripts.push({ id: 'mm-ai', matches: ok, js: ['ext/tools.js', 'ext/content.js'], runAt: 'document_idle', persistAcrossSessions: true });
   if (X.siteUrl && !STATIC_BRIDGE.test(X.siteUrl)) {
     try {
       const u = new URL(X.siteUrl);
@@ -52,7 +52,7 @@ async function injectOpenTabs() {
   try { tabs = await chrome.tabs.query({ url: pats }); } catch (e) { return; }
   for (const t of tabs) {
     if (!t.id || t.discarded) continue;
-    try { await chrome.scripting.executeScript({ target: { tabId: t.id }, files: ['ext/content.js'] }); } catch (e) { /* 막힌 탭 */ }
+    try { await chrome.scripting.executeScript({ target: { tabId: t.id }, files: ['ext/tools.js', 'ext/content.js'] }); } catch (e) { /* 막힌 탭 */ }
   }
 }
 
@@ -99,13 +99,22 @@ async function openText(clip) {
   const X = await extSettings();
   const id = await saveClip(Object.assign({}, clip, { mode: 'text' }));
   const url = X.siteUrl ? X.siteUrl.replace(/#.*$/, '') + '#clip=' + id + '&tx' : chrome.runtime.getURL('index.html?tx=1&clip=' + id);
-  await chrome.tabs.create({ url });
+  await openTab(url);
+}
+/* 새 탭은 보통 창에 (편집 창 같은 팝업 창에서 불러도) — 그 창을 앞으로 */
+async function openTab(url) {
+  let wid;
+  try { const w = await chrome.windows.getLastFocused({ windowTypes: ['normal'] }); if (w && w.id != null) wid = w.id; } catch (e) { wid = undefined; }
+  let t;
+  try { t = await chrome.tabs.create(wid != null ? { url, windowId: wid } : { url }); } catch (e) { t = await chrome.windows.create({ url, type: 'normal' }).then(w => w.tabs && w.tabs[0]); }
+  try { if (t && t.windowId != null) await chrome.windows.update(t.windowId, { focused: true }); } catch (e) { }
+  return t;
 }
 async function openSite(clip) {
   const X = await extSettings();
   const id = await saveClip(clip);
   const url = X.siteUrl ? X.siteUrl.replace(/#.*$/, '') + '#clip=' + id : chrome.runtime.getURL('index.html?clip=' + id);
-  await chrome.tabs.create({ url });
+  await openTab(url);
 }
 
 /* 다운로드 안의 먼백업_이미지 / 먼백업_텍스트 폴더로. 한글 파일 이름을 거절하는 환경이 있다 — 그러면 영문 이름으로 */
@@ -128,7 +137,8 @@ const verNum = v => String(v || '0').split('.').map(n => parseInt(n, 10) || 0);
 const verNewer = (a, b) => { const x = verNum(a), y = verNum(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 async function checkUpdate(force) {
   const o = await chrome.storage.local.get('local:update'), u = o['local:update'] || {};
-  if (!force && u.t && Date.now() - u.t < 6 * 3600e3) return u;
+  /* 30분 안에 본 것이면 그대로 — 그래도 아이콘 NEW 는 다시 건다(브라우저를 다시 켜면 아이콘 표시가 지워진다) */
+  if (!force && u.t && Date.now() - u.t < 30 * 60e3 && u.mine === chrome.runtime.getManifest().version) { await updBadge(u); return u; }
   let latest = u.latest || '';
   try { const r = await fetch(UPD_URL + 'manifest.json?t=' + Date.now(), { cache: 'no-store' }); if (r.ok) latest = (await r.json()).version || latest; } catch (e) { /* 오프라인 */ }
   const mine = chrome.runtime.getManifest().version;
@@ -194,6 +204,28 @@ async function handle(msg, sender) {
       try { thumb = (await toOffscreen({ type: 'mm-thumb', url: (files && files[0] && files[0].url) || '', max: 260 })) || ''; } catch (e) { thumb = ''; }
       return { ok: true, n: (files || []).length, where, dirPerm, thumb, w: files && files[0] && files[0].w, h: files && files[0] && files[0].h };
     }
+    /* 스크린샷: 라벨 · 도구 막대가 만든 복제본을 오프스크린에서 그림으로(먼백업 글꼴을 심어) → 바로 내보내기와 같은 곳에 저장 */
+    case 'shot': {
+      const X = await extSettings();
+      const files = await toOffscreen({ type: 'mm-shot', html: msg.html, width: msg.width, bg: msg.bg, photo: msg.photo || '', vis: +msg.vis || 0, vpad: +msg.vpad || 0, name: msg.name, scale: X.quickScale || 2 });
+      if (!Array.isArray(files) || !files.length) return { ok: false, error: '그리지 못했습니다' };
+      let where = null, dirPerm = '';
+      try { const r = await toOffscreen({ type: 'mm-savedir', kind: 'img', files }); if (r && r.ok) where = r.label; else if (r && r.reason === 'perm') dirPerm = r.name || '고른 폴더'; } catch (e) { where = null; }
+      if (!where) { let i = 0; for (const f of files) await saveDownload(f, ++i, 'img'); where = '다운로드/' + DIRS.img; }
+      let thumb = '';
+      try { thumb = (await toOffscreen({ type: 'mm-thumb', url: files[0].url, max: 260 })) || ''; } catch (e) { thumb = ''; }
+      return { ok: true, where, dirPerm, thumb, w: files[0].w, h: files[0].h };
+    }
+    /* 선택 범위 삭제 동안: 사이트의 기본 확인창(confirm)에 미리 ‘예’ — 페이지 쪽(MAIN)에서만 바꿀 수 있다. 끝나면 되돌린다 */
+    case 'main-confirm': {
+      const tabId = sender && sender.tab && sender.tab.id;
+      if (tabId == null) return false;
+      await chrome.scripting.executeScript({
+        target: { tabId, frameIds: [sender.frameId || 0] }, world: 'MAIN', args: [!!msg.on],
+        func: on => { try { if (on) { if (!window.__mmConfirm0) window.__mmConfirm0 = window.confirm; window.confirm = () => true; } else if (window.__mmConfirm0) { window.confirm = window.__mmConfirm0; delete window.__mmConfirm0; } } catch (e) { } }
+      });
+      return true;
+    }
     case 'open-manage': await chrome.tabs.create({ url: chrome.runtime.getURL('index.html?mode=manage#' + (msg.hash === 'rules' ? 'rules' : 'save')) }); return true;
     /* 텍스트 탭의 바로 내보내기: 바로 내보내기 설정으로 파일을 만들어 고른 폴더 / 다운로드/먼백업_텍스트 */
     case 'tx-quick': {
@@ -257,6 +289,22 @@ async function handle(msg, sender) {
       if (msg.rule) v.rules[msg.host] = msg.rule; else delete v.rules[msg.host];
       v.t = Date.now();
       await chrome.storage.local.set({ siterules: v }); return true;
+    }
+    /* 본문 사진: 페이지가 못 받은 사진(사진 서버가 다른 곳) — 긴 변 1600 까지 줄여 data: 로 */
+    case 'img-fetch': {
+      const u = String(msg.url || '');
+      if (!/^https?:\/\//.test(u)) return { error: 'url' };
+      const r = await fetch(u, { credentials: 'omit' });
+      if (!r.ok) return { error: 'HTTP ' + r.status };
+      const b = await r.blob();
+      if (!/^image\//.test(b.type)) return { error: 'not image' };
+      const bm = await createImageBitmap(b), s = Math.min(1, 1600 / Math.max(bm.width, bm.height));
+      const c = new OffscreenCanvas(Math.max(1, Math.round(bm.width * s)), Math.max(1, Math.round(bm.height * s)));
+      c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height);
+      const out = await c.convertToBlob(/png|webp|gif/.test(b.type) ? { type: 'image/png' } : { type: 'image/jpeg', quality: 0.9 });
+      const by = new Uint8Array(await out.arrayBuffer()); let bin = '';
+      for (let i = 0; i < by.length; i += 0x8000) bin += String.fromCharCode.apply(null, by.subarray(i, i + 0x8000));
+      return { data: 'data:' + out.type + ';base64,' + btoa(bin), w: c.width, h: c.height };
     }
     case 'rule-skip': { const o = await chrome.storage.local.get('local:ruleskip'); const sk = o['local:ruleskip'] || {}; sk[msg.host] = true; await chrome.storage.local.set({ 'local:ruleskip': sk }); return true; }
     default: return undefined;
@@ -326,13 +374,27 @@ async function buildMenus(force) {
   }
   chrome.contextMenus.create({ id: 'mm-site', title: '먼백업: 발췌짤 사이트로', contexts: ['selection'] });
 }
+/* 예전 기본 사이트에 있던 범용 AI(ChatGPT · Claude · Gemini)는 저장된 목록에서도 한 번 뺀다 (사이트 · 편집기의 settingsMigrate 와 같은 표시 sitesV) */
+async function dropSites() {
+  const o = await chrome.storage.local.get('settings'); const S = o.settings;
+  if (!S || !S.ext || S.ext.sitesV === 1) return;
+  S.ext.sitesV = 1;
+  if (Array.isArray(S.ext.sites)) S.ext.sites = S.ext.sites.filter(s => !/^https:\/\/(chatgpt\.com|claude\.ai|gemini\.google\.com)\//.test(String(s)));
+  S.t = Date.now();
+  await chrome.storage.local.set({ settings: S });
+}
 chrome.runtime.onInstalled.addListener(function () {
   buildMenus(true);
-  registerScripts().then(injectOpenTabs).catch(() => {});
+  dropSites().catch(() => {}).then(registerScripts).then(injectOpenTabs).catch(() => {});
   checkUpdate(true).catch(() => {});
 });
 chrome.runtime.onStartup.addListener(registerScripts);
 chrome.runtime.onStartup.addListener(() => { checkUpdate(false).catch(() => {}); });
+/* 새 판 확인: 한 시간마다 (브라우저를 오래 켜 두어도 새 판이 나오면 아이콘이 NEW 로) */
+function updAlarm() { try { chrome.alarms.create('mm-upd', { periodInMinutes: 60, delayInMinutes: 1 }); } catch (e) { } }
+chrome.runtime.onInstalled.addListener(updAlarm);
+chrome.runtime.onStartup.addListener(updAlarm);
+try { chrome.alarms.onAlarm.addListener(a => { if (a && a.name === 'mm-upd') checkUpdate(true).catch(() => {}); }); } catch (e) { }
 chrome.runtime.onStartup.addListener(() => buildMenus(true));
 chrome.permissions.onAdded.addListener(registerScripts);
 chrome.permissions.onRemoved.addListener(registerScripts);
