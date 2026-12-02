@@ -7,8 +7,11 @@ const TX_ICONS={
   quote:'<path d="M4.5 5.5h15v10.5H10l-5.5 4z"/><path d="M9 9.5v2M12 9.5v2M15 9.5v2"/>',
   review:'<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
   shield:'<path d="M12 3.5 19 6v5.5c0 4.3-3 7.6-7 9-4-1.4-7-4.7-7-9V6z"/>',
-  preset:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h5"/>'
+  preset:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h5"/>',
+  kw:'<path d="M5 7h14M9.5 7V5h5v2M7 7l.8 12h8.4L17 7"/><path d="M10.5 11v5M13.5 11v5"/>'
 };
+/* 정리 탭의 무리 이름(이미지 발췌기 꾸미기의 ‘글 · 화면’ 처럼) */
+function txCat(into,t){ into.appendChild(el('div','sty-cat tx-cat',esc(t))); }
 /* 펼침 카드 — 한 번에 하나 */
 function txSec(into,key,icon,title,sum,build){
   const U=TX.ui||(TX.ui={}), open=U.sec===key;
@@ -540,47 +543,54 @@ function txStatsPaint(){
   });
 }
 
-/* ── 정리 ── */
+/* ── 정리 ── (1.13.12 — 이미지 발췌기처럼: 무리 이름 · 카드마다 무엇을 하는지 · 줄마다 이름과 짧은 설명을 한 덩어리로) */
 function txPaneClean(){
   const p=$('#txClean'); const sc=$('#txScroll'), keep=sc.scrollTop; p.innerHTML='';
   const O=TX.st.opt, on_=v=>v?'켬':'끔';
   const tg=(b,path,label,hint)=>b.appendChild(UI.fld(label,UI.toggle(!!txGet(path),v=>txSetF(path,v)),{hint:hint}));
-  const basicN=['removeDetails','removeEmptyLines','removeCellEmptyLines','removeHTML','removeDecor','removeEmojiParagraphs','removeTables'].filter(k=>O[k]).length;
-  txSec(p,'basic','basic','기본 정리',basicN?basicN+'개 켬':'모두 끔',function(b){
-    tg(b,'opt.removeDetails','접힘 토큰 지우기','&lt;details&gt; 접힘(상태창 등)을 지웁니다. 보호어가 든 줄은 남깁니다');
-    tg(b,'opt.removeEmptyLines','빈 줄 모두 없애기','문단 사이를 한 줄 바꿈으로');
-    tg(b,'opt.removeCellEmptyLines','응답 안 빈 줄만 없애기','같은 응답 안 문단은 붙이고, 응답 사이는 띄웁니다');
-    tg(b,'opt.removeHTML','HTML 태그 지우기');
-    tg(b,'opt.removeDecor','구분선 · 기호 줄 지우기','─── · ★★★ 같은 꾸밈 줄');
-    tg(b,'opt.removeEmojiParagraphs','이모지 든 문단 지우기');
-    tg(b,'opt.removeTables','표 · 코드 블록 지우기','상태창 표 · ``` 블록');
+  const B=[['removeDetails','접힘'],['removeEmptyLines','빈 줄'],['removeCellEmptyLines','응답 안 빈 줄'],['removeHTML','HTML'],['removeDecor','꾸밈 줄'],['removeEmojiParagraphs','이모지'],['removeTables','표 · 코드']].filter(x=>O[x[0]]).map(x=>x[1]);
+  txCat(p,'지우기');
+  txSec(p,'basic','basic','꾸밈 · 빈 줄 지우기',B.length?B.join(' · '):'모두 끔',function(b){
+    tg(b,'opt.removeDetails','접힘 상자','&lt;details&gt; 로 접힌 상태창 등 — 보호 키워드가 든 줄은 남김');
+    tg(b,'opt.removeEmptyLines','빈 줄 모두','문단 사이를 한 줄 바꿈으로');
+    tg(b,'opt.removeCellEmptyLines','응답 안 빈 줄만','응답 안 문단은 붙이고, 응답 사이는 띄움');
+    tg(b,'opt.removeHTML','HTML 태그','&lt;br&gt; · &lt;span&gt; 같은 태그 글자');
+    tg(b,'opt.removeDecor','구분선 · 기호 줄','─── · ★★★ 같은 꾸밈 줄');
+    tg(b,'opt.removeEmojiParagraphs','이모지 든 문단','이모지가 하나라도 든 문단');
+    tg(b,'opt.removeTables','표 · 코드 블록','상태창 표 · ``` 블록');
   });
-  const QN={none:'넣지 않음',straight:'" "',doubleCurly:'“ ”',singleCurly:'‘ ’'};
-  txSec(p,'quote','quote','따옴표 · 들여쓰기','대사 따옴표 '+(QN[O.quoteStyle]||'')+' · 들여쓰기 '+on_(O.indentOutput),function(b){
-    b.appendChild(UI.fld('대사 따옴표',UI.seg([['none','없음'],['straight','" "'],['doubleCurly','“ ”'],['singleCurly','‘ ’']],O.quoteStyle,v=>txSetF('opt.quoteStyle',v))));
-    b.appendChild(UI.fld('이모지 줄',UI.seg([['none','붙임'],['only','이모지만 빼고'],['any','섞여도 빼고']],O.quoteSkipEmoji,v=>txSetF('opt.quoteSkipEmoji',v)),{hint:'이모지가 있는 줄에 따옴표를 붙일지'}));
-    tg(b,'opt.quoteSkipTags','HTML 태그 줄 빼고','&lt;br&gt; 같은 태그뿐인 줄은 빼고, 태그로 감싼 대사는 따옴표를 글자 쪽에');
-    tg(b,'opt.quoteSkipSymbols','기호 섞인 줄 빼고','※ 안내 · 【상태창】 처럼 기호를 단 줄');
-    tg(b,'opt.indentOutput','들여쓰기','문단 첫머리에 전각 빈칸');
-  });
-  const rv=[O.reviewDup&&'중복',O.reviewOoc&&'OOC',O.deleteContainsEnabled&&'특정 글자'].filter(Boolean);
-  txSec(p,'rules','review','검토 규칙',rv.length?rv.join(' · ')+' 검토':'끔',function(b){
-    tg(b,'opt.reviewDup','중복 답변 검토','같은 지문을 다시 보내 생긴 응답 · 같은 응답 반복을 묶어 하나만 고릅니다');
-    tg(b,'opt.reviewOoc','OOC 응답 검토','OOC 가 든 유저 지문과 그 응답을 남길지 지울지');
-    if(O.reviewOoc) b.appendChild(UI.fld('OOC 범위',UI.seg([['next','바로 다음 응답'],['cascade','이어지는 응답까지']],O.oocCascadeMode,v=>txSetF('opt.oocCascadeMode',v))));
-    tg(b,'opt.deleteContainsEnabled','특정 글자 든 문단');
+  const kwN=O.deleteContainsEnabled?String(O.deleteContainsToken||'').split(/[,，]/).map(x=>x.trim()).filter(Boolean):[];
+  txSec(p,'kw','kw','삭제 키워드',O.deleteContainsEnabled?(kwN.length?kwN.join(' · ')+(O.deleteContainsMode==='auto'?' · 바로 지움':' · 확인 후'):'키워드 없음'):'끔',function(b){
+    tg(b,'opt.deleteContainsEnabled','삭제 키워드 쓰기','이 단어가 든 문단을 지웁니다. 화자 이름 · 이름표는 빼고 봅니다');
     if(O.deleteContainsEnabled){
-      b.appendChild(UI.fld('글자',UI.text(O.deleteContainsToken,v=>txSetF('opt.deleteContainsToken',v),{ph:'예: OOC, 시스템, 기록지'}),{stack:true,hint:'쉼표로 여러 개. 영어는 대소문자를 가리지 않습니다'}));
-      b.appendChild(UI.fld('처리',UI.seg([['review','확인 후 고르기'],['auto','바로 지우기']],O.deleteContainsMode,v=>txSetF('opt.deleteContainsMode',v))));
+      b.appendChild(UI.fld('키워드',UI.text(O.deleteContainsToken,v=>txSetF('opt.deleteContainsToken',v),{ph:'예: OOC, 시스템, 기록지'}),{stack:true,hint:'쉼표로 여러 개 · 영어는 대소문자 가리지 않음 · 화자 이름과 같은 말은 빠짐'}));
+      b.appendChild(UI.fld('지우는 방법',UI.seg([['review','검토 탭에서 고르기'],['auto','바로 지우기']],O.deleteContainsMode,v=>txSetF('opt.deleteContainsMode',v))));
     }
   });
-  txSec(p,'protect','shield','보호어',O.protectEnabled&&O.protectToken?O.protectToken:'끔',function(b){
-    tg(b,'opt.protectEnabled','보호어 쓰기','이 글자가 든 문단은 어떤 정리에도 지우지 않습니다');
-    if(O.protectEnabled) b.appendChild(UI.fld('보호어',UI.text(O.protectToken,v=>txSetF('opt.protectToken',v),{ph:'예: KEEP, 중요'}),{stack:true}));
+  txSec(p,'protect','shield','보호 키워드',O.protectEnabled&&O.protectToken?O.protectToken:'끔',function(b){
+    tg(b,'opt.protectEnabled','보호 키워드 쓰기','이 단어가 든 문단은 어떤 정리 · 삭제 키워드에도 지우지 않습니다');
+    if(O.protectEnabled) b.appendChild(UI.fld('키워드',UI.text(O.protectToken,v=>txSetF('opt.protectToken',v),{ph:'예: KEEP, 중요'}),{stack:true,hint:'쉼표로 여러 개'}));
   });
+  txCat(p,'검토');
+  const rv=[O.reviewDup&&'중복',O.reviewOoc&&'OOC'].filter(Boolean);
+  txSec(p,'rules','review','중복 · OOC 찾기',rv.length?rv.join(' · ')+' 찾음 — 검토 탭에서 고르기':'끔',function(b){
+    tg(b,'opt.reviewDup','중복 응답','같은 지문을 다시 보내 생긴 응답 · 같은 응답 반복을 묶어 하나만 고르게');
+    tg(b,'opt.reviewOoc','OOC 응답','OOC 가 든 유저 지문과 그 응답을 남길지 지울지');
+    if(O.reviewOoc) b.appendChild(UI.fld('OOC 범위',UI.seg([['next','바로 다음 응답'],['cascade','이어지는 응답까지']],O.oocCascadeMode,v=>txSetF('opt.oocCascadeMode',v))));
+  });
+  txCat(p,'모양');
+  const QN={none:'따옴표 없음',straight:'" "',doubleCurly:'“ ”',singleCurly:'‘ ’'};
+  txSec(p,'quote','quote','따옴표 · 들여쓰기',(QN[O.quoteStyle]||'')+' · 들여쓰기 '+on_(O.indentOutput),function(b){
+    b.appendChild(UI.fld('대사 따옴표',UI.seg([['none','없음'],['straight','" "'],['doubleCurly','“ ”'],['singleCurly','‘ ’']],O.quoteStyle,v=>txSetF('opt.quoteStyle',v)),{hint:'대사 줄에 붙일 따옴표'}));
+    b.appendChild(UI.fld('이모지 줄',UI.seg([['none','붙임'],['only','이모지만 빼고'],['any','섞여도 빼고']],O.quoteSkipEmoji,v=>txSetF('opt.quoteSkipEmoji',v)),{hint:'이모지가 든 줄에도 따옴표를 붙일지'}));
+    tg(b,'opt.quoteSkipTags','태그 줄은 빼기','&lt;br&gt; 뿐인 줄은 빼고, 태그로 감싼 대사는 글자에만');
+    tg(b,'opt.quoteSkipSymbols','기호 줄은 빼기','※ 안내 · 【상태창】 처럼 기호를 단 줄');
+    tg(b,'opt.indentOutput','들여쓰기','문단 첫머리에 전각 빈칸');
+  });
+  txCat(p,'저장');
   const P=Settings.txPresets||[];
   txSec(p,'preset','preset','프리셋',P.length?P.map(x=>x.name).join(' · '):'저장한 설정 없음',function(b){
-    b.appendChild(el('p','grp-d','정리 · 따옴표 · 검토 · 이름 표기 설정을 이름 붙여 저장해 두고 불러옵니다. (원본 · 찾은 이름은 담지 않습니다)'));
+    b.appendChild(el('p','grp-d','지우기 · 검토 · 모양 · 이름 표기 설정을 이름 붙여 저장해 두고 불러옵니다 (원본 · 찾은 이름은 담지 않음).'));
     const list=el('div','blist');
     P.forEach(function(x,i){
       const it=el('div','bitem'); it.appendChild(el('div','tx',esc(x.name)));
@@ -703,7 +713,7 @@ function txPaneReview(){
   const setD=(k,key,v)=>{ D[k][key]=v; TX.save(); txRun(); };
   /* 중복 */
   const gd=UI.grp('중복 답변 <small>'+(TX.st.opt.reviewDup?R.dup.length+'묶음':'끔')+'</small>');
-  if(!TX.st.opt.reviewDup) gd.body.appendChild(el('p','grp-d','정리 → 검토 규칙에서 켜면 같은 지문 · 같은 응답 반복을 찾습니다.'));
+  if(!TX.st.opt.reviewDup) gd.body.appendChild(el('p','grp-d','정리 → 중복 · OOC 찾기에서 ‘중복 응답’을 켜면 같은 지문 · 같은 응답 반복을 찾습니다.'));
   else if(!R.dup.length) gd.body.appendChild(el('p','grp-d','반복된 지문이나 답변을 찾지 못했습니다.'));
   R.dup.forEach(function(g,gi){
     const c=el('div','rv-card');
@@ -722,7 +732,7 @@ function txPaneReview(){
   /* OOC */
   const OOC=[['keep','남김'],['strip','OOC만'],['prompt','지문째'],['delete','응답까지']];
   const go=UI.grp('OOC <small>'+(TX.st.opt.reviewOoc?R.ooc.length+'곳':'끔')+'</small>');
-  if(!TX.st.opt.reviewOoc) go.body.appendChild(el('p','grp-d','정리 → 검토 규칙에서 켜면 OOC 가 든 유저 지문을 찾습니다.'));
+  if(!TX.st.opt.reviewOoc) go.body.appendChild(el('p','grp-d','정리 → 중복 · OOC 찾기에서 ‘OOC 응답’을 켜면 OOC 가 든 유저 지문을 찾습니다.'));
   else if(!R.ooc.length) go.body.appendChild(el('p','grp-d','OOC 가 든 유저 지문을 찾지 못했습니다.'));
   else{
     go.body.appendChild(el('p','grp-d','<b>OOC만</b> 괄호 속 OOC 만 떼기(기본) · <b>지문째</b> 그 유저 지문을 통째로 · <b>응답까지</b> 뒤따른 응답도 함께 지웁니다.'));
@@ -737,11 +747,11 @@ function txPaneReview(){
     go.body.appendChild(c);
   });
   p.appendChild(go);
-  /* 특정 글자 */
-  const gk=UI.grp('특정 글자 <small>'+(TX.st.opt.deleteContainsEnabled?R.kw.reduce((a,g)=>a+g.rows.length,0)+'문단':'끔')+'</small>');
-  if(!TX.st.opt.deleteContainsEnabled) gk.body.appendChild(el('p','grp-d','정리 → 검토 규칙에서 ‘특정 글자 든 문단’을 켜고 글자를 넣으세요.'));
-  else if(TX.st.opt.deleteContainsMode==='auto') gk.body.appendChild(el('p','grp-d','‘바로 지우기’로 되어 있어 든 문단을 모두 지웁니다.'));
-  else if(!R.kw.length) gk.body.appendChild(el('p','grp-d','그 글자가 든 문단이 없습니다.'));
+  /* 삭제 키워드 */
+  const gk=UI.grp('삭제 키워드 <small>'+(TX.st.opt.deleteContainsEnabled?R.kw.reduce((a,g)=>a+g.rows.length,0)+'문단':'끔')+'</small>');
+  if(!TX.st.opt.deleteContainsEnabled) gk.body.appendChild(el('p','grp-d','정리 → 삭제 키워드에서 켜고 키워드를 넣으세요.'));
+  else if(TX.st.opt.deleteContainsMode==='auto') gk.body.appendChild(el('p','grp-d','‘바로 지우기’로 되어 있어 키워드가 든 문단을 모두 지웁니다.'));
+  else if(!R.kw.length) gk.body.appendChild(el('p','grp-d','키워드가 든 문단이 없습니다 (화자 이름 · 이름표는 빼고 봅니다).'));
   R.kw.forEach(function(g){
     const h=el('div','rv-kh','<b>'+esc(g.token)+'</b><span>'+g.rows.length+'문단</span>');
     const ra=el('div','row'); ra.appendChild(UI.btn('모두 지우기',()=>{ g.rows.forEach(r=>{ D.kw[r.groupKey]='delete'; }); TX.save(); txRun(); },'ghost sm')); ra.appendChild(UI.btn('모두 남기기',()=>{ g.rows.forEach(r=>{ delete D.kw[r.groupKey]; }); TX.save(); txRun(); },'ghost sm'));
