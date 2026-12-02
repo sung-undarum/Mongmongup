@@ -184,6 +184,21 @@ const Backup={
   },
   status:function(t){ this.state=t; const n=$('#ghState'); if(n) n.textContent=t; },
   auto:debounce(function(){ if(Backup.cfg.auto&&Backup.ready()) Backup.push(false); },25000),
+  /* 떠날 때(탭을 숨기거나, 앱이 먼백업 창을 벗어날 때): 여기서 바뀐 것이 있으면 자동 백업의 25초를 기다리지 않고 바로 올린다 —
+     그 사이에 탭 · 앱을 닫아도 깃헙에 남게. 자동 백업을 꺼 두었어도(들어올 때 visit 이 맞추는 것과 같은 규칙).
+     바뀐 것이 없으면 깃헙에 묻지도 않는다(올린 것과 같은지는 push 가 남긴 libSig · sent 로 이 기기에서 잰다) */
+  flush:async function(){
+    if(!this.ready()) return false;
+    for(let i=0;i<40&&this.busy;i++) await sleep(250);              /* 올리는 중이면 끝나기를(최대 10초) */
+    if(this.busy) return false;
+    const c=this.cfg, data=await this.collect(), sent=c.sent||{};
+    const libSig=hash(JSON.stringify(data.lib))+'|'+c.owner+'/'+c.repo+'/'+c.branch+'/'+c.dir;
+    const dirty=c.libSig!==libSig||Object.keys(data.files).some(k=>sent[k]!==(data.files[k].t||1));
+    if(!dirty) return false;
+    this.auto.cancel();
+    await this.push(false);
+    return true;
+  },
   pane:function(){
     const g=UI.grp('백업',{fold:true,key:'backup'});
     const c=this.cfg, self=this;

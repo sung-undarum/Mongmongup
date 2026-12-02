@@ -154,8 +154,20 @@ Object.assign(Backup,{
   }
 });
 
-/* 페이지를 떠나거나 앱으로 돌아갈 때: 마지막 판을 남기고, 깃헙 연결돼 있으면 바로 올린다 (45초를 기다리지 않고) */
+/* 페이지를 떠나거나 앱으로 돌아갈 때: 마지막 판을 남기고, 깃헙 연결돼 있으면 바로 올린다
+   (보관함 · 테마 같은 것은 25초, 📁 모음은 45초를 기다리지 않고). 앱은 먼백업 창을 벗어날 때 MM.flush 로 같은 일을 시킨다.
+   겹쳐 불리면(숨김 + 앱의 부름) 앞의 것을 같이 기다린다 */
+let leaving=null;
+function leaveSync(){
+  if(leaving) return leaving;
+  leaving=XHist.touchNow().then(async()=>{
+    if(!Backup.ready()) return;
+    await Backup.flush();
+    XHist.ghAuto.cancel(); await Backup.pushX();
+  }).catch(()=>{}).then(()=>{ leaving=null; });
+  return leaving;
+}
 if(typeof document!=='undefined'&&!ENV.offscreen) document.addEventListener('visibilitychange',function(){
   if(document.visibilityState!=='hidden') return;
-  XHist.touchNow().then(()=>{ if(Backup.ready()){ XHist.ghAuto.cancel(); Backup.pushX(); } }).catch(()=>{});
+  leaveSync();
 });
