@@ -732,7 +732,7 @@
     const parts = t.split(/ +x +/i);
     const title = String((p.oriChatData && p.oriChatData.chat_title) || (p.chatData && p.chatData.chat_title) || t || '').trim();
     const char = String((p.oriChatData && p.oriChatData.char) || (p.chatData && p.chatData.char) || nm(p.botDetail) || nm(p.oriBotDetail) || nm(p.botData) || nm(p.oriBotData) || (parts.length > 1 ? parts[0] : '') || '').trim();
-    const user = String((p.oriChatData && p.oriChatData.user) || (p.chatData && p.chatData.user) || nm(p.userCharacter) || nm(p.oriUserCharacter) || nm(p.chatUser) || nm(p.userDetail) || (parts.length > 1 ? parts[1] : '') || '').trim();
+    const user = String((p.oriChatData && p.oriChatData.user) || (p.chatData && p.chatData.user) || nm(p.userCharacter) || nm(p.oriUserCharacter) || nm(p.chatUser) || (parts.length > 1 ? parts[1] : '') || '').trim();   /* 1.13.7 화자는 그 방의 {{user}} — 계정 닉네임(userDetail)은 쓰지 않는다 */
     return { title, char, user };
   }
   /** 지금 방의 방제 · 유저 · 캐릭터. 페이지 데이터가 다른 방 것(사이트 안 이동)이면 지금 주소의 페이지를 받아 읽는다 */
@@ -744,7 +744,9 @@
     rfMeta.pending = (async () => {
       let p = rfProps(document);
       const inData = String(p.chatId || (p.oriChatData && p.oriChatData.chat_id) || (p.chatData && p.chatData.chat_id) || '');
-      if (id && inData && inData !== id) {
+      /* 1.13.7 — 목록에서 방으로 들어오면 페이지 데이터가 목록 것(방 번호 없음)이라 이름이 비었다: 방 번호가 없거나 다르거나 이름이 비면 지금 주소의 페이지를 받아 */
+      const n0 = rfNamesOf(p);
+      if (id && (inData !== id || !n0.user || !n0.char)) {
         try {
           const html = await (await fetch(location.href, { credentials: 'include' })).text();
           p = rfProps(new DOMParser().parseFromString(html, 'text/html'));
