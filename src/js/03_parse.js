@@ -456,16 +456,19 @@ function labelOf(line,known){
   if(m&&known&&matchName(m[1],known,true)) return m[1].trim();
   return '';
 }
-const norm=s=>String(s||'').replace(/\s+/g,'').toLowerCase();
-/* known: [{id,name,aliases}] -> char or null.  exact=true needs the whole string */
+/* 이름 비교 열쇠: 유니코드 꼴(NFC — 자모가 풀려 온 한글) · 눈에 안 보이는 글자 · 빈칸 · 대소문자를 무시 */
+const norm=s=>{ s=String(s||''); try{ s=s.normalize('NFC'); }catch(e){} return s.replace(/[\u200b-\u200f\u2060\ufeff\u00ad]/g,'').replace(/\s+/g,'').toLowerCase(); };
+/* 프로필 찾기 열쇠: 위에 더해 이름을 감싼 꾸밈(**이름** · [이름] · 「이름」 · 이름: · 이름 |)도 뗀다 */
+const nameKey=s=>norm(s).replace(/^[*_~\[(（「『【〔<《"'“‘■]+/,'').replace(/[*_~\])）」』】〕>》"'”’:：|｜]+$/,'');
 function matchName(s,known,exact){
-  const k=norm(s); if(!k) return null;
-  for(let i=0;i<known.length;i++){
-    const c=known[i], names=[c.name].concat(c.aliases||[]).map(norm).filter(Boolean);
-    for(let j=0;j<names.length;j++){
-      if(k===names[j]) return c;
-      if(!exact&&names[j].length>=2&&k.indexOf(names[j])===0&&k.length-names[j].length<=2) return c;   /* 성지후님, 정현이 */
-    }
+  const k=nameKey(s); if(!k) return null;
+  const all=known.map(c=>[c,[c.name].concat(c.aliases||[]).map(nameKey).filter(Boolean)]);
+  /* 같은 이름(다른 이름 포함)이 있으면 언제나 그 프로필 — 앞쪽 프로필의 ‘~님 · ~이’ 꼴 짐작보다 먼저 */
+  for(let i=0;i<all.length;i++) if(all[i][1].indexOf(k)>=0) return all[i][0];
+  if(exact) return null;
+  for(let i=0;i<all.length;i++){
+    const names=all[i][1];
+    for(let j=0;j<names.length;j++) if(names[j].length>=2&&k.indexOf(names[j])===0&&k.length-names[j].length<=2) return all[i][0];   /* 성지후님, 정현이 */
   }
   return null;
 }

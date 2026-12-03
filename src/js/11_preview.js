@@ -1323,6 +1323,7 @@ function toggleAvatar(name){
 function openProfile(name,raw){
   raw=raw||name;
   const th=TH();
+  /* 같은 이름(다른 이름 포함)이 저장돼 있으면 언제나 그 프로필 — 꾸밈 · 빈칸 · 보이지 않는 글자가 달라도 */
   const c=Chars.find(raw)||Chars.find(name);
   const d={avatars:c?avList(c):[],keepAlias:c?c.keepAlias!==false:true,name:c?c.name:name,aliases:c?(c.aliases||[]).slice():[],color:c&&c.color&&TINTS.indexOf(c.color)<0?c.color:'',avatar:c?c.avatar||'':'',avatarSrc:c?c.avatarSrc||'':'',role:c?c.role||'char':'char',shape:c?c.shape||'':'',fav:!!(c&&c.fav)};
   let hide=(S.doc.noAv||[]).indexOf(name)>=0;
