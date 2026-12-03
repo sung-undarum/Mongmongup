@@ -7,6 +7,8 @@
   /* 확장앱을 새로 깔거나 다시 읽으면 전에 걸린 스크립트는 연결이 끊긴 채 남는다 — 같은 판이 살아 있으면 그대로 두고,
      끊긴 것만 있으면 그 라벨을 치우고 새로 건다 (끊긴 쪽은 다음 움직임에 스스로 물러난다) */
   const alive = () => { try { return !!(chrome.runtime && chrome.runtime.id); } catch (e) { return false; } };
+  /* 1.13.26 웨일 사이드바 등 페이지를 틀(iframe) 안에 띄우는 곳에서도 뜨게 모든 틀에 걸리지만, 광고 · 작은 틀에서는 물러난다 */
+  if (window.top !== window && (innerWidth < 260 || innerHeight < 320)) return;
   const prev = window.__mmContent;
   if (typeof prev === 'function') { let ok = false; try { ok = prev(); } catch (e) { ok = false; } if (ok) return; }
   try { document.querySelectorAll('mm-mongmongup').forEach(x => x.remove()); } catch (e) { }
