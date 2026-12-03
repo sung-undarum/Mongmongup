@@ -31,6 +31,11 @@
         const cur = await chrome.storage.local.get(keys), take = {};
         keys.forEach(k => { const a = cur[k], b = inc[k]; if (b != null && (a == null || (b.t || 0) > (a.t || 0))) take[k] = b; });
         if (Object.keys(take).length) await chrome.storage.local.set(take);
+      } else if (d.type === 'relay') {   /* 사이트로 뜬 편집 창: ‘사이트에서’ 넘기기 · 창 닫기만 */
+        const m = d.msg || {};
+        if (!/^(open-site|text|close-window)$/.test(m.type || '')) { reply(d, { error: 'not allowed' }); return; }
+        const r = await chrome.runtime.sendMessage(m);
+        reply(d, r && r.error ? { error: r.error } : { ok: true });
       } else if (d.type === 'clip') {
         const o = await chrome.storage.local.get('clip:' + d.cid);
         reply(d, { clip: o['clip:' + d.cid] || null });
