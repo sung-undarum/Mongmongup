@@ -1713,7 +1713,7 @@ function paneSettings(){
   });
   g.body.appendChild(list);
   const add=el('div','row'); add.style.marginTop='8px';
-  add.appendChild(UI.btn('＋ 캐릭터 더하기',()=>{ const c=Chars.add({name:'새 캐릭터'}); charOpen=c.id; paneSettings(); },'ghost'));
+  add.appendChild(UI.btn('＋ 캐릭터 더하기',()=>{ const c=Chars.add({name:'새 캐릭터',force:true}); charOpen=c.id; paneSettings(); },'ghost'));
   const names=parseFor(S.doc).names.filter(n=>!Chars.find(n));
   if(names.length) add.appendChild(UI.btn('글에 나온 이름 '+names.length+'명 등록',()=>{ names.forEach(n=>Chars.add({name:n})); paneSettings(); scheduleRender(); toast(names.length+'명을 등록했습니다'); },'ghost'));
   g.body.appendChild(add);

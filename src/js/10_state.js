@@ -62,7 +62,19 @@ const Chars={
   find:function(name){ const k=matchName(name,this.known()); return k?this.map[k.id]:null; },
   hasUser:function(){ return this.list().some(c=>c.role==='user'); },
   save:function(c){ c.t=Date.now(); this.map[c.id]=c; PCache.k=''; return Store.set('char:'+c.id,c); },
-  add:function(o){ const c=Object.assign({id:'c'+uid(6),name:'',aliases:[],avatar:'',color:'',role:'char',ct:Date.now()},o||{}); this.save(c); return c; },
+  add:function(o){
+    o=o||{};
+    /* 이름이 같은 프로필이 이미 있으면 새로 만들지 않고 그 프로필에 (비어 있던 값만 채워) 얹는다 */
+    if(o.name&&!o.force){
+      const k=matchName(o.name,this.known(),true), old=k&&this.map[k.id];
+      if(old){
+        Object.keys(o).forEach(function(f){ if(f==='id'||f==='ct'||f==='name') return; const v=o[f]; if(f==='aliases'){ const al=(old.aliases||[]).slice(); (v||[]).forEach(a=>{ if(a&&norm(a)!==norm(old.name)&&!al.some(x=>norm(x)===norm(a))) al.push(a); }); old.aliases=al; } else if(v!==undefined&&v!==''&&v!==null) old[f]=v; });
+        this.save(old); return old;
+      }
+    }
+    delete o.force;
+    const c=Object.assign({id:'c'+uid(6),name:'',aliases:[],avatar:'',color:'',role:'char',ct:Date.now()},o); this.save(c); return c;
+  },
   remove:function(id){ delete this.map[id]; PCache.k=''; return Store.set('char:'+id,{del:true,t:Date.now()}); }
 };
 

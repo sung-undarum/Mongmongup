@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.22-9aada785 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.23-8c1170f2 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.22-9aada785';
+const VERSION='1.13.23-8c1170f2';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -1047,16 +1047,19 @@ function labelOf(line,known){
   if(m&&known&&matchName(m[1],known,true)) return m[1].trim();
   return '';
 }
-const norm=s=>String(s||'').replace(/\s+/g,'').toLowerCase();
-/* known: [{id,name,aliases}] -> char or null.  exact=true needs the whole string */
+/* 이름 비교 열쇠: 유니코드 꼴(NFC — 자모가 풀려 온 한글) · 눈에 안 보이는 글자 · 빈칸 · 대소문자를 무시 */
+const norm=s=>{ s=String(s||''); try{ s=s.normalize('NFC'); }catch(e){} return s.replace(/[\u200b-\u200f\u2060\ufeff\u00ad]/g,'').replace(/\s+/g,'').toLowerCase(); };
+/* 프로필 찾기 열쇠: 위에 더해 이름을 감싼 꾸밈(**이름** · [이름] · 「이름」 · 이름: · 이름 |)도 뗀다 */
+const nameKey=s=>norm(s).replace(/^[*_~\[(（「『【〔<《"'“‘■]+/,'').replace(/[*_~\])）」』】〕>》"'”’:：|｜]+$/,'');
 function matchName(s,known,exact){
-  const k=norm(s); if(!k) return null;
-  for(let i=0;i<known.length;i++){
-    const c=known[i], names=[c.name].concat(c.aliases||[]).map(norm).filter(Boolean);
-    for(let j=0;j<names.length;j++){
-      if(k===names[j]) return c;
-      if(!exact&&names[j].length>=2&&k.indexOf(names[j])===0&&k.length-names[j].length<=2) return c;   /* 성지후님, 정현이 */
-    }
+  const k=nameKey(s); if(!k) return null;
+  const all=known.map(c=>[c,[c.name].concat(c.aliases||[]).map(nameKey).filter(Boolean)]);
+  /* 같은 이름(다른 이름 포함)이 있으면 언제나 그 프로필 — 앞쪽 프로필의 ‘~님 · ~이’ 꼴 짐작보다 먼저 */
+  for(let i=0;i<all.length;i++) if(all[i][1].indexOf(k)>=0) return all[i][0];
+  if(exact) return null;
+  for(let i=0;i<all.length;i++){
+    const names=all[i][1];
+    for(let j=0;j<names.length;j++) if(names[j].length>=2&&k.indexOf(names[j])===0&&k.length-names[j].length<=2) return all[i][0];   /* 성지후님, 정현이 */
   }
   return null;
 }
@@ -4739,7 +4742,19 @@ const Chars={
   find:function(name){ const k=matchName(name,this.known()); return k?this.map[k.id]:null; },
   hasUser:function(){ return this.list().some(c=>c.role==='user'); },
   save:function(c){ c.t=Date.now(); this.map[c.id]=c; PCache.k=''; return Store.set('char:'+c.id,c); },
-  add:function(o){ const c=Object.assign({id:'c'+uid(6),name:'',aliases:[],avatar:'',color:'',role:'char',ct:Date.now()},o||{}); this.save(c); return c; },
+  add:function(o){
+    o=o||{};
+    /* 이름이 같은 프로필이 이미 있으면 새로 만들지 않고 그 프로필에 (비어 있던 값만 채워) 얹는다 */
+    if(o.name&&!o.force){
+      const k=matchName(o.name,this.known(),true), old=k&&this.map[k.id];
+      if(old){
+        Object.keys(o).forEach(function(f){ if(f==='id'||f==='ct'||f==='name') return; const v=o[f]; if(f==='aliases'){ const al=(old.aliases||[]).slice(); (v||[]).forEach(a=>{ if(a&&norm(a)!==norm(old.name)&&!al.some(x=>norm(x)===norm(a))) al.push(a); }); old.aliases=al; } else if(v!==undefined&&v!==''&&v!==null) old[f]=v; });
+        this.save(old); return old;
+      }
+    }
+    delete o.force;
+    const c=Object.assign({id:'c'+uid(6),name:'',aliases:[],avatar:'',color:'',role:'char',ct:Date.now()},o); this.save(c); return c;
+  },
   remove:function(id){ delete this.map[id]; PCache.k=''; return Store.set('char:'+id,{del:true,t:Date.now()}); }
 };
 
@@ -6159,6 +6174,7 @@ function toggleAvatar(name){
 function openProfile(name,raw){
   raw=raw||name;
   const th=TH();
+  /* 같은 이름(다른 이름 포함)이 저장돼 있으면 언제나 그 프로필 — 꾸밈 · 빈칸 · 보이지 않는 글자가 달라도 */
   const c=Chars.find(raw)||Chars.find(name);
   const d={avatars:c?avList(c):[],keepAlias:c?c.keepAlias!==false:true,name:c?c.name:name,aliases:c?(c.aliases||[]).slice():[],color:c&&c.color&&TINTS.indexOf(c.color)<0?c.color:'',avatar:c?c.avatar||'':'',avatarSrc:c?c.avatarSrc||'':'',role:c?c.role||'char':'char',shape:c?c.shape||'':'',fav:!!(c&&c.fav)};
   let hide=(S.doc.noAv||[]).indexOf(name)>=0;
@@ -8525,7 +8541,7 @@ function paneSettings(){
   });
   g.body.appendChild(list);
   const add=el('div','row'); add.style.marginTop='8px';
-  add.appendChild(UI.btn('＋ 캐릭터 더하기',()=>{ const c=Chars.add({name:'새 캐릭터'}); charOpen=c.id; paneSettings(); },'ghost'));
+  add.appendChild(UI.btn('＋ 캐릭터 더하기',()=>{ const c=Chars.add({name:'새 캐릭터',force:true}); charOpen=c.id; paneSettings(); },'ghost'));
   const names=parseFor(S.doc).names.filter(n=>!Chars.find(n));
   if(names.length) add.appendChild(UI.btn('글에 나온 이름 '+names.length+'명 등록',()=>{ names.forEach(n=>Chars.add({name:n})); paneSettings(); scheduleRender(); toast(names.length+'명을 등록했습니다'); },'ghost'));
   g.body.appendChild(add);
