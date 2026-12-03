@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.21-00bd4046 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.22-9aada785 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.21-00bd4046';
+const VERSION='1.13.22-9aada785';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -7677,8 +7677,9 @@ function bgBar(){
   const pill=el('div','bgpill');
   if(S.ui.bgOpen==='print'&&isPrint){
     const A=th.bg.photo.duoA, B=th.bg.photo.duoB, lc0=s=>String(s||'').toLowerCase();
+    const inv=!!th.bg.photo.inv, DK=inv?B:A, LT=inv?A:B;   /* 반전이면 duoA(어두운 곳 칠) 가 밝은 색 */
     PRINT_PRESETS.forEach(function(q){
-      const c=el('button','bgc'+(lc0(A)===q[0]&&lc0(B)===q[1]?' on':'')); c.title=q[2]; c.setAttribute('aria-label',q[2]);
+      const c=el('button','bgc'+(lc0(DK)===q[0]&&lc0(LT)===q[1]?' on':'')); c.title=q[2]; c.setAttribute('aria-label',q[2]);
       c.style.background='linear-gradient(135deg,'+q[0]+' 50%,'+q[1]+' 50%)';
       on(c,'click',()=>applyPrint(q[0],q[1])); pill.appendChild(c);
     });
@@ -7690,18 +7691,12 @@ function bgBar(){
       on(w,'click',()=>Picker.open({value:cur,anchor:w,onInput:v=>{ $('i',w).style.background=v; fn(v); }}));
       row.appendChild(w);
     };
-    pick('어두운 색',A,v=>{ row.style.setProperty('--cutA',v); applyPrint(v,null,true); });
-    pick('밝은 색',B,v=>{ row.style.setProperty('--cutB',v); applyPrint(null,v,true); });
-    /* 반전: 글자를 사진과 ‘차이’로 섞어 겹친 곳의 명도를 뒤집는다(판화 2 의 기본). 글상자 바탕이 있으면 반전이 안 보이므로 켤 때 바탕을 끄고, 끌 때 테마 기본으로 */
-    const fOn=!!(th.box.fill&&th.box.fill.on), invOn=th.text.blend==='invert'&&!fOn&&!(th.ovl.on&&th.ovl.mode==='box');
-    const it=el('button','pchip ptg'+(invOn?' on':''),'<span class="sw"></span><span>반전</span>');
-    it.title='반전 — 글자가 사진과 겹친 곳은 명도를 뒤집어 보입니다 ('+(invOn?'켜짐':'꺼짐')+')'; it.setAttribute('role','switch'); it.setAttribute('aria-checked',invOn);
-    on(it,'click',()=>{
-      const id=S.doc.theme, bf=(Themes.base(id).box||{}).fill;
-      if(invOn){ Themes.setOv(id,'text.blend',''); if(bf&&bf.on) Themes.setOv(id,'box.fill.on',true); }
-      else { Themes.setOv(id,'text.blend','invert'); if(fOn) Themes.setOv(id,'box.fill.on',false); if(th.ovl.on&&th.ovl.mode==='box') Themes.setOv(id,'ovl.on',false); }
-      themeCommit(); bgBar();
-    });
+    pick('어두운 색',DK,v=>{ row.style.setProperty(inv?'--cutB':'--cutA',v); applyPrint(v,null,true); });
+    pick('밝은 색',LT,v=>{ row.style.setProperty(inv?'--cutA':'--cutB',v); applyPrint(null,v,true); });
+    /* 반전: 사진 전체에서 어두운 곳 · 밝은 곳에 칠하는 두 색을 서로 바꾼다(bg.photo.inv). 칩 · 조합은 늘 ‘어두운 색 · 밝은 색’ 그대로 보이고, 칠하는 자리만 뒤바뀜 */
+    const it=el('button','pchip ptg'+(inv?' on':''),'<span class="sw"></span><span>반전</span>');
+    it.title='반전 — 사진의 어두운 곳엔 밝은 색, 밝은 곳엔 어두운 색 ('+(inv?'켜짐':'꺼짐')+')'; it.setAttribute('role','switch'); it.setAttribute('aria-checked',inv);
+    on(it,'click',()=>{ const id=S.doc.theme; Themes.setOv(id,'bg.photo.duoA',B); Themes.setOv(id,'bg.photo.duoB',A); Themes.setOv(id,'bg.photo.inv',!inv); themeCommit(); bgBar(); });
     row.appendChild(it);
     /* 계조: 사진의 어느 밝기에서 두 색으로 나눌지. 막대가 곧 그 결과 — 손잡이 왼쪽(더 어두운 곳)은 어두운 색, 오른쪽은 밝은 색.
        오른쪽으로 끌수록 어두운 면이 넓어진다. (사진 효과를 ‘두 색 끊기’로 둔 판화에서만) */
@@ -7798,7 +7793,7 @@ const SKIN_KEYS={chat:['bg','barBg','barC','meBg','meC','youBg','youC','nameC','
 function mySkins(kind){ return Skins.list(kind); }
 function skinNow(kind){
   const th=TH();
-  if(kind==='print') return {a:th.bg.photo.duoA,b:th.bg.photo.duoB};
+  if(kind==='print') return th.bg.photo.inv?{a:th.bg.photo.duoB,b:th.bg.photo.duoA}:{a:th.bg.photo.duoA,b:th.bg.photo.duoB};
   const C=th[kind]||{}, o={}; SKIN_KEYS[kind].forEach(k=>{ o[k]=C[k]==null?'':C[k]; });
   if(th.bg&&th.bg.type==='solid'&&th.bg.color) o.bg=th.bg.color;          /* 실제로 깔린 바탕 */
   return o;
@@ -7853,9 +7848,9 @@ function applyPrint(a,b,live,cut){
   clearTimeout(applyPrint._t);
   if(live){ applyPrint._t=setTimeout(()=>applyPrint(null,null,false),220); return; }
   applyPrint._p=null;
-  const id=S.doc.theme;
-  if(q.a) Themes.setOv(id,'bg.photo.duoA',q.a);
-  if(q.b) Themes.setOv(id,'bg.photo.duoB',q.b);
+  const id=S.doc.theme, iv=!!TH().bg.photo.inv;   /* a = 어두운 색, b = 밝은 색 — 반전이면 칠하는 자리를 바꿔 넣음 */
+  if(q.a) Themes.setOv(id,iv?'bg.photo.duoB':'bg.photo.duoA',q.a);
+  if(q.b) Themes.setOv(id,iv?'bg.photo.duoA':'bg.photo.duoB',q.b);
   if(q.cut!=null) Themes.setOv(id,'bg.photo.th',q.cut);
   themeCommit();
 }
