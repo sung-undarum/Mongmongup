@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.23-8c1170f2 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.24-96780f3d (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.23-8c1170f2';
+const VERSION='1.13.24-96780f3d';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -3408,8 +3408,9 @@ function buildPage(blocks,ctx,pi,total){
     const L=el('div','mm-ly'); L.style.zIndex=0; L.setAttribute('data-slot','bg'); if(!B.ph.asset&&!th.sampleImg) L.setAttribute('data-empty','1');
     const im=photoImg(B.src,B.o);
     im.className='mm-bgimg'; L.appendChild(im); page.appendChild(L);
-    if(th.box.auto==='region'&&P.h>0){
-      region=Photo.region(B.src,P.w,P.h,Object.assign({th:regionTh(B.f)},B.o));
+    /* 자동 높이(장 높이 0)면 넓은 면 찾기 · 자리 옮기기는 없지만, 글자색 · 반전 · 글상자 바탕은 똑같이 판화 두 색으로 */
+    if(th.box.auto==='region'){
+      region=P.h>0?Photo.region(B.src,P.w,P.h,Object.assign({th:regionTh(B.f)},B.o)):null;
       const two=/thresh|duo/.test(B.f.filter);
       const dk=two?B.f.duoA:'#1f1f1f', lt=two?B.f.duoB:'#f2f2f2';
       const fillOn=!!(th.box.fill&&th.box.fill.on);
