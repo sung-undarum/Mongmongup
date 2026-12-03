@@ -880,6 +880,17 @@ function bgBar(){
     };
     pick('어두운 색',A,v=>{ row.style.setProperty('--cutA',v); applyPrint(v,null,true); });
     pick('밝은 색',B,v=>{ row.style.setProperty('--cutB',v); applyPrint(null,v,true); });
+    /* 반전: 글자를 사진과 ‘차이’로 섞어 겹친 곳의 명도를 뒤집는다(판화 2 의 기본). 글상자 바탕이 있으면 반전이 안 보이므로 켤 때 바탕을 끄고, 끌 때 테마 기본으로 */
+    const fOn=!!(th.box.fill&&th.box.fill.on), invOn=th.text.blend==='invert'&&!fOn&&!(th.ovl.on&&th.ovl.mode==='box');
+    const it=el('button','pchip ptg'+(invOn?' on':''),'<span class="sw"></span><span>반전</span>');
+    it.title='반전 — 글자가 사진과 겹친 곳은 명도를 뒤집어 보입니다 ('+(invOn?'켜짐':'꺼짐')+')'; it.setAttribute('role','switch'); it.setAttribute('aria-checked',invOn);
+    on(it,'click',()=>{
+      const id=S.doc.theme, bf=(Themes.base(id).box||{}).fill;
+      if(invOn){ Themes.setOv(id,'text.blend',''); if(bf&&bf.on) Themes.setOv(id,'box.fill.on',true); }
+      else { Themes.setOv(id,'text.blend','invert'); if(fOn) Themes.setOv(id,'box.fill.on',false); if(th.ovl.on&&th.ovl.mode==='box') Themes.setOv(id,'ovl.on',false); }
+      themeCommit(); bgBar();
+    });
+    row.appendChild(it);
     /* 계조: 사진의 어느 밝기에서 두 색으로 나눌지. 막대가 곧 그 결과 — 손잡이 왼쪽(더 어두운 곳)은 어두운 색, 오른쪽은 밝은 색.
        오른쪽으로 끌수록 어두운 면이 넓어진다. (사진 효과를 ‘두 색 끊기’로 둔 판화에서만) */
     const eff=docPhoto(S.doc,th.id,'bg').filter||th.bg.photo.filter;
