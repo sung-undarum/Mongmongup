@@ -52,7 +52,7 @@ const ENV=(function(){
   const ext=typeof chrome!=='undefined'&&chrome.runtime&&chrome.runtime.id&&/^chrome-extension:|^moz-extension:/.test(location.protocol);
   const off=/offscreen\.html$/.test(location.pathname);
   const q=new URLSearchParams(location.search);
-  return { ext:!!ext, offscreen:off, popup:q.get('mode')==='popup', manage:/manage/.test(location.hash)||q.get('mode')==='manage', tx:q.get('tx')==='1'||/[#&]tx\b/.test(location.hash), txq:q.get('txq')==='1', clip:q.get('clip')||((/clip=([\w-]+)/.exec(location.hash)||[])[1])||'' };
+  return { ext:!!ext, offscreen:off, popup:q.get('mode')==='popup'||/[#&]popup\b/.test(location.hash), manage:/manage/.test(location.hash)||q.get('mode')==='manage', tx:q.get('tx')==='1'||/[#&]tx\b/.test(location.hash), txq:q.get('txq')==='1'||/[#&]txq\b/.test(location.hash), clip:q.get('clip')||((/clip=([\w-]+)/.exec(location.hash)||[])[1])||'' };
 })();
 /* where app.js sits — fonts/ and icons/ are found relative to it, also from ext/offscreen.html */
 const BASE=(function(){
@@ -63,6 +63,7 @@ const BASE=(function(){
 const SITE_URL='https://sung-undarum.github.io/Mongmongup/';
 const FONT_REMOTE=SITE_URL;
 const EXT_ZIP='dist/mongmongup-extension.zip';
+const UPD_ZIP='dist/mongmongup-updater.zip';   /* 더블클릭 업데이트 커맨드(맥 .command · 윈도 .bat) */
 /* ---------- toast / busy ---------- */
 let toastT=0;
 function toast(msg,kind){

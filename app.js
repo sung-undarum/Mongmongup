@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.24-96780f3d (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.25-4cb2d316 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.24-96780f3d';
+const VERSION='1.13.25-4cb2d316';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -54,7 +54,7 @@ const ENV=(function(){
   const ext=typeof chrome!=='undefined'&&chrome.runtime&&chrome.runtime.id&&/^chrome-extension:|^moz-extension:/.test(location.protocol);
   const off=/offscreen\.html$/.test(location.pathname);
   const q=new URLSearchParams(location.search);
-  return { ext:!!ext, offscreen:off, popup:q.get('mode')==='popup', manage:/manage/.test(location.hash)||q.get('mode')==='manage', tx:q.get('tx')==='1'||/[#&]tx\b/.test(location.hash), txq:q.get('txq')==='1', clip:q.get('clip')||((/clip=([\w-]+)/.exec(location.hash)||[])[1])||'' };
+  return { ext:!!ext, offscreen:off, popup:q.get('mode')==='popup'||/[#&]popup\b/.test(location.hash), manage:/manage/.test(location.hash)||q.get('mode')==='manage', tx:q.get('tx')==='1'||/[#&]tx\b/.test(location.hash), txq:q.get('txq')==='1'||/[#&]txq\b/.test(location.hash), clip:q.get('clip')||((/clip=([\w-]+)/.exec(location.hash)||[])[1])||'' };
 })();
 /* where app.js sits — fonts/ and icons/ are found relative to it, also from ext/offscreen.html */
 const BASE=(function(){
@@ -65,6 +65,7 @@ const BASE=(function(){
 const SITE_URL='https://sung-undarum.github.io/Mongmongup/';
 const FONT_REMOTE=SITE_URL;
 const EXT_ZIP='dist/mongmongup-extension.zip';
+const UPD_ZIP='dist/mongmongup-updater.zip';   /* 더블클릭 업데이트 커맨드(맥 .command · 윈도 .bat) */
 /* ---------- toast / busy ---------- */
 let toastT=0;
 function toast(msg,kind){
@@ -13238,8 +13239,10 @@ function showHelp(){
   ex.appendChild(el('p',null,'AI 채팅 사이트에서 글을 끌어 고르면 라벨이 떠서 <b>바로 내보내기 · 편집 · 텍스트 발췌 · 스크린샷</b>을 그 자리에서 합니다.'));
   const dl=el('a','btn primary sm',ico('save')+'확장앱 받기 (zip)');
   dl.href=(/github\.io|localhost|127\.0\.0\.1/.test(location.host)?BASE:SITE_URL)+EXT_ZIP; dl.setAttribute('download','mongmongup-extension.zip');
-  const r=el('div','row wrap'); r.appendChild(dl); ex.appendChild(r);
-  ex.appendChild(el('ol',null,'<li>받은 zip 을 풉니다 (폴더는 지우지 말고 두세요).</li><li>크롬 주소창에 <code>chrome://extensions</code> → 오른쪽 위 <b>개발자 모드</b> 켜기.</li><li><b>압축해제된 확장 프로그램을 로드합니다</b> → 푼 <b>mongmongup-extension</b> 폴더를 고릅니다.</li><li>새 버전은 같은 폴더에 덮어 풀고 확장 관리 화면에서 <b>↻ 새로고침</b> — 설정 · 테마 · 사이트 규칙이 그대로 남아요.</li>'));
+  const up=el('a','btn sm',ico('save')+'업데이트 커맨드 받기');
+  up.href=(/github\.io|localhost|127\.0\.0\.1/.test(location.host)?BASE:SITE_URL)+UPD_ZIP; up.setAttribute('download','mongmongup-updater.zip');
+  const r=el('div','row wrap'); r.appendChild(dl); r.appendChild(up); ex.appendChild(r);
+  ex.appendChild(el('ol',null,'<li>받은 zip 을 풉니다 (폴더는 지우지 말고 두세요).</li><li>크롬 주소창에 <code>chrome://extensions</code> → 오른쪽 위 <b>개발자 모드</b> 켜기.</li><li><b>압축해제된 확장 프로그램을 로드합니다</b> → 푼 <b>mongmongup-extension</b> 폴더를 고릅니다.</li><li>새 버전: <b>업데이트 커맨드</b>를 풀어 맥은 <code>mongmongup-update.command</code>(처음엔 우클릭 → 열기), 윈도는 <code>mongmongup-update.bat</code> 을 더블클릭 — 처음 한 번 확장앱 폴더를 알려 주면 다음부터는 받기 · 바꾸기까지 알아서 하고, 확장앱은 1분 안에 스스로 다시 불러옵니다. 설정 · 테마 · 사이트 규칙은 그대로.</li><li>편집 창은 사이트를 작은 창으로 띄우므로, 사이트만 바뀐 판은 확장앱을 새로 받지 않아도 바로 쓰여요.</li>'));
   b.appendChild(ex);
   /* 무리 탭 */
   const ui=S.ui=S.ui||{};
@@ -13409,7 +13412,7 @@ async function boot(){
   saveDoc();
   if(freshClip&&S.doc.raw) setTimeout(onFreshText,300);
   /* 확장 라벨의 프로필 칩에서 왔으면: 그 캐릭터 프로필 창을 바로 연다 */
-  try{ const pn=new URLSearchParams(location.search).get('prof'); if(pn) setTimeout(()=>{ if(typeof openProfile==='function') openProfile(pn); },500); }catch(e){}
+  try{ const pn=new URLSearchParams(location.search).get('prof')||decodeURIComponent((/[#&]prof=([^&]*)/.exec(location.hash)||[])[1]||''); if(pn) setTimeout(()=>{ if(typeof openProfile==='function') openProfile(pn); },500); }catch(e){}
   /* 다른 쪽(확장 ↔ 사이트)에서 바뀐 것 */
   Store.onChange(function(items){
     const lib={}; Object.keys(items).forEach(k=>{ if(!/^local:|^clip:/.test(k)) lib[k]=items[k]; });
@@ -13516,18 +13519,20 @@ function wireGrips(){
 /* 확장앱의 편집 창(이미지 · 텍스트): ‘사이트에서’ 를 누르면 지금 글을 사이트(큰 화면 편집기)로 넘기고 이 창은 닫는다 */
 function wirePopup(){
   const tr=$('.tb-right'); if(!tr) return;
-  if(!(Settings.ext.siteUrl||ENV.ext)) return;
+  if(!(Settings.ext.siteUrl||ENV.ext||ENV.popup)) return;
+  /* 확장 안 편집 창이면 바로, 사이트로 뜬 편집 창이면 사이트에 깔린 다리(bridge.js)를 거쳐 확장에 부탁 */
+  const send=m=>ENV.ext&&window.chrome&&chrome.runtime&&chrome.runtime.sendMessage?chrome.runtime.sendMessage(m):Bridge.ask({type:'relay',msg:m},8000).then(r=>{ if(!r) throw new Error('확장앱이 응답하지 않아요'); if(r.error) throw new Error(r.error); return r; });
   const b=el('button','btn ghost','‹ 사이트에서'); b.title='큰 화면 편집기(사이트)로 넘기고 이 창은 닫기';
   on(b,'click',async()=>{
-    if(!(window.chrome&&chrome.runtime&&chrome.runtime.sendMessage)) return;
+    if(!ENV.ext&&!Bridge.on){ toast('확장앱과 이어지지 않았어요','warn'); return; }
     b.disabled=true;
     try{
       if(ENV.txq||isTxMode()){
         /* 텍스트 발췌: 원본 · 방제 · 이름 · 아직 반영 안 한 지우기 · 고치기까지 */
         const st=TX.st||{}, sp=st.sp||{};
-        await chrome.runtime.sendMessage({type:'text',clip:{html:(st.src&&st.src.html)||'',text:TXL.htmlToPlainText((st.src&&st.src.html)||''),title:st.file||(st.src&&st.src.name)||'',user:(sp.user&&sp.user.name)||'',char:sp.mode==='one'?((sp.char&&sp.char.name)||''):'',ed:st.ed||{}}});
-      }else await chrome.runtime.sendMessage({type:'open-site',clip:{text:S.doc.raw,title:S.doc.title,theme:S.doc.theme}});
-      setTimeout(()=>{ try{ window.close(); }catch(e){} },150);
+        await send({type:'text',clip:{html:(st.src&&st.src.html)||'',text:TXL.htmlToPlainText((st.src&&st.src.html)||''),title:st.file||(st.src&&st.src.name)||'',user:(sp.user&&sp.user.name)||'',char:sp.mode==='one'?((sp.char&&sp.char.name)||''):'',ed:st.ed||{}}});
+      }else await send({type:'open-site',clip:{text:S.doc.raw,title:S.doc.title,theme:S.doc.theme}});
+      setTimeout(()=>{ if(ENV.ext){ try{ window.close(); }catch(e){} } else send({type:'close-window'}).catch(()=>{ try{ window.close(); }catch(e){} }); },150);
     }catch(e){ b.disabled=false; toast('사이트로 넘기지 못했습니다 — '+e.message,'warn'); }
   });
   const ref=$('#btnEditTheme'); if(ref&&ref.parentNode===tr) tr.insertBefore(b,ref); else tr.insertBefore(b,tr.firstChild);
