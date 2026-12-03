@@ -1,4 +1,4 @@
-/* 먼백업 — 빌드 1.13.20-2098521c */
+/* 먼백업 — 빌드 1.13.21-00bd4046 */
 /* ══════════════════════════════════════════════════════════
    먼백업 — 앱 화면: 연회색 바탕 · 반투명 레일 · 12px 라운드.
    용지(발췌 이미지)는 render.css 가 따로 그린다.
@@ -903,6 +903,10 @@ textarea.art-in{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace
 .inl-bar button:hover{background:rgba(255,255,255,.16)}
 .pchip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px 0 4px;border-radius:99px;background:var(--fill);font-size:11.5px;font-weight:550;color:var(--ink-2)}
 .pchip i{width:18px;height:18px;border-radius:99px;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.25)}
+.pchip.ptg{padding:0 10px 0 5px}
+.pchip.ptg .sw{position:relative;width:26px;height:16px;border-radius:99px;background:var(--fill-2,#d1d1d6);flex:0 0 auto;transition:background .15s}
+.pchip.ptg .sw::after{content:"";position:absolute;left:2px;top:2px;width:12px;height:12px;border-radius:99px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:left .15s}
+.pchip.ptg.on{color:var(--ink)}.pchip.ptg.on .sw{background:var(--accent)}.pchip.ptg.on .sw::after{left:12px}
 /* 패널 ↔ 미리보기 손잡이 */
 .rsz{position:absolute;z-index:32;touch-action:none;user-select:none;-webkit-user-select:none;display:none}
 .rsz i{position:absolute;display:block;background:var(--fill-2);border-radius:99px;transition:background .15s}
