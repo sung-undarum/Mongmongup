@@ -1532,7 +1532,7 @@ function avSwap(o,oldA,newA,k){ const L=avList(o); const x=L.find(v=>v.a===oldA)
 /* [v37 앱 요청] 프사 다시 고치기: 자르기 전 사진이 있으면 지난번 배치(돌리기 · 뒤집기 · 틀)에서 시작, 프사 모양(동그라미 · 둥근 네모)대로 흰 점선 가이드 */
 function avCropOpts(o,shape,title){
   const cur=avList(o).find(x=>x.a===o.avatar), src=Assets.url(o.avatarSrc)?o.avatarSrc:'';
-  return {aspect:1,maxSide:512,title:title,start:src&&cur&&cur.k?cur.k:null,guide:shape==='circle'?'circle':shape==='round'?'round':null};
+  return {aspect:1,maxSide:512,prof:true,title:title,start:src&&cur&&cur.k?cur.k:null,guide:shape==='circle'?'circle':shape==='round'?'round':null};
 }
 function avGuide(shape){ return shape==='circle'?'circle':shape==='round'?'round':null; }
 /* 프사 모음 줄: 눌러서 쓸 사진 고르기 · ＋ 더 올리기 · ✕ 빼기. changed() 는 바꾼 뒤 부른다 */
@@ -1705,7 +1705,7 @@ function paneSettings(){
     if(c.avatar&&Assets.url(c.avatar)) av.innerHTML='<img alt="" src="'+Assets.url(c.avatar)+'">'; else av.textContent=initials(c.name||'?');
     av.title='프로필 사진 바꾸기';
     if(c.shape) av.style.borderRadius=({circle:'50%',round:'28%',square:'7px'})[c.shape];
-    on(av,'click',async()=>{ let src='',k=null; const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,title:(c.name||'캐릭터')+' 프로필 사진',guide:avGuide(c.shape||TH().sp.shape),onSource:(x,kk)=>{ src=x; k=kk; }}); if(!id) return; avAdd(c,id,src,k); await Chars.save(c); paneSettings(); scheduleRender(); });
+    on(av,'click',async()=>{ let src='',k=null; const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,title:(c.name||'캐릭터')+' 프로필 사진',prof:true,guide:avGuide(c.shape||TH().sp.shape),onSource:(x,kk)=>{ src=x; k=kk; }}); if(!id) return; avAdd(c,id,src,k); await Chars.save(c); paneSettings(); scheduleRender(); });
     it.appendChild(av);
     if(c.avatar&&Assets.url(c.avatar)){
       /* 이미 올린 프사 다시 고치기 */
