@@ -14,6 +14,8 @@ jobs:
       FOLDER: 1zzp0Gyv-AI70RFbC5GQJ6zdkVaE73HCp
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}   # 줄 서 있던 실행도 가장 최근 상태에서 (이미 받은 사진은 건너뜀)
       - run: pip install pillow
       - run: python3 tools/stock_sync.py --folder "$FOLDER"
       - run: |
