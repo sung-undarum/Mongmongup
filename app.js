@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.26-63d4602f (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.26-35885f02 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.26-63d4602f';
+const VERSION='1.13.26-35885f02';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -907,7 +907,8 @@ function speakerOf0(line,known,seps){
 function scriptMix(t){
   t=String(t||'').replace(/<[^>]+>/g,'');
   const ko=(t.match(/[가-힣]/g)||[]).length;
-  const fo=(t.match(/[A-Za-zÀ-ÖØ-öø-ÿĀ-ž\u0400-\u04FF\u3040-\u30FF\u4E00-\u9FFF]/g)||[]).length;
+  /* 외국어 = 한글이 아닌 모든 글자 (라틴 · 그리스 · 키릴 · 히브리 · 아랍 · 가나 · 한자 · 태국 …) */
+  const fo=(t.match(/(?![\p{Script=Hangul}])\p{L}/gu)||[]).length;
   return {ko:ko,fo:fo,foreign:fo>=3&&ko/(ko+fo)<.15,korean:ko>=2&&ko/(ko+fo)>.5};
 }
 /* 괄호 · 따옴표로 감싼 해석 줄 — 이 꼴이면 짧은 외국어(嗯…… · Hm.) · 짧은 해석(응……)도 뜻풀이로 본다 */
