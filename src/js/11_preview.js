@@ -1442,7 +1442,7 @@ async function resetTheme(){
   toast('기본 설정으로 되돌렸습니다');
 }
 async function changeAvatar(name){
-  const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,title:name+' 프로필 사진'});
+  const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,prof:true,title:name+' 프로필 사진'});
   if(!id) return;
   let c=Chars.find(name);
   if(c){ c.avatar=id; await Chars.save(c); } else { Chars.add({name:name,avatar:id}); }

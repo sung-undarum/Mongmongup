@@ -1552,7 +1552,7 @@ function avGallery(o,opt){
     w.appendChild(b);
   });
   const add=el('button','avg-add','＋'); add.title='프사 더 올리기'; add.setAttribute('aria-label','프사 더 올리기');
-  on(add,'click',async()=>{ let src=''; const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,title:(o.name||'캐릭터')+' 프로필 사진 더하기',onSource:v=>{ src=v; }}); if(!id) return; avAdd(o,id,src); opt.changed&&opt.changed(); });
+  on(add,'click',async()=>{ let src=''; const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,prof:true,title:(o.name||'캐릭터')+' 프로필 사진 더하기',onSource:v=>{ src=v; }}); if(!id) return; avAdd(o,id,src); opt.changed&&opt.changed(); });
   w.appendChild(add);
   return w;
 }
