@@ -1,0 +1,23 @@
+name: 기본 사진 맞추기
+# 구글 드라이브 '먼백업 기본사진' 폴더(링크가 있는 모든 사용자 보기)를 assets/stock 으로 — 3시간마다 · 손으로도
+on:
+  schedule:
+    - cron: '17 */3 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: stock-photos
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    env:
+      FOLDER: 1zzp0Gyv-AI70RFbC5GQJ6zdkVaE73HCp
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install pillow
+      - run: python3 tools/stock_sync.py --folder "$FOLDER"
+      - run: |
+          git add assets/stock
+          if git diff --cached --quiet; then echo '바뀐 것 없음'; exit 0; fi
+          git -c user.name='stock-sync' -c user.email='actions@users.noreply.github.com' commit -m '기본 사진 맞추기 (드라이브 폴더)'
+          git push

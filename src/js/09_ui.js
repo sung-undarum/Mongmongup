@@ -449,11 +449,34 @@ const PhotoPick={
           finish(await Assets.add(r.data,{w:r.w,h:r.h}));
         } else finish(id);
       }
+      /* 기본 사진: 드라이브 ‘먼백업 기본사진’ 폴더에서 맞춰 온 assets/stock (index.json) */
+      let stockOn=false;
+      async function paintStock(){
+        grid.innerHTML='';
+        const back=el('button','add','<b>‹</b>내 사진'); on(back,'click',()=>{ stockOn=false; paint(); }); grid.appendChild(back);
+        let list=[];
+        try{ list=await (await fetch('assets/stock/index.json',{cache:'no-cache'})).json(); }catch(e){}
+        if(!stockOn) return;
+        if(!list.length){ grid.appendChild(el('p','hint','아직 기본 사진이 없어요')); return; }
+        list.forEach(function(x){
+          const b=el('button'); b.innerHTML='<img alt="" loading="lazy" src="assets/stock/t/'+encodeURIComponent(x.id)+'.jpg">'; b.title=x.name||'';
+          on(b,'click',async function(){
+            busy(true,'사진을 불러오는 중…');
+            let id=null;
+            try{ const data=await readFile(await (await fetch('assets/stock/'+encodeURIComponent(x.id)+'.jpg')).blob()); id=await Assets.add(data,{w:x.w,h:x.h}); }
+            catch(e){ toast('사진을 불러오지 못했습니다','warn'); }
+            finally{ busy(false); }
+            if(id) useExisting(id);
+          });
+          grid.appendChild(b);
+        });
+      }
       function paint(){
         grid.innerHTML='';
         const add=el('button','add','<b>＋</b>새로 올리기');
         on(add,'click',upload);
         grid.appendChild(add);
+        if(kind==='photos'){ const sb=el('button','add','<b>'+ico('img',22)+'</b>기본 사진'); on(sb,'click',()=>{ stockOn=true; paintStock(); }); grid.appendChild(sb); }
         Lib[kind].forEach(function(id){
           const u=Assets.url(id); if(!u) return;
           const b=el('button'); b.innerHTML='<img alt="" src="'+u+'">';

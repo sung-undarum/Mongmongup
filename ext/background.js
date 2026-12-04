@@ -27,7 +27,7 @@ async function registerScripts() {
     try { if (await chrome.permissions.contains({ origins: [m] })) ok.push(m); } catch (e) { /* bad pattern */ }
   }
   const scripts = [];
-  if (ok.length) scripts.push({ id: 'mm-ai', matches: ok, js: ['ext/tools.js', 'ext/content.js'], runAt: 'document_idle', persistAcrossSessions: true });
+  if (ok.length) scripts.push({ id: 'mm-ai', matches: ok, js: ['ext/tools.js', 'ext/content.js'], runAt: 'document_idle', allFrames: true, persistAcrossSessions: true });   /* 틀 안(웨일 사이드바 등)에 뜬 채팅에도 */
   if (X.siteUrl && !STATIC_BRIDGE.test(X.siteUrl)) {
     try {
       const u = new URL(X.siteUrl);
@@ -52,7 +52,7 @@ async function injectOpenTabs() {
   try { tabs = await chrome.tabs.query({ url: pats }); } catch (e) { return; }
   for (const t of tabs) {
     if (!t.id || t.discarded) continue;
-    try { await chrome.scripting.executeScript({ target: { tabId: t.id }, files: ['ext/tools.js', 'ext/content.js'] }); } catch (e) { /* 막힌 탭 */ }
+    try { await chrome.scripting.executeScript({ target: { tabId: t.id, allFrames: true }, files: ['ext/tools.js', 'ext/content.js'] }); } catch (e) { /* 막힌 탭 */ }
   }
 }
 

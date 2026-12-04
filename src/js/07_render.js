@@ -391,6 +391,8 @@ function speechBody(into,b,info,ctx,o){
   const inline=sp.namePos==='inline';
   /* ‘글에 쓴 그대로’ 테마는 글에 적힌 이름만 (짐작한 이름은 붙이지 않음) */
   const show=!!(info&&sp.name&&(inline||!o.cont)&&!(sp.srcOnly&&!b.explicit));
+  /* 대사 색상을 이름 색상으로: 대사 색 설정은 건드리지 않고 이 말 덩어리만 이름 색으로 (끄면 원래 색) */
+  if(th.dlg.byName&&info&&sp.name){ const nc=info.color||(sp.nameColor&&sp.nameColor!=='char'?sp.nameColor:'');   /* 프로필에 정한 이름 색 */ if(nc) into.style.setProperty('--dlg-c',nc); }
   if(show&&!inline) into.appendChild(nameEl(info,th,'div','mm-nm'));
   let t;
   if(show&&inline){
@@ -769,6 +771,14 @@ function buildPage(blocks,ctx,pi,total){
     const L=el('div','mm-ly'); L.style.zIndex=0; L.setAttribute('data-slot','bg'); if(!B.ph.asset&&!th.sampleImg) L.setAttribute('data-empty','1');
     const im=photoImg(B.src,B.o);
     im.className='mm-bgimg'; L.appendChild(im); page.appendChild(L);
+    /* 스크린: 여백 색 위에 사진 — 가운데 띠(기본) · 가로폭 채우기 · 세로폭 채우기 */
+    if(th.scr){
+      const fit=th.scr.fit||'band', tf=im.style.transform||'';
+      if(fit==='w'){ im.style.height='auto'; im.style.top='50%'; im.style.transform='translateY(-50%) '+tf; }
+      else if(fit==='h'){ im.style.width='auto'; im.style.left='50%'; im.style.transform='translateX(-50%) '+tf; }
+      else { const m=(100-clamp(+th.scr.band||74,20,100))/2; L.style.top=m+'%'; L.style.bottom=m+'%'; }
+      L.style.overflow='hidden';
+    }
     /* 자동 높이(장 높이 0)면 넓은 면 찾기 · 자리 옮기기는 없지만, 글자색 · 반전 · 글상자 바탕은 똑같이 판화 두 색으로 */
     if(th.box.auto==='region'){
       region=P.h>0?Photo.region(B.src,P.w,P.h,Object.assign({th:regionTh(B.f)},B.o)):null;
@@ -864,6 +874,7 @@ function buildPage(blocks,ctx,pi,total){
     if(!bx) return;
     const box=el('div','mm-box'); box.setAttribute('data-box',bi+1);
     const bc=(bi===0&&regionInk)?regionInk:bx.color;
+    if(th.text.stroke&&th.text.stroke.on){ box.style.webkitTextStroke=(2*(+th.text.stroke.w||3))+'px '+(th.text.stroke.c||'#000'); box.style.paintOrder='stroke fill'; }
     if(bc){ box.style.setProperty('--c-text',bc); box.style.color=bc; if(!th.dlg.color) box.style.setProperty('--dlg-c',bc); if(!th.nar.color) box.style.setProperty('--nar-c',bc); if(bi===0&&page._rgnP&&page._rgnP.invert) box.style.setProperty('--tht-c',bc); }
     const ovBox=th.ovl.on&&th.ovl.mode==='box';
     const pad=(bi===0&&canvasFill)?{t:0,r:0,b:0,l:0}:(bx.pad||{t:0,r:0,b:0,l:0}), ins=ovBox?+th.ovl.inset||0:0;
