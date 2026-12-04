@@ -108,7 +108,7 @@ const BUILTIN=[
     ovl:{on:false,mode:'full',color:'#000000',op:0},
     box:{w:1500,ah:'center',av:'bottom'},
     text:{font:'chosungu',size:40,lh:1.5,color:'#ffe14a',align:'center',pgap:.3,stroke:{on:true,c:'#000000',w:3}},
-    dlg:{color:'',quote:'keep'},nar:{color:''},
+    dlg:{color:'',quote:'none',bold:true},nar:{color:''},
     sp:{avatar:false,name:false,namePos:'inline'}},
   {id:'photo2',name:'사진 배경 2',desc:'사진 위 글상자',layout:'prose',
     page:{w:1080,h:1350,pad:{t:120,r:110,b:120,l:110}},

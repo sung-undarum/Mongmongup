@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.26-84a7db96 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.26-fbadf53e (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.26-84a7db96';
+const VERSION='1.13.26-fbadf53e';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -1692,7 +1692,7 @@ const BUILTIN=[
     ovl:{on:false,mode:'full',color:'#000000',op:0},
     box:{w:1500,ah:'center',av:'bottom'},
     text:{font:'chosungu',size:40,lh:1.5,color:'#ffe14a',align:'center',pgap:.3,stroke:{on:true,c:'#000000',w:3}},
-    dlg:{color:'',quote:'keep'},nar:{color:''},
+    dlg:{color:'',quote:'none',bold:true},nar:{color:''},
     sp:{avatar:false,name:false,namePos:'inline'}},
   {id:'photo2',name:'사진 배경 2',desc:'사진 위 글상자',layout:'prose',
     page:{w:1080,h:1350,pad:{t:120,r:110,b:120,l:110}},
@@ -2980,12 +2980,14 @@ function segParts(g,th){
 }
 function lineHtml(b,th){
   const gl=b.gloss?'<span class="mm-gloss">'+inlineHtml(b.gloss,th.md)+'</span>':'';
-  if(!b.segs) return inlineHtml(b.text||'',th.md)+gl;
-  const cls={d:'mm-d',n:'mm-n',t:'mm-t'}, md=th.md;
   const q=c=>c?'<span class="mm-q">'+esc(c)+'</span>':'';
+  /* 구분 방식 ‘앞뒤 문구’: 대사 · 지문 앞뒤에 정한 글을 붙인다 */
+  const af=function(k,h,s){ if(!th.dlg.affix||!String(s).trim()) return h; const o=k==='d'?th.dlg:k==='n'?th.nar:null; return o&&(o.pre||o.post)?q(o.pre)+h+q(o.post):h; };
+  if(!b.segs) return af(b.kind,inlineHtml(b.text||'',th.md),b.text||'')+gl;
+  const cls={d:'mm-d',n:'mm-n',t:'mm-t'}, md=th.md;
   return b.segs.map(function(g){
     const p=segParts(g,th);
-    const h=p?inlineHtml(p[0],md)+q(p[1])+inlineHtml(p[2],md)+q(p[3])+inlineHtml(p[4],md):inlineHtml(g.s,md);
+    const h=af(g.k,p?inlineHtml(p[0],md)+q(p[1])+inlineHtml(p[2],md)+q(p[3])+inlineHtml(p[4],md):inlineHtml(g.s,md),g.s);
     return cls[g.k]?'<span class="'+cls[g.k]+'">'+h+'</span>':h;
   }).join('')+gl;
 }
@@ -8181,15 +8183,39 @@ function paneStyle(){
     ]);
   });
   if(L!=='memo'&&L!=='chat') sec('tone','tone','대사 · 지문 모양',function(t){
-    const m=t.dlg.bub?'말풍선':t.nar.italic?'지문 기울임':t.dlg.bold?'대사 굵게':'색으로 구분';
+    const m=[(t.dlg.color||t.nar.color)&&'색',t.dlg.bub&&'말풍선',t.nar.italic&&'지문 기울임',t.dlg.bold&&'대사 굵게',t.dlg.affix&&'앞뒤 문구'].filter(Boolean).join(' · ')||'구분 없음';
     return dots(m+' ',[t.dlg.color||t.text.color,t.nar.color||t.text.color]);
   },function(b){
-    const cur=th.dlg.bub?'bubble':th.nar.italic?'italic':th.dlg.bold?'bold':'color';
-    b.appendChild(UI.fld('구분 방식',UI.seg(DIST_PRESETS.map(d=>[d[0],d[1]]),cur,function(v){
-      const d=DIST_PRESETS.find(x=>x[0]===v)[2];
-      Object.keys(d).forEach(k=>Object.keys(d[k]).forEach(kk=>Themes.setOv(S.doc.theme,k+'.'+kk,d[k][kk])));
+    /* 구분 방식: 여러 개를 함께 켤 수 있다 (색 · 기울임 · 말풍선 · 굵게 · 앞뒤 문구). ‘구분 없음’ 은 모두 끔 */
+    const id=S.doc.theme, base=Themes.base(id), bd=base.dlg||{}, bn=base.nar||{};
+    const st={color:!!(th.dlg.color||th.nar.color),italic:!!th.nar.italic,bubble:!!th.dlg.bub,bold:!!th.dlg.bold,affix:!!th.dlg.affix};
+    st.none=!Object.keys(st).some(k=>st[k]);
+    const flip=function(k){
+      const v=!st[k], set=(p,x)=>Themes.setOv(id,p,x);
+      if(k==='none'){ DIST_PRESETS.find(x=>x[0]==='none')[2]&&Object.entries(DIST_PRESETS.find(x=>x[0]==='none')[2]).forEach(e=>Object.keys(e[1]).forEach(kk=>set(e[0]+'.'+kk,e[1][kk]))); set('dlg.affix',false); }
+      else if(k==='color'){ set('dlg.color',v?(bd.color||th.text.color):''); set('nar.color',v?(bn.color||''):''); }
+      else if(k==='italic'){ set('nar.italic',v); set('nar.op',v?.9:1); }
+      else if(k==='bubble') set('dlg.bub',v);
+      else if(k==='bold') set('dlg.bold',v);
+      else if(k==='affix') set('dlg.affix',v);
       Hist.commit(); scheduleRender(); paneStyle();
-    }),{stack:true}));
+    };
+    const ms=el('div','seg wrap');
+    [['color','색으로'],['italic','지문 기울임'],['bubble','말풍선'],['bold','대사 굵게'],['affix','앞뒤 문구'],['none','구분 없음']].forEach(function(o){
+      const bt=el('button',st[o[0]]?'on':'',esc(o[1])); bt.setAttribute('aria-pressed',!!st[o[0]]); on(bt,'click',()=>flip(o[0])); ms.appendChild(bt);
+    });
+    b.appendChild(UI.fld('구분 방식',ms,{stack:true,hint:'여러 개를 함께 고를 수 있어요'}));
+    if(th.dlg.affix){
+      const ag=el('div','affix-grid');
+      [['dlg','대사'],['nar','지문']].forEach(function(r){
+        ag.appendChild(el('span','lbl',r[1]));
+        ['pre','post'].forEach(function(w){
+          const i=UI.text(th[r[0]][w]||'',v=>{ Themes.setOv(id,r[0]+'.'+w,v); Hist.commit(); scheduleRender(); },{live:false,ph:w==='pre'?'앞':'뒤'});
+          i.setAttribute('aria-label',r[1]+' '+(w==='pre'?'앞':'뒤')+' 문구'); ag.appendChild(i);
+        });
+      });
+      b.appendChild(ag);
+    }
     UI.form([
       {p:'dlg.color',l:'대사 색',t:'color',empty:true,extra:extra},
       {p:'nar.color',l:'지문 색',t:'color',empty:true,extra:extra},

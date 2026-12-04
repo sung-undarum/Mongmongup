@@ -322,12 +322,14 @@ function segParts(g,th){
 }
 function lineHtml(b,th){
   const gl=b.gloss?'<span class="mm-gloss">'+inlineHtml(b.gloss,th.md)+'</span>':'';
-  if(!b.segs) return inlineHtml(b.text||'',th.md)+gl;
-  const cls={d:'mm-d',n:'mm-n',t:'mm-t'}, md=th.md;
   const q=c=>c?'<span class="mm-q">'+esc(c)+'</span>':'';
+  /* 구분 방식 ‘앞뒤 문구’: 대사 · 지문 앞뒤에 정한 글을 붙인다 */
+  const af=function(k,h,s){ if(!th.dlg.affix||!String(s).trim()) return h; const o=k==='d'?th.dlg:k==='n'?th.nar:null; return o&&(o.pre||o.post)?q(o.pre)+h+q(o.post):h; };
+  if(!b.segs) return af(b.kind,inlineHtml(b.text||'',th.md),b.text||'')+gl;
+  const cls={d:'mm-d',n:'mm-n',t:'mm-t'}, md=th.md;
   return b.segs.map(function(g){
     const p=segParts(g,th);
-    const h=p?inlineHtml(p[0],md)+q(p[1])+inlineHtml(p[2],md)+q(p[3])+inlineHtml(p[4],md):inlineHtml(g.s,md);
+    const h=af(g.k,p?inlineHtml(p[0],md)+q(p[1])+inlineHtml(p[2],md)+q(p[3])+inlineHtml(p[4],md):inlineHtml(g.s,md),g.s);
     return cls[g.k]?'<span class="'+cls[g.k]+'">'+h+'</span>':h;
   }).join('')+gl;
 }
