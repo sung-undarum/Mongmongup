@@ -393,6 +393,7 @@ const Preview={
     if(gi<=0) up.disabled=true; if(gi<0||gi>=gn-1) dn.disabled=true;
     on(up,'click',()=>moveInl(id,-1)); on(dn,'click',()=>moveInl(id,1));
     const mv=el('span','inl-move'); mv.appendChild(up); mv.appendChild(dn); bar.appendChild(mv);   /* 둘은 한 묶음 — 줄이 넘어가도 갈라지지 않게 */
+    const fm=el('button',null,'자유이동'); fm.title='스티커처럼 아무 곳에나 끌어 두고 크기 · 회전 조절'; on(fm,'click',()=>inlToSticker(id,r)); bar.appendChild(fm);
     const xb=el('button',null,'빼기'); on(xb,'click',()=>{ S.ui.inl=null; change(d=>{ d.inl=(d.inl||[]).filter(v=>v.id!==id); }); toast('사진을 뺐습니다'); }); bar.appendChild(xb);
     const done=el('button','pri','완료'); on(done,'click',()=>{ S.ui.inl=null; scheduleRender(); }); bar.appendChild(done);
     o.appendChild(bar);
@@ -585,7 +586,7 @@ const Preview={
     bar.appendChild(ori);
     if(fixedH){
       const cur=ratioName(P0.w,P0.h);
-      (land?RATIOS_LAND:RATIOS_PORT).forEach(function(r){
+      (land?(TH().scr?RATIOS_SCR:RATIOS_LAND):RATIOS_PORT).forEach(function(r){
         const b=el('button',cur===r[0]?'on':'',r[0]); on(b,'click',()=>{ const w=TH().page.w; setOv('page.h',Math.round(w*r[2]/r[1])); });
         bar.appendChild(b);
       });
@@ -835,6 +836,10 @@ const Preview={
     const bar=el('div','pnl-bar');
     bar.appendChild(btn('사진 바꾸기',()=>choosePhoto(id)));
     if(isBg) bar.appendChild(btn('화면 비율',()=>{ S.ui.panel=null; openPageEdit(); }));
+    if(isBg&&th.scr) [['band','fitBand','가운데 띠'],['w','fitW','가로폭 채우기'],['h','fitH','세로폭 채우기']].forEach(function(q){
+      const b=el('button','ico'+((th.scr.fit||'band')===q[0]?' on':''),ico(q[1])); b.title=q[2]; b.setAttribute('aria-label',q[2]);
+      on(b,'click',()=>{ Themes.setOv(S.doc.theme,'scr.fit',q[0]); themeCommit(); }); bar.appendChild(b);
+    });
     if(side){
       const v=P.get();
       /* 테마 사진 창은 테마의 그라데이션이 기본 */
@@ -1453,6 +1458,14 @@ async function addSticker(){
   change(d=>{ d.stickers=d.stickers||[]; d.stickers.push(st); });
   S.ui.sel=st.id; refreshInspector();
 }
+/* 자유이동: 글 사이 사진을 스티커로 바꿔 그 자리에 띄운다 (끄면 글 사이 원래 자리로) */
+function inlToSticker(id,r){
+  const x=(S.doc.inl||[]).find(v=>v.id===id); if(!x) return;
+  const st={id:'s'+uid(5),asset:x.asset,x:Math.round(r.x+r.w/2),y:Math.round(r.y+r.h/2),w:Math.round(r.w),rot:0,page:S.page,z:Date.now(),fx:{ol:{on:false,w:8,c:'#ffffff'},gl:{on:false,s:16,c:'#ffffff',o:.9},sh:{on:false,x:6,y:8,b:14,c:'#000000',o:.35}},fromInl:clone(x)};
+  S.ui.inl=null;
+  change(d=>{ d.inl=(d.inl||[]).filter(v=>v.id!==id); d.stickers=d.stickers||[]; d.stickers.push(st); });
+  S.ui.sel=st.id; refreshInspector(); toast('자유이동 — 끌어 옮기고 손잡이로 크기 · 회전');
+}
 function gotoPage(i){ S.page=clamp(i,0,S.pages-1); S.ui.sel=null; S.ui.panel=null; scheduleRender(); refreshInspector(); }
 
 /* ---------- 자동 나누기 ---------- */
@@ -1799,7 +1812,8 @@ function wireStage(){
 }
 const RATIOS_PORT=[['1:1',1,1],['4:5',4,5],['3:4',3,4],['2:3',2,3],['9:16',9,16]];
 const RATIOS_LAND=[['1:1',1,1],['5:4',5,4],['4:3',4,3],['3:2',3,2],['16:9',16,9]];
-const RATIOS=RATIOS_PORT.concat(RATIOS_LAND.slice(1));
+const RATIOS_SCR=[['2.39:1',2.39,1],['1.85:1',1.85,1],['16:9',16,9],['3:2',3,2],['4:3',4,3]];   /* 스크린 테마 가로 */
+const RATIOS=RATIOS_PORT.concat(RATIOS_LAND.slice(1),RATIOS_SCR.slice(0,2));
 function ratioName(w,h){ const r=w/h; const f=RATIOS.find(q=>Math.abs(r/(q[1]/q[2])-1)<.004); return f?f[0]:''; }
 /* 권장 비율 가까이(1.5% 안)면 살짝 붙인다 */
 function snapRatio(w,h,k){

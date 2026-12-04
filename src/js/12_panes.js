@@ -772,10 +772,18 @@ function bgBar(){
   else if(kind==='memo') sw='linear-gradient(135deg,'+th.memo.bg+' 50%,'+th.memo.acc+' 50%)';
   else if(kind==='ovl') sw=th.ovl.on?(th.ovl.color==='auto'?'linear-gradient(135deg,#e6e6e6 50%,#2a2a2a 50%)':th.ovl.fill==='fade'?'linear-gradient(180deg,'+withAlpha(th.ovl.color,0)+','+th.ovl.color+')':th.ovl.color):'transparent';
   else sw=th.bg.type==='grad'?gradCss(Object.assign({},th.bg.grad,{kind:'linear',angle:135})):th.bg.type==='pattern'?th.bg.pat.bg:th.bg.color;
-  dot.innerHTML='<i></i><span>'+{bg:'배경',chat:'채팅 색',memo:'메모 색',ovl:'오버레이'}[kind]+'</span>';
-  $('i',dot).style.background=sw;
-  on(dot,'click',()=>{ S.ui.bgOpen=S.ui.bgOpen==='main'?false:'main'; bgBar(); });
+  dot.innerHTML='<i></i><span>'+(th.scr?'여백 색':{bg:'배경',chat:'채팅 색',memo:'메모 색',ovl:'오버레이'}[kind])+'</span>';
+  $('i',dot).style.background=th.scr?th.bg.color:sw;
+  if(th.scr) on(dot,'click',()=>Picker.open({value:th.bg.color,anchor:dot,onInput:v=>{ $('i',dot).style.background=v; setOv('bg.color',v,true); }}));
+  else on(dot,'click',()=>{ S.ui.bgOpen=S.ui.bgOpen==='main'?false:'main'; bgBar(); });
   b.appendChild(dot);
+  /* 스크린: 글자 (글자색 · 테두리 켜기 · 테두리색 · 두께) */
+  if(th.scr){
+    const td=el('button','bgdot'+(S.ui.bgOpen==='scrtx'?' on':''),'<i></i><span>글자</span>');
+    $('i',td).style.background=th.text.color; if(th.text.stroke&&th.text.stroke.on) $('i',td).style.boxShadow='inset 0 0 0 3px '+th.text.stroke.c;
+    on(td,'click',()=>{ S.ui.bgOpen=S.ui.bgOpen==='scrtx'?false:'scrtx'; bgBar(); });
+    b.appendChild(td);
+  }
   /* 글상자 바탕 (사진 전체 오버레이와 따로) */
   const baseFill=(Themes.base(S.doc.theme).box||{}).fill;
   const hasFill=kind==='ovl'&&((th.box.fill&&th.box.fill.on)||(baseFill&&baseFill.on));
@@ -817,6 +825,10 @@ function bgBar(){
     const pb=el('button','bgdot pic photo','<i>'+ico('img')+'</i><span>사진 변경</span>'); pb.title='사진 변경'; pb.setAttribute('aria-label','사진 변경');
     on(pb,'click',()=>changePhoto());
     b.appendChild(pb);
+    if(th.scr) [['band','fitBand','가운데 띠'],['w','fitW','가로폭 채우기'],['h','fitH','세로폭 채우기']].forEach(q=>{
+      const t=el('button','bgdot ico'+((th.scr.fit||'band')===q[0]?' on':''),'<i>'+ico(q[1])+'</i>'); t.title='사진 — '+q[2]; t.setAttribute('aria-label',q[2]);
+      on(t,'click',()=>{ Themes.setOv(S.doc.theme,'scr.fit',q[0]); themeCommit(); bgBar(); }); b.appendChild(t);
+    });
     if(themePhoto(S.doc,th.id)&&th.sampleImg){ const rb=el('button','bgdot txt','기본 사진'); rb.title='이 테마의 기본 사진으로 되돌리기'; on(rb,'click',()=>resetPhoto()); resetPh=rb; }   /* 자리는 ‘기본 설정’ 옆 (아래에서 붙임) */
   }
   /* 사진 창(테마 것 · 더한 것)이 있으면: 그라데이션 얹기 켜고 끄기 */
@@ -860,9 +872,22 @@ function bgBar(){
   /* 아이콘만 있는 켜고 끄기 (켜지면 파란 바탕) */
   function tgi(icon,label,v,fn,title){ const t=el('button','bgdot ico'+(v?' on':''),'<i>'+ico(icon)+'</i>'); t.title=(title||label)+' — '+(v?'켜짐':'꺼짐'); t.setAttribute('aria-label',label); t.setAttribute('role','switch'); t.setAttribute('aria-checked',!!v); on(t,'click',fn); return t; }
   function tgl(label,v,fn,title){ const t=el('button','bgdot tg'+(v?' on':''),'<span class="sw"></span><span>'+label+'</span>'); t.title=title||label; t.setAttribute('role','switch'); t.setAttribute('aria-checked',!!v); on(t,'click',fn); return t; }
-  if((S.ui.bgOpen==='print'&&!isPrint)||(S.ui.bgOpen==='box'&&!hasFill)) S.ui.bgOpen=false;   /* 테마를 바꿔 그 칩이 없어졌으면 닫는다 */
+  if((S.ui.bgOpen==='print'&&!isPrint)||(S.ui.bgOpen==='box'&&!hasFill)||(S.ui.bgOpen==='scrtx'&&!th.scr)||(S.ui.bgOpen==='main'&&th.scr)) S.ui.bgOpen=false;   /* 테마를 바꿔 그 칩이 없어졌으면 닫는다 */
   if(!S.ui.bgOpen) return;
   const pill=el('div','bgpill');
+  if(S.ui.bgOpen==='scrtx'){
+    const K=th.text.stroke||{}, row=el('div','bg-row');
+    const pk=function(label,cur,fn){ const w=el('button','pchip','<i></i><span>'+label+'</span>'); $('i',w).style.background=cur; on(w,'click',()=>Picker.open({value:cur,anchor:w,onInput:v=>{ $('i',w).style.background=v; fn(v); }})); row.appendChild(w); };
+    pk('글자색',th.text.color,v=>setOv('text.color',v,true));
+    row.appendChild(tgl('테두리',!!K.on,()=>{ setOv('text.stroke.on',!K.on); bgBar(); }));
+    if(K.on) pk('테두리색',K.c||'#000000',v=>setOv('text.stroke.c',v,true));
+    pill.appendChild(row);
+    if(K.on){
+      pill.appendChild(el('span','lbl','두께'));
+      pill.appendChild(UI.slider({min:1,max:8,step:.5,value:+K.w||3,onInput:v=>setOv('text.stroke.w',v,true),onChange:v=>setOv('text.stroke.w',v)}));
+    }
+    b.appendChild(pill); return;
+  }
   if(S.ui.bgOpen==='print'&&isPrint){
     const A=th.bg.photo.duoA, B=th.bg.photo.duoB, lc0=s=>String(s||'').toLowerCase();
     const inv=!!th.bg.photo.inv, DK=inv?B:A, LT=inv?A:B;   /* 반전이면 duoA(어두운 곳 칠) 가 밝은 색 */
@@ -1241,6 +1266,7 @@ function paneStyle(){
   },function(b){
     UI.form(QUOTE_FIELDS.concat([
       {p:'sp.name',l:'이름',t:'toggle'},
+      {p:'dlg.byName',l:'대사 색상을 이름 색상으로',t:'toggle',if:g=>g('sp.name')},
       {p:'sp.namePos',l:'이름 자리',t:'seg',opts:[['top','위에 따로'],['inline','대사 앞에']],if:g=>g('sp.name')&&L!=='chat'&&L!=='log'},
       {p:'sp.sep',l:'이름 뒤 기호',t:'seg',opts:[['src','글 그대로'],['|','|'],[':',':'],['·','·'],['','없음']],if:g=>g('sp.name')&&g('sp.namePos')==='inline'&&L!=='chat'&&L!=='log'},
       {p:'sp.avatar',l:'프로필 사진',t:'toggle',if:()=>L!=='log'},

@@ -47,6 +47,7 @@ function stickerInspector(box,st){
   row.appendChild(UI.btn(ico('down')+'뒤로',()=>set(s=>{ s.z=Math.min.apply(null,S.doc.stickers.map(q=>q.z||0))-1; }),'ghost sm'));
   row.appendChild(UI.btn(ico('copy')+'복제',()=>{ const c=clone(st); c.id='s'+uid(5); c.x+=30; c.y+=30; c.z=Date.now(); change(d=>d.stickers.push(c)); S.ui.sel=c.id; refreshInspector(); },'ghost sm'));
   if(S.pages>1) row.appendChild(UI.select(Array.from({length:S.pages},(_,i)=>({v:i,l:(i+1)+'장에 두기'})),st.page|0,v=>{ set(s=>{ s.page=+v; }); gotoPage(+v); }));
+  if(st.fromInl) row.appendChild(UI.btn('자유이동 끄기',()=>{ change(d=>{ d.stickers=d.stickers.filter(q=>q.id!==st.id); d.inl=d.inl||[]; d.inl.push(clone(st.fromInl)); }); S.ui.sel=null; refreshInspector(); toast('글 사이 원래 자리로 되돌렸습니다'); },'ghost sm'));
   row.appendChild(UI.btn(ico('trash')+'지우기',()=>{ change(d=>{ d.stickers=d.stickers.filter(q=>q.id!==st.id); }); S.ui.sel=null; refreshInspector(); },'danger sm'));
   g.body.appendChild(row);
   box.appendChild(g);
