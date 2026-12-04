@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.26-fbadf53e (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.26-d43bd617 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.26-fbadf53e';
+const VERSION='1.13.26-d43bd617';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -4489,10 +4489,13 @@ const Crop={
       if(alpha) row2.appendChild(UI.btn('투명 여백 떼기',()=>trimAlpha(),'ghost sm'));
       row2.appendChild(UI.btn('전체',()=>{ rect={x:0,y:0,w:base.width,h:base.height}; if(asp) fitRect(); draw(); },'ghost sm'));
       wrap.appendChild(tools); wrap.appendChild(row2);
-      wrap.appendChild(el('div','crop-hint','틀 안을 끌면 옮기고, 모서리를 끌면 크기를 바꿉니다. 틀 밖을 끌면 사진이 움직이고, 휠 · 두 손가락으로 확대합니다.'));
+      wrap.appendChild(el('div','crop-hint','틀 안을 끌면 옮기고, 모서리를 끌면 크기를 바꿉니다. 틀 밖을 끌면 사진이 움직이고, 휠 · 두 손가락으로 확대합니다.'+(alpha?' 투명 배경 사진은 틀을 사진 밖으로 넓혀 그림을 작게 담을 수 있어요.':'')));
       let done=false;
       const m=Modal.open({title:o.title||'사진 자르기',body:wrap,sticky:true,buttons:[{t:'취소'},{t:'이대로 쓰기',pri:true,fn:()=>{ done=true; finish(); }}],onClose:()=>{ if(!done) res(null); }});
       let rect={x:0,y:0,w:base.width,h:base.height}, view={k:1,x:0,y:0}, W=0,H=0, dpr=Math.min(2,window.devicePixelRatio||1);
+      /* 투명 배경 사진은 틀을 사진 밖으로 넓힐 수 있다 — 넓힌 자리는 투명 배경 (프사에서 그림을 작게 담기) */
+      const EXT=alpha?1.5:0;
+      const bx0=()=>-EXT*base.width, by0=()=>-EXT*base.height, bx1=()=>base.width*(1+EXT), by1=()=>base.height*(1+EXT);
       /* 돌리기 · 뒤집기 기록: 지금 사진 = R^rotQ(F^flipQ(원본)) — 다음에 같은 배치로 다시 열 수 있게 */
       let rotQ=0, flipQ=false, started=false;
       function layout(){ const r=st.getBoundingClientRect(); W=r.width; H=r.height; cv.width=W*dpr; cv.height=H*dpr; fitView(); }
@@ -4541,13 +4544,15 @@ const Crop={
           if(s0.f) flip(true);
           for(let i=0;i<((s0.a|0)%4+4)%4;i++) rotate(1,true);
           const W0=base.width,H0=base.height, cl=(v,a,b)=>Math.max(a,Math.min(b,+v||0));
-          const w=cl(s0.w,.01,1)*W0, h=cl(s0.h,.01,1)*H0;
-          rect={x:cl(s0.x,0,1)*W0,y:cl(s0.y,0,1)*H0,w:w,h:h};
-          rect.x=Math.min(rect.x,W0-rect.w); rect.y=Math.min(rect.y,H0-rect.h);
+          const w=cl(s0.w,.01,1+2*EXT)*W0, h=cl(s0.h,.01,1+2*EXT)*H0;
+          rect={x:cl(s0.x,-EXT,1)*W0,y:cl(s0.y,-EXT,1)*H0,w:w,h:h};
+          rect.x=Math.min(rect.x,W0*(1+EXT)-rect.w); rect.y=Math.min(rect.y,H0*(1+EXT)-rect.h);
           started=true;
         }catch(e){ started=false; rect={x:0,y:0,w:base.width,h:base.height}; }
       }
-      function trimAlpha(){ const b=alphaBounds(base,8); if(b){ rect={x:b.x,y:b.y,w:b.w,h:b.h}; asp=null; $$('button',seg).forEach((x,i)=>x.classList.toggle('on',ratios[i][0]==='free')); draw(); } }
+      function trimAlpha(){ const b=alphaBounds(base,8); if(b){ rect={x:b.x,y:b.y,w:b.w,h:b.h}; asp=null; $$('button',seg).forEach((x,i)=>x.classList.toggle('on',ratios[i][0]==='free'));
+        /* 틀을 바깥으로 넓힐 자리가 보이게 한 발 물러서서 */
+        const k=Math.min((W-40)/(b.w*1.8),(H-40)/(b.h*1.8)); view={k:k,x:W/2-(b.x+b.w/2)*k,y:H/2-(b.y+b.h/2)*k}; draw(); } }
       const pts=new Map(); let act=null;
       on(st,'pointerdown',function(e){
         st.setPointerCapture(e.pointerId);
@@ -4566,8 +4571,8 @@ const Crop={
         pts.set(e.pointerId,{x:x,y:y});
         if(act.m==='pinch'){ const p=Array.from(pts.values()); if(p.length<2) return; const d=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y); const k=clamp(act.k*d/act.d,.05,20); view.x=act.cx-(act.cx-act.vx)*k/act.k; view.y=act.cy-(act.cy-act.vy)*k/act.k; view.k=k; draw(); return; }
         if(act.m==='pan'){ view.x=act.vx+(x-act.x); view.y=act.vy+(y-act.y); draw(); return; }
-        if(act.m==='mv'){ rect.x=clamp(act.r.x+(x-act.x)/view.k,0,base.width-rect.w); rect.y=clamp(act.r.y+(y-act.y)/view.k,0,base.height-rect.h); draw(); return; }
-        const ix=clamp((x-view.x)/view.k,0,base.width), iy=clamp((y-view.y)/view.k,0,base.height), R=act.r, h=act.h;
+        if(act.m==='mv'){ rect.x=clamp(act.r.x+(x-act.x)/view.k,bx0(),bx1()-rect.w); rect.y=clamp(act.r.y+(y-act.y)/view.k,by0(),by1()-rect.h); draw(); return; }
+        const ix=clamp((x-view.x)/view.k,bx0(),bx1()), iy=clamp((y-view.y)/view.k,by0(),by1()), R=act.r, h=act.h;
         let x0=R.x,y0=R.y,x1=R.x+R.w,y1=R.y+R.h;
         if(/w/.test(h)) x0=Math.min(ix,x1-8); if(/e/.test(h)) x1=Math.max(ix,x0+8);
         if(/n/.test(h)) y0=Math.min(iy,y1-8); if(/s/.test(h)) y1=Math.max(iy,y0+8);
@@ -4576,7 +4581,7 @@ const Crop={
           if(h==='n'||h==='s') w=hh*asp; else hh=w/asp;
           if(/w/.test(h)) x0=x1-w; else x1=x0+w;
           if(/n/.test(h)) y0=y1-hh; else y1=y0+hh;
-          if(x0<0||y0<0||x1>base.width||y1>base.height) return;
+          if(x0<bx0()||y0<by0()||x1>bx1()||y1>by1()) return;
         }
         rect={x:x0,y:y0,w:x1-x0,h:y1-y0}; draw();
       });
@@ -4587,8 +4592,10 @@ const Crop={
         const max=o.maxSide||2400;
         const s=Math.min(1,max/Math.max(rect.w,rect.h));
         const c=document.createElement('canvas'); c.width=Math.max(1,Math.round(rect.w*s)); c.height=Math.max(1,Math.round(rect.h*s));
-        c.getContext('2d').drawImage(base,rect.x,rect.y,rect.w,rect.h,0,0,c.width,c.height);
-        const out=o.trim&&alpha?trimCanvas(c,8):c;
+        c.getContext('2d').drawImage(base,-rect.x*s,-rect.y*s,base.width*s,base.height*s);   /* 틀이 사진 밖까지면 그 자리는 투명 */
+        /* 투명 여백 자동 떼기는 틀을 손대지 않았을 때(사진 전체)만 — 틀로 일부러 담은 여백 · 넓힌 여백은 그대로 */
+        const whole=Math.abs(rect.x)<=.5&&Math.abs(rect.y)<=.5&&Math.abs(rect.w-base.width)<=1&&Math.abs(rect.h-base.height)<=1;
+        const out=o.trim&&alpha&&whole?trimCanvas(c,8):c;
         res({data:canvasOut(out,alpha),w:out.width,h:out.height,alpha:alpha,
           crop:{a:rotQ,f:flipQ,x:+(rect.x/base.width).toFixed(5),y:+(rect.y/base.height).toFixed(5),w:+(rect.w/base.width).toFixed(5),h:+(rect.h/base.height).toFixed(5)}});
       }
