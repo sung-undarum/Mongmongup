@@ -1500,6 +1500,16 @@ async function autoSplit(){
 }
 
 /* ---------- 마크 ---------- */
+/* 삭제 · 가리기 · 형광펜을 켠 채 다른 메뉴(단추 · 탭)를 누르면 풀린다 — 미리보기 · 칠하기 막대 · 색 고르기 · 되돌리기 · 그 도구 단추는 그대로 */
+const MARK_KEEP='#pageHost,#underbar,.mkbar,.cpick,#histPill,.modal,.hlpal';
+document.addEventListener('click',function(e){
+  if(!S.ui||!S.ui.mark) return;
+  const t=e.target&&e.target.closest&&e.target.closest('button,[role=tab],[role=switch],select,a,summary,input');
+  if(!t||t.closest(MARK_KEEP)) return;
+  const lb=t.getAttribute('aria-label')||'';
+  if(t.classList.contains('tb')&&/^(삭제|가리기|형광펜)( |$)/.test(lb)) return;
+  setMarkTool(null);
+},true);
 function setMarkTool(t){
   MarkBar.hide();
   S.ui.mark=t; S.ui.sel=null; S.ui.panel=null;

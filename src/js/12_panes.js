@@ -1353,6 +1353,22 @@ function paneStyle(){
       {p:'mask.color',l:'가리기 색',t:'color',if:g=>g('mask.kind')!=='tint'},
       {p:'hl.op',l:'형광펜 진하기',t:'slider',min:.15,max:1,step:.05}
     ],ovGet,ovSet,b);
+    /* 형광펜 색: 누르면 이 색으로 칠하기, 꾹(두 번) 누르거나 ✎ 로 색 바꾸기 */
+    const hp=el('div','hlpal st');
+    const paintHp=function(){ hp.innerHTML='';
+      Settings.hlColors.forEach(function(c,i){
+        const x=el('button',i===(S.ui.hlColor|0)?'on':''); x.style.background=c; x.title='형광펜 색 '+(i+1)+' — 누르면 고르기, 꾹 누르면 색 바꾸기'; x.setAttribute('aria-label',x.title);
+        on(x,'click',()=>{ S.ui.hlColor=i; paintHp(); if(S.ui.mark==='hl') Preview.under(); });
+        const edit=()=>Picker.open({value:Settings.hlColors[i],anchor:x,onInput:v=>{ Settings.hlColors[i]=v; x.style.background=v; Set_.save(); }});
+        onHold(x,edit); on(x,'dblclick',edit);
+        hp.appendChild(x);
+      });
+      const ed=el('button','add','✎'); ed.title='고른 색 바꾸기'; ed.setAttribute('aria-label',ed.title);
+      on(ed,'click',()=>{ const i=S.ui.hlColor|0; Picker.open({value:Settings.hlColors[i],anchor:ed,onInput:v=>{ Settings.hlColors[i]=v; Set_.save(); const bt=$$('button',hp)[i]; if(bt) bt.style.background=v; }}); });
+      hp.appendChild(ed);
+    };
+    paintHp();
+    b.appendChild(UI.fld('형광펜 색',hp,{stack:true,hint:'누르면 그 색으로 칠하고, 꾹 누르거나 ✎ 로 색을 바꿔요'}));
     b.appendChild(el('div','hint','글을 고르는 건 오른쪽(폰은 아래) 도구함의 삭제 · 가리기 · 형광펜에서 합니다.'));
   });
 
