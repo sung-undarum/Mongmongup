@@ -249,6 +249,15 @@ function docPhoto(doc,themeId,slot,pi){
   const ov=pagePhoto(doc,pi,photoAdjKey(themeId,slot));
   return ov?Object.assign(r,ov,{own:true}):r;
 }
+/* 새 테마로 만들 때: 이 글에서 그 테마에 넣어 둔 사진 · 자리 · 효과 · 장마다 사진 · 판화 글 자리를 새 테마로도 */
+function copyThemeDoc(d,from,to){
+  if(!d||!from||!to||from===to) return;
+  const cl=v=>v&&typeof v==='object'?JSON.parse(JSON.stringify(v)):v, pre=from+'/';
+  if(d.photoT&&Object.prototype.hasOwnProperty.call(d.photoT,from)) d.photoT[to]=d.photoT[from];
+  if(d.photoAdj) Object.keys(d.photoAdj).forEach(k=>{ if(k.indexOf(pre)===0) d.photoAdj[to+'/'+k.slice(pre.length)]=cl(d.photoAdj[k]); });
+  if(d.pagePh) Object.keys(d.pagePh).forEach(pi=>{ const P=d.pagePh[pi]; if(P) Object.keys(P).forEach(k=>{ if(k.indexOf(pre)===0) P[to+'/'+k.slice(pre.length)]=cl(P[k]); }); });
+  if(d.rgnT&&d.rgnT[from]) d.rgnT[to]=cl(d.rgnT[from]);
+}
 /* 판화 글 자리도 테마마다 */
 function rgnOf(doc,themeId){ return ((doc.rgnT||{})[themeId])||{}; }
 /* 예전 문서(칸마다 사진 · 문서 하나의 글 자리) → 지금 모양 */

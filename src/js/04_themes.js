@@ -327,9 +327,12 @@ const Themes={
   saveAs:async function(id,name){
     const t=merge(this.base(id),this.ov[id]||{});
     delete t.builtin;
+    if(this.palText(Object.assign({},t,{id:id}))) t.palText=true;   /* 사진 색 글상자 테마의 사본도 글자 색은 사진 색에서 */
     t.id='u'+uid(6); t.name=name||((t.name||'테마')+' 사본'); t.ct=Date.now(); t.t=Date.now();
     this.user[t.id]=t;
     await Store.set('theme:'+t.id,t);
+    /* 덧씌움도 그대로 옮긴다 — 직접 고른 글자 색 · 자동 여부가 사본에서도 같게 */
+    const o=this.ov[id]; if(o&&Object.keys(o).length){ this.ov[t.id]=JSON.parse(JSON.stringify(o)); this._persistOv(t.id); }
     return t.id;
   },
   bake:async function(id){
