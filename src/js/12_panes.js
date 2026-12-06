@@ -932,13 +932,14 @@ function bgBar(){
     const F=th.box.fill||{}, lc0=s=>String(s||'').toLowerCase();
     let dst=pill;
     const ch=function(bg,title,fn,onx,cls){ const c=el('button','bgc'+(onx?' on':'')+(cls?' '+cls:'')); c.title=title; c.setAttribute('aria-label',title); if(bg) c.style.background=bg; on(c,'click',fn); dst.appendChild(c); return c; };
-    /* 색 묶음: 머리를 누르면 접고 편다(기억함) */
-    S.ui.boxGrp=S.ui.boxGrp||{};
-    const grp=function(key,name,build){
-      const shut=!!S.ui.boxGrp[key], g=el('div','bgc-grp'), hd=el('button','bgc-hd'+(shut?' shut':''));
+    /* 색 묶음: 처음엔 접혀 있고 머리를 누르면 편다(기억함). 접혀 있을 때도 지금 고른 색이 그 묶음에 있으면 머리에 작게 보인다 */
+    S.ui.boxOpen=S.ui.boxOpen||{};
+    const grp=function(key,name,build,curBg){
+      const shut=!S.ui.boxOpen[key], g=el('div','bgc-grp'), hd=el('button','bgc-hd'+(shut?' shut':''));
       hd.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>'; hd.appendChild(document.createTextNode(name));
+      if(shut&&curBg){ const d=el('i','bgc-cur'); d.style.background=curBg; hd.appendChild(d); }
       hd.setAttribute('aria-expanded',shut?'false':'true');
-      on(hd,'click',()=>{ S.ui.boxGrp[key]=!S.ui.boxGrp[key]; bgBar(); });
+      on(hd,'click',()=>{ S.ui.boxOpen[key]=!S.ui.boxOpen[key]; bgBar(); });
       g.appendChild(hd); pill.appendChild(g);
       if(!shut){ dst=g; build(); dst=pill; }
     };
@@ -947,13 +948,13 @@ function bgBar(){
     if(pal) grp('pal','사진 색',()=>{
       ch('linear-gradient(135deg,'+pal[0]+' 50%,'+pal[1]+' 50%)','사진 밝기 따라 — 밝은 사진엔 가장 어두운 색, 어두운 사진엔 가장 밝은 색',()=>applyBoxFill('pal'),F.on&&F.color==='pal','auto pal');
       pal.forEach((c,i)=>ch(c,i===0?'사진에서 가장 어두운 색':i===1?'사진에서 가장 밝은 색':'사진에 많이 쓰인 색 '+(i-1),()=>applyBoxFill(c),F.on&&lc0(F.color)===c,'pal'));
-    });
+    },F.on&&F.color==='pal'?'linear-gradient(135deg,'+pal[0]+' 50%,'+pal[1]+' 50%)':F.on&&pal.indexOf(lc0(F.color))>=0?lc0(F.color):'');
     grp('base','기본',()=>{
       ch('','글상자 바탕 끄기',()=>applyBoxFill(null),!F.on,'off');
       ch('linear-gradient(135deg,#e6e6e6 50%,#2a2a2a 50%)','사진 따라 자동',()=>applyBoxFill('auto'),F.on&&F.color==='auto','auto');
       (gray?OVL_GRAYS:OVL_PRESETS).forEach(p=>ch(p[0],p[1],()=>applyBoxFill(p[0]),F.on&&lc0(F.color)===p[0]));
       if(!gray){ const c=ch('','직접 고르기',()=>Picker.open({value:F.color&&F.color!=='auto'?F.color:'#ffffff',anchor:c,onInput:applyBoxFill}),false,'free'); }
-    });
+    },!F.on?'linear-gradient(135deg,transparent 44%,#e5484d 44% 56%,transparent 56%),#eee':F.color==='auto'?'linear-gradient(135deg,#e6e6e6 50%,#2a2a2a 50%)':F.color!=='pal'&&!(pal&&pal.indexOf(lc0(F.color))>=0)?F.color:'');
     if(F.on){
       pill.appendChild(el('span','lbl','진하기'));
       pill.appendChild(UI.slider({min:0,max:1,step:.01,value:F.op==null?.88:F.op,noSteps:true,onInput:v=>setOv('box.fill.op',v,true),onChange:v=>setOv('box.fill.op',v)}));
