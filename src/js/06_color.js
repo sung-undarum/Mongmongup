@@ -34,14 +34,18 @@ const PRESET_COLORS=['#000000','#3a3a3c','#6e6e73','#aeaeb2','#d1d1d6','#e5e5ea'
 /* 미리보기 스포이드: 지금 장을 그림으로 그려 두고, 미리보기를 누른 자리의 색을 돌려준다 */
 async function previewEyedrop(){
   if(typeof Preview==='undefined'||!Preview.page){ toast('미리보기에서만 색을 딸 수 있습니다','warn'); return null; }
-  toast('미리보기에서 색을 딸 곳을 누르세요 — 다른 곳을 누르면 그만둡니다');
-  const cv=(async function(){
+  toast('스포이드 — 미리보기에서 색을 딸 곳을 누르세요 (다른 곳을 누르면 그만둡니다)');
+  let why='';
+  const draw=async function(){
     const files=await exportDoc(S.doc,TH(),{only:S.page,scale:1});
-    const f=files&&files[0]; if(!f) return null;
+    const f=files&&files[0]; if(!f) throw new Error('그림 없음');
     const im=await loadImage(URL.createObjectURL(f.blob));
     const c=document.createElement('canvas'); c.width=im.naturalWidth; c.height=im.naturalHeight; c.getContext('2d').drawImage(im,0,0);
+    c.getContext('2d').getImageData(0,0,1,1);   /* 읽을 수 있는지 미리 */
     return c;
-  })().catch(()=>null);
+  };
+  /* 한 번 실패하면 한 번 더(글꼴 · 사진이 덜 올라왔을 때) */
+  const cv=draw().catch(()=>new Promise(r=>setTimeout(r,500)).then(draw)).catch(e=>{ why=(e&&e.message)||String(e||''); return null; });
   const pt=await new Promise(function(res){
     const fn=function(e){
       document.removeEventListener('pointerdown',fn,true);
@@ -56,8 +60,11 @@ async function previewEyedrop(){
     setTimeout(()=>document.addEventListener('pointerdown',fn,true),0);
   });
   if(!pt) return null;
-  const c=await cv; if(!c) return null;
-  const d=c.getContext('2d').getImageData(clamp(Math.round(pt.x*c.width),0,c.width-1),clamp(Math.round(pt.y*c.height),0,c.height-1),1,1).data;
+  const c=await cv; if(!c){ toast('스포이드: 미리보기를 그림으로 만들지 못해 색을 따지 못했습니다'+(why?' ('+why+')':''),'warn'); return null; }
+  let d;
+  try{ d=c.getContext('2d').getImageData(clamp(Math.round(pt.x*c.width),0,c.width-1),clamp(Math.round(pt.y*c.height),0,c.height-1),1,1).data; }
+  catch(e){ toast('스포이드: 색을 읽지 못했습니다 ('+((e&&e.message)||e)+')','warn'); return null; }
+  toast('스포이드: '+'#'+[d[0],d[1],d[2]].map(v=>('0'+v.toString(16)).slice(-2)).join('')+' 을(를) 땄습니다');
   return '#'+[d[0],d[1],d[2]].map(v=>('0'+v.toString(16)).slice(-2)).join('');
 }
 const Picker={
@@ -91,7 +98,7 @@ const Picker={
       if(window.EyeDropper){ self.sampling=true; new EyeDropper().open().then(r=>take(r.sRGBHex)).catch(()=>{}).finally(()=>setTimeout(()=>{ self.sampling=false; },400)); return; }
       /* 브라우저 스포이드가 없으면(사파리 · 폰 등): 미리보기를 한 장 그려 두고, 누른 자리의 색 */
       self.sampling=true; p.style.visibility='hidden';
-      previewEyedrop().then(take).finally(()=>{ self.sampling=false; p.style.visibility=''; });
+      previewEyedrop().then(take).catch(e=>toast('스포이드: '+((e&&e.message)||e),'warn')).finally(()=>{ self.sampling=false; p.style.visibility=''; });
     });
     on($('.cp-done button',p),'click',()=>self.close());
     on(document,'pointerdown',function(e){
