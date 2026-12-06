@@ -298,6 +298,8 @@ const Themes={
   },
   base:function(id){ return BUILTIN_BY[id]||this.user[id]||BUILTIN[0]; },
   exists:function(id){ return !!(BUILTIN_BY[id]||this.user[id]); },
+  /* 사진 색 글상자 테마(사진 배경 3): 자동 글자 색을 사진에서 뽑은 색으로 */
+  palText:function(th){ return !!th&&(th.id==='photo3'||th.palText===true); },
   eff:function(id,extra){ return merge(T0,this.base(id),this.ov[id]||{},extra||{}); },
   hasOv:function(id){ const o=this.ov[id]; return !!(o&&Object.keys(o).length); },
   load:function(items){

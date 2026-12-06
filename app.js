@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.26-6a65c6a2 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.26-3ea47fd8 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.26-6a65c6a2';
+const VERSION='1.13.26-3ea47fd8';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -1891,6 +1891,8 @@ const Themes={
   },
   base:function(id){ return BUILTIN_BY[id]||this.user[id]||BUILTIN[0]; },
   exists:function(id){ return !!(BUILTIN_BY[id]||this.user[id]); },
+  /* 사진 색 글상자 테마(사진 배경 3): 자동 글자 색을 사진에서 뽑은 색으로 */
+  palText:function(th){ return !!th&&(th.id==='photo3'||th.palText===true); },
   eff:function(id,extra){ return merge(T0,this.base(id),this.ov[id]||{},extra||{}); },
   hasOv:function(id){ const o=this.ov[id]; return !!(o&&Object.keys(o).length); },
   load:function(items){
@@ -2979,8 +2981,8 @@ function photoPal(doc,th){
   const t=Photo.tone(B.src,W,H,B.o); return t&&t.pal||null;
 }
 function autoTone(doc,th){
-  const F=th.box.fill||{}, ovAuto=th.ovl.on&&th.ovl.color==='auto', fAuto=F.on&&(F.color==='auto'||F.color==='pal');
-  if(th.bg.type!=='photo'||th.box.auto==='region'||!(ovAuto||fAuto)) return th;
+  const F=th.box.fill||{}, ovAuto=th.ovl.on&&th.ovl.color==='auto', fAuto=F.on&&(F.color==='auto'||F.color==='pal'), palTx=F.on&&Themes.palText(th);
+  if(th.bg.type!=='photo'||th.box.auto==='region'||!(ovAuto||fAuto||palTx)) return th;
   const B=bgSource(doc,th), W=th.page.w||1080, H=th.page.h>0?th.page.h:Math.round(W*1.25);
   const t=B.src?Photo.tone(B.src,W,H,B.o):null;
   const avg=t?t.avg:mix(th.sample.a,th.sample.b,.5), L=t?t.L:lum(avg);
@@ -2992,6 +2994,12 @@ function autoTone(doc,th){
   if(((Themes.ov[th.id]||{}).text||{}).color) return out;   /* 글자 색을 직접 골랐으면 그대로 */
   /* 글자는 바로 밑에 깔린 것(진한 글상자 바탕, 아니면 오버레이)에 맞춘다 */
   const under=F.on&&+F.op>=.5?out.box.fill.color:ovAuto?ov:null;
+  /* 사진 색 글상자(사진 배경 3): 글자도 사진 색 — 글상자가 밝으면 사진의 가장 어두운 색, 어두우면 가장 밝은 색 */
+  if((palTx||F.color==='pal')&&t&&t.pal&&under&&under!=='auto'){
+    const dk=lum(under)<.5, tc=dk?t.pal[1]:t.pal[0];
+    out.text.color=tc; out.dlg.color=tc; out.nar.color=mix(tc,under,.12);
+    return out;
+  }
   if(under&&under!=='auto'){
     const dk=lum(under)<.42;
     out.text.color=dk?'#eef2f4':'#1b1f22';
@@ -8039,17 +8047,30 @@ function bgBar(){
   }
   if(S.ui.bgOpen==='box'&&hasFill){
     const F=th.box.fill||{}, lc0=s=>String(s||'').toLowerCase();
-    const ch=function(bg,title,fn,onx,cls){ const c=el('button','bgc'+(onx?' on':'')+(cls?' '+cls:'')); c.title=title; c.setAttribute('aria-label',title); if(bg) c.style.background=bg; on(c,'click',fn); pill.appendChild(c); return c; };
-    ch('','글상자 바탕 끄기',()=>applyBoxFill(null),!F.on,'off');
-    ch('linear-gradient(135deg,#e6e6e6 50%,#2a2a2a 50%)','사진 따라 자동',()=>applyBoxFill('auto'),F.on&&F.color==='auto','auto');
-    /* 사진에서 뽑은 색 6: 가장 어두운 · 가장 밝은 · 많이 쓰인 4 — 앞의 동그라미는 ‘밝은 사진엔 가장 어두운 색, 어두운 사진엔 가장 밝은 색’ */
+    let dst=pill;
+    const ch=function(bg,title,fn,onx,cls){ const c=el('button','bgc'+(onx?' on':'')+(cls?' '+cls:'')); c.title=title; c.setAttribute('aria-label',title); if(bg) c.style.background=bg; on(c,'click',fn); dst.appendChild(c); return c; };
+    /* 색 묶음: 머리를 누르면 접고 편다(기억함) */
+    S.ui.boxGrp=S.ui.boxGrp||{};
+    const grp=function(key,name,build){
+      const shut=!!S.ui.boxGrp[key], g=el('div','bgc-grp'), hd=el('button','bgc-hd'+(shut?' shut':''));
+      hd.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>'; hd.appendChild(document.createTextNode(name));
+      hd.setAttribute('aria-expanded',shut?'false':'true');
+      on(hd,'click',()=>{ S.ui.boxGrp[key]=!S.ui.boxGrp[key]; bgBar(); });
+      g.appendChild(hd); pill.appendChild(g);
+      if(!shut){ dst=g; build(); dst=pill; }
+    };
     const pal=photoPal(S.doc,th);
-    if(pal){
+    /* 사진에서 뽑은 색 6: 가장 어두운 · 가장 밝은 · 많이 쓰인 4 — 앞의 동그라미는 ‘밝은 사진엔 가장 어두운 색, 어두운 사진엔 가장 밝은 색’ */
+    if(pal) grp('pal','사진 색',()=>{
       ch('linear-gradient(135deg,'+pal[0]+' 50%,'+pal[1]+' 50%)','사진 밝기 따라 — 밝은 사진엔 가장 어두운 색, 어두운 사진엔 가장 밝은 색',()=>applyBoxFill('pal'),F.on&&F.color==='pal','auto pal');
       pal.forEach((c,i)=>ch(c,i===0?'사진에서 가장 어두운 색':i===1?'사진에서 가장 밝은 색':'사진에 많이 쓰인 색 '+(i-1),()=>applyBoxFill(c),F.on&&lc0(F.color)===c,'pal'));
-    }
-    (gray?OVL_GRAYS:OVL_PRESETS).forEach(p=>ch(p[0],p[1],()=>applyBoxFill(p[0]),F.on&&lc0(F.color)===p[0]));
-    if(!gray){ const c=ch('','직접 고르기',()=>Picker.open({value:F.color&&F.color!=='auto'?F.color:'#ffffff',anchor:c,onInput:applyBoxFill}),false,'free'); }
+    });
+    grp('base','기본',()=>{
+      ch('','글상자 바탕 끄기',()=>applyBoxFill(null),!F.on,'off');
+      ch('linear-gradient(135deg,#e6e6e6 50%,#2a2a2a 50%)','사진 따라 자동',()=>applyBoxFill('auto'),F.on&&F.color==='auto','auto');
+      (gray?OVL_GRAYS:OVL_PRESETS).forEach(p=>ch(p[0],p[1],()=>applyBoxFill(p[0]),F.on&&lc0(F.color)===p[0]));
+      if(!gray){ const c=ch('','직접 고르기',()=>Picker.open({value:F.color&&F.color!=='auto'?F.color:'#ffffff',anchor:c,onInput:applyBoxFill}),false,'free'); }
+    });
     if(F.on){
       pill.appendChild(el('span','lbl','진하기'));
       pill.appendChild(UI.slider({min:0,max:1,step:.01,value:F.op==null?.88:F.op,noSteps:true,onInput:v=>setOv('box.fill.op',v,true),onChange:v=>setOv('box.fill.op',v)}));
@@ -8243,8 +8264,9 @@ function applyBoxFill(c){
   if(!c){ set('box.fill.on',false); themeCommit(); return; }
   set('box.fill.on',true); set('box.fill.color',c);
   if(!(th.box.fill&&th.box.fill.op>.05)) set('box.fill.op',.85);
-  if(c==='auto'||c==='pal'){ set('text.color',undefined); set('dlg.color',undefined); set('nar.color',undefined); }   /* 글자 색도 사진 따라 */
-  if(c!=='auto'&&c!=='pal'&&th.box.auto!=='region'){
+  const palTx=Themes.palText(th);   /* 사진 배경 3: 글자 색은 언제나 사진 색에서(글상자와 명도 반대) */
+  if(c==='auto'||c==='pal'||palTx){ set('text.color',undefined); set('dlg.color',undefined); set('nar.color',undefined); }   /* 글자 색도 사진 따라 */
+  if(c!=='auto'&&c!=='pal'&&!palTx&&th.box.auto!=='region'){
     const dark=lum(c)<.4;
     set('text.color',dark?'#e9f0f2':'#1b252a'); set('dlg.color',dark?'#ffffff':'#0f171b'); set('nar.color',dark?mix(c,'#ffffff',.85):mix(c,'#000000',.72));
   }
