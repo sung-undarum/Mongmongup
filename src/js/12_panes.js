@@ -1506,6 +1506,10 @@ function paneStyle(){
         change(d=>{ if(!x||x===String(d.title||'').trim()) delete d.ttl; else d.ttl=x; });
         stySums();
       },{ph:'내용 탭의 제목을 따라갑니다'}),{hint:S.doc.ttl?'내용 탭 제목(‘'+(S.doc.title||'없음')+'’)과 다르게 이 그림에만 씁니다. 비우면 다시 내용 제목을 따라갑니다.':'처음엔 내용 탭에서 넣은 제목이 들어갑니다. 여기서 바꾸면 이 그림의 제목만 바뀝니다.'}));
+      UI.form([
+        {p:'title.size',l:'제목 크기',t:'slider',min:12,max:120,step:1,u:'px'},
+        {p:'title.weight',l:'제목 굵기',t:'slider',min:100,max:900,step:100}
+      ],ovGet,function(pp,v,live){ ovSet(pp,+v,live); if(!live) stySums(); },b);
     }
     UI.form([
       {p:'sign.show',l:'서명',t:'toggle'},{p:'sign.text',l:'서명 글',t:'text',ph:'{캐릭터} | {제작자}',if:g=>g('sign.show')}
