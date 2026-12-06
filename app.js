@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.28-d0353821 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.28-6c61ede8 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.28-d0353821';
+const VERSION='1.13.28-6c61ede8';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -1928,9 +1928,12 @@ const Themes={
   saveAs:async function(id,name){
     const t=merge(this.base(id),this.ov[id]||{});
     delete t.builtin;
+    if(this.palText(Object.assign({},t,{id:id}))) t.palText=true;   /* 사진 색 글상자 테마의 사본도 글자 색은 사진 색에서 */
     t.id='u'+uid(6); t.name=name||((t.name||'테마')+' 사본'); t.ct=Date.now(); t.t=Date.now();
     this.user[t.id]=t;
     await Store.set('theme:'+t.id,t);
+    /* 덧씌움도 그대로 옮긴다 — 직접 고른 글자 색 · 자동 여부가 사본에서도 같게 */
+    const o=this.ov[id]; if(o&&Object.keys(o).length){ this.ov[t.id]=JSON.parse(JSON.stringify(o)); this._persistOv(t.id); }
     return t.id;
   },
   bake:async function(id){
@@ -2949,6 +2952,15 @@ function docPhoto(doc,themeId,slot,pi){
   const r=Object.assign({},adj,{asset:themePhoto(doc,themeId)});
   const ov=pagePhoto(doc,pi,photoAdjKey(themeId,slot));
   return ov?Object.assign(r,ov,{own:true}):r;
+}
+/* 새 테마로 만들 때: 이 글에서 그 테마에 넣어 둔 사진 · 자리 · 효과 · 장마다 사진 · 판화 글 자리를 새 테마로도 */
+function copyThemeDoc(d,from,to){
+  if(!d||!from||!to||from===to) return;
+  const cl=v=>v&&typeof v==='object'?JSON.parse(JSON.stringify(v)):v, pre=from+'/';
+  if(d.photoT&&Object.prototype.hasOwnProperty.call(d.photoT,from)) d.photoT[to]=d.photoT[from];
+  if(d.photoAdj) Object.keys(d.photoAdj).forEach(k=>{ if(k.indexOf(pre)===0) d.photoAdj[to+'/'+k.slice(pre.length)]=cl(d.photoAdj[k]); });
+  if(d.pagePh) Object.keys(d.pagePh).forEach(pi=>{ const P=d.pagePh[pi]; if(P) Object.keys(P).forEach(k=>{ if(k.indexOf(pre)===0) P[to+'/'+k.slice(pre.length)]=cl(P[k]); }); });
+  if(d.rgnT&&d.rgnT[from]) d.rgnT[to]=cl(d.rgnT[from]);
 }
 /* 판화 글 자리도 테마마다 */
 function rgnOf(doc,themeId){ return ((doc.rgnT||{})[themeId])||{}; }
@@ -6935,7 +6947,7 @@ function wireStage(){
   });
 }
 const RATIOS_PORT=[['1:1',1,1],['4:5',4,5],['3:4',3,4],['2:3',2,3],['9:16',9,16]];
-const RATIOS_LAND=[['1:1',1,1],['5:4',5,4],['4:3',4,3],['3:2',3,2],['16:9',16,9]];
+const RATIOS_LAND=[['1:1',1,1],['5:4',5,4],['4:3',4,3],['3:2',3,2],['16:9',16,9],['3:1',3,1]];
 const RATIOS_SCR=[['2.39:1',2.39,1],['1.85:1',1.85,1],['16:9',16,9],['3:2',3,2],['4:3',4,3]];   /* 스크린 테마 가로 */
 const RATIOS=RATIOS_PORT.concat(RATIOS_LAND.slice(1),RATIOS_SCR.slice(0,2));
 function ratioName(w,h){ const r=w/h; const f=RATIOS.find(q=>Math.abs(r/(q[1]/q[2])-1)<.004); return f?f[0]:''; }
@@ -7832,7 +7844,7 @@ function paneTheme(){
   const g2=UI.grp('테마 만들기 · 나누기');
   const row=el('div','row wrap');
   row.appendChild(UI.btn('테마 편집 '+(S.ui.editTheme?'끄기':'켜기'),()=>toggleEditTheme(),S.ui.editTheme?'on':'ghost'));
-  row.appendChild(UI.btn('지금 테마를 새 테마로',async()=>{ const n=await Modal.prompt('새 테마 이름',(Themes.base(S.doc.theme).name||'테마')+' 사본'); if(n==null) return; const id=await Themes.saveAs(S.doc.theme,n); S.doc.theme=id; saveDoc(); refreshAll(); toast('새 테마를 만들었습니다'); }));
+  row.appendChild(UI.btn('지금 테마를 새 테마로',async()=>{ const n=await Modal.prompt('새 테마 이름',(Themes.base(S.doc.theme).name||'테마')+' 사본'); if(n==null) return; const id=await Themes.saveAs(S.doc.theme,n); copyThemeDoc(S.doc,S.doc.theme,id); S.doc.theme=id; saveDoc(); refreshAll(); toast('새 테마를 만들었습니다'); }));
   row.appendChild(UI.btn('테마 파일 불러오기',async()=>{ const f=await pickFile('.json,application/json'); if(!f) return; try{ const o=JSON.parse(await readFile(f,'text')); const id=await Themes.importJson(o.theme||o); applyTheme(id); toast('테마를 불러왔습니다'); }catch(e){ toast('테마 파일을 읽지 못했습니다','warn'); } }));
   row.appendChild(UI.btn('지금 테마 파일로',()=>{ const t=merge(Themes.base(S.doc.theme),Themes.ov[S.doc.theme]||{}); delete t.builtin; downloadBlob(new Blob([JSON.stringify({mongmongup:'theme',theme:t},null,1)],{type:'application/json'}),safeName(t.name||'theme')+'.mmtheme.json'); }));
   g2.body.appendChild(row);
@@ -9129,7 +9141,7 @@ function themeEditor(box){
   const top=el('div','grp'); top.appendChild(ovNote());
   const sv=el('div','row wrap');
   if(!base.builtin) sv.appendChild(UI.btn('이 테마에 저장',async()=>{ await Themes.bake(S.doc.theme); refreshAll(); toast('저장했습니다'); },'primary sm'));
-  sv.appendChild(UI.btn('새 테마로 저장',async()=>{ const n=await Modal.prompt('새 테마 이름',(base.name||'테마')+' 사본'); if(n==null) return; const id=await Themes.saveAs(S.doc.theme,n); change(d=>{ d.theme=id; }); Themes.ov[id]={}; refreshAll(); toast('새 테마를 만들었습니다'); },base.builtin?'primary sm':'ghost sm'));
+  sv.appendChild(UI.btn('새 테마로 저장',async()=>{ const n=await Modal.prompt('새 테마 이름',(base.name||'테마')+' 사본'); if(n==null) return; const id=await Themes.saveAs(S.doc.theme,n); change(d=>{ copyThemeDoc(d,d.theme,id); d.theme=id; }); refreshAll(); toast('새 테마를 만들었습니다'); },base.builtin?'primary sm':'ghost sm'));
   sv.appendChild(UI.btn(S.ui.guide?'가이드 끄기':'가이드 보기',()=>{ S.ui.guide=!S.ui.guide; refreshInspector(); scheduleRender(); },S.ui.guide?'on sm':'ghost sm'));
   top.appendChild(sv);
   top.appendChild(el('p','hint','미리보기의 파란 글상자를 끌어 옮기고, 양옆 손잡이로 폭을 바꿉니다. 가운데로 가까이 가면 붙습니다.')).style.marginTop='8px';
