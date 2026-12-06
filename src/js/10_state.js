@@ -23,7 +23,7 @@ const Set_={
 /* 예시로 배운 읽는 방법(설정에 남아 기기끼리 같이 간다) — 이미지 발췌 · 텍스트 발췌 둘 다 읽는다 */
 function readRules(){ try{ const L=Settings.parse&&Settings.parse.rules; return Array.isArray(L)?L.filter(r=>r&&r.head):[]; }catch(e){ return []; } }
 /* 글에서 배워 기억해 둔 이름 구분 기호(따옴표 대사가 뒤따른 적이 있는 것) — 다음 글에서도 처음부터 */
-function readSeps(){ try{ const L=Settings.parse&&Settings.parse.seps; return Array.isArray(L)?L.filter(s=>typeof s==='string'&&s&&s.length<=2):[]; }catch(e){ return []; } }
+function readSeps(){ try{ const L=Settings.parse&&Settings.parse.seps; return Array.isArray(L)?L.filter(s=>typeof s==='string'&&s&&s.length<=2&&!/^[\p{Cf}\p{M}\p{Z}]+$/u.test(s)):[]; }catch(e){ return []; } }
 function rememberSeps(add){
   const L=readSeps(), n=(add||[]).filter(s=>typeof s==='string'&&s&&s.length<=2&&L.indexOf(s)<0);
   if(!n.length||(typeof ENV!=='undefined'&&ENV.offscreen)) return false;

@@ -393,6 +393,7 @@ const Preview={
     if(gi<=0) up.disabled=true; if(gi<0||gi>=gn-1) dn.disabled=true;
     on(up,'click',()=>moveInl(id,-1)); on(dn,'click',()=>moveInl(id,1));
     const mv=el('span','inl-move'); mv.appendChild(up); mv.appendChild(dn); bar.appendChild(mv);   /* 둘은 한 묶음 — 줄이 넘어가도 갈라지지 않게 */
+    fxButtons(bar,{cur:x.filter||'none',base:'none',rec:x,set:v=>set(y=>{ Object.keys(v).forEach(k=>{ if(v[k]===''||v[k]==null) delete y[k]; else y[k]=v[k]; }); })});
     const fm=el('button',null,'자유이동'); fm.title='스티커처럼 아무 곳에나 끌어 두고 크기 · 회전 조절'; on(fm,'click',()=>inlToSticker(id,r)); bar.appendChild(fm);
     const xb=el('button',null,'빼기'); on(xb,'click',()=>{ S.ui.inl=null; change(d=>{ d.inl=(d.inl||[]).filter(v=>v.id!==id); }); toast('사진을 뺐습니다'); }); bar.appendChild(xb);
     const done=el('button','pri','완료'); on(done,'click',()=>{ S.ui.inl=null; scheduleRender(); }); bar.appendChild(done);
@@ -848,15 +849,10 @@ const Preview={
       const fOn=fadeNow()&&fadeNow()!=='none';
       bar.appendChild(btn(fOn?'그라데이션 끄기':'그라데이션 넣기',()=>{ P.set({fade:fOn?'none':'end'}); }));
     }
-    /* 흑백: 테마의 사진 효과(판화 계조 · 흑백)를 끄고 켠다 — 다시 누르면 테마 효과로 돌아감 */
+    /* 흑백 | 판화: 이 사진의 효과 — 테마 효과(판화 계조 · 흑백)와 같으면 테마 것을 따른다 */
     const thN=TH(), baseF=isBg?(thN.bg.photo.filter||'none'):/^slot:/.test(id)?(((thN.panels||[]).find(q=>q.slot===id.slice(5))||{}).filter||'none'):'none';
-    const ownF=P.get().filter, curF=ownF||baseF;
-    const fLabel=baseF==='none'?(curF==='none'?'흑백 켜기':'흑백 끄기'):(ownF&&ownF!==baseF?(/thresh|duo/.test(baseF)?'판화 효과 켜기':'흑백 켜기'):(/thresh|duo/.test(baseF)?'판화 효과 끄기':'흑백 끄기'));
-    bar.appendChild(btn(fLabel,()=>{
-      if(ownF&&ownF!==baseF) P.set({filter:''});
-      else P.set({filter:baseF==='none'?'mono':'none'});
-      Preview.overlays();
-    }));
+    const rec=P.get();
+    fxButtons(bar,{cur:rec.filter||baseF,base:baseF,rec:rec,theme:isBg&&/thresh|duo/.test(baseF)&&!rec.pa,set:v=>{ P.set(v); Preview.overlays(); }});
     bar.appendChild(btn('맞춤',()=>{ P.set({dx:0,dy:0,zoom:1,ox:50,oy:50}); Preview.overlays(); }));
     /* 더한 사진 창의 자리: 왼쪽 · 위 · 오른쪽 · 아래 (모든 장 같이) */
     if(!isBg&&!/^slot:/.test(id)){
@@ -1500,6 +1496,67 @@ async function autoSplit(){
 }
 
 /* ---------- 마크 ---------- */
+/* 사진 편집 막대의 효과 단추 둘(흑백 | 판화) — 판화를 켜면 판화 색 동그라미(눌러서 펼치기 · 접기: 조합 · 어두운 색 · 밝은 색 · 반전 · 계조).
+   o: {cur 지금 효과, base 테마 효과, rec 이 사진 기록, set(바꿀 것), theme: 판화 색을 테마(배경 사진 판화)에 둘 때} */
+function fxButtons(bar,o){
+  const cur=o.cur||'none', isP=/thresh|duo/.test(cur), isM=cur==='mono', rec=o.rec||{};
+  const want=f=>({filter:f===o.base?'':f});
+  const grp=el('span','fx-pair');
+  const mk=function(lab,onx,fn,t){ const b=el('button','fx-b'+(onx?' on':''),lab); b.title=t; b.setAttribute('aria-pressed',String(onx)); on(b,'click',fn); grp.appendChild(b); };
+  mk('흑백',isM,()=>o.set(want(isM?'none':'mono')),'흑백 켜고 끄기');
+  mk('판화',isP,()=>{
+    if(isP){ o.set(want('none')); return; }
+    const v=want(o.base==='duo'?'duo':'thresh');
+    if(!o.theme&&!rec.pa){ v.pa=PRINT_PRESETS[0][0]; v.pb=PRINT_PRESETS[0][1]; }
+    S.ui.fxOpen=true; o.set(v);
+  },'판화(두 색) 켜고 끄기');
+  bar.appendChild(grp);
+  if(!isP) return;
+  const T=TH().bg.photo;
+  const tm=!!o.theme, inv=tm?!!T.inv:!!rec.pinv;
+  const DK=tm?(inv?T.duoB:T.duoA):(rec.pa||PRINT_PRESETS[0][0]), LT=tm?(inv?T.duoA:T.duoB):(rec.pb||PRINT_PRESETS[0][1]);
+  const TH0=tm?(T.th==null?50:+T.th):(rec.pth==null?48:+rec.pth);
+  const dot=el('button','fx-dot'+(S.ui.fxOpen?' on':''),'<i></i>'); dot.title=S.ui.fxOpen?'판화 색 접기':'판화 색 펼치기'; dot.setAttribute('aria-label',dot.title); dot.setAttribute('aria-expanded',String(!!S.ui.fxOpen));
+  $('i',dot).style.background='linear-gradient(135deg,'+DK+' 50%,'+LT+' 50%)';
+  on(dot,'click',()=>{ S.ui.fxOpen=!S.ui.fxOpen; Preview.overlays(); });
+  bar.appendChild(dot);
+  if(!S.ui.fxOpen) return;
+  /* 색 · 계조를 끄는 동안은 잠깐 모았다가 한 번에 (사진을 매번 다시 깎지 않게) */
+  let q={}, tmr=0;
+  const put=function(a,b,cut,live){
+    if(tm){ applyPrint(a,b,live,cut); return; }
+    if(a) q.pa=a; if(b) q.pb=b; if(cut!=null) q.pth=cut;
+    clearTimeout(tmr); const go=()=>{ const v=q; q={}; o.set(v); };
+    if(live) tmr=setTimeout(go,220); else go();
+  };
+  const pill=el('div','fx-pill'), lc=s=>String(s||'').toLowerCase();
+  PRINT_PRESETS.forEach(function(p){
+    const c=el('button','fx-c'+(lc(DK)===p[0]&&lc(LT)===p[1]?' on':'')); c.title=p[2]; c.setAttribute('aria-label',p[2]);
+    c.style.background='linear-gradient(135deg,'+p[0]+' 50%,'+p[1]+' 50%)';
+    on(c,'click',()=>put(p[0],p[1])); pill.appendChild(c);
+  });
+  const row=el('div','fx-row');
+  row.style.setProperty('--cutA',inv?LT:DK); row.style.setProperty('--cutB',inv?DK:LT);
+  const pick=function(label,cur,fn){
+    const w=el('button','fx-pc','<i></i><span>'+label+'</span>'); $('i',w).style.background=cur;
+    on(w,'click',()=>Picker.open({value:cur,anchor:w,onInput:v=>{ $('i',w).style.background=v; fn(v); }}));
+    row.appendChild(w);
+  };
+  pick('어두운 색',DK,v=>put(v,null,null,true));
+  pick('밝은 색',LT,v=>put(null,v,null,true));
+  const it=el('button','fx-pc fx-inv'+(inv?' on':''),'<span>반전</span>'); it.setAttribute('role','switch'); it.setAttribute('aria-checked',String(inv));
+  it.title='반전 — 사진의 어두운 곳엔 밝은 색, 밝은 곳엔 어두운 색 ('+(inv?'켜짐':'꺼짐')+')';
+  on(it,'click',()=>{ if(tm){ const id=S.doc.theme; Themes.setOv(id,'bg.photo.duoA',T.duoB); Themes.setOv(id,'bg.photo.duoB',T.duoA); Themes.setOv(id,'bg.photo.inv',!inv); themeCommit(); } else o.set({pinv:inv?'':true}); });
+  row.appendChild(it);
+  if(cur==='thresh'){
+    const cut=el('span','fx-cut'); cut.appendChild(el('span','lbl','계조'));
+    const sl=UI.slider({min:5,max:95,step:1,value:TH0,noSteps:true,onInput:v=>put(null,null,v,true),onChange:v=>put(null,null,v,false)});
+    sl.title='이 밝기보다 어두운 곳은 어두운 색, 밝은 곳은 밝은 색';
+    cut.appendChild(sl); row.appendChild(cut);
+  }
+  pill.appendChild(row);
+  bar.appendChild(pill);
+}
 /* 삭제 · 가리기 · 형광펜을 켠 채 다른 메뉴(단추 · 탭)를 누르면 풀린다 — 미리보기 · 칠하기 막대 · 색 고르기 · 되돌리기 · 그 도구 단추는 그대로 */
 const MARK_KEEP='#pageHost,#underbar,.mkbar,.cpick,#histPill,.modal,.hlpal';
 document.addEventListener('click',function(e){
@@ -1762,6 +1819,21 @@ function wireStage(){
   on(document,'pointerdown',e=>{ if(MarkBar.el&&!(e.target.closest&&e.target.closest('.mkbar,.cpick'))) MarkBar.hide(); },true);
   on(vp,'scroll',()=>{ if(MarkBar.el&&!Picker.el||MarkBar.el&&Picker.el&&Picker.el.hidden) MarkBar.hide(); },{passive:true});
   /* 이름(또는 프사)을 누르면 그 캐릭터 프사를 빼고 / 다시 넣는다 — 두 번 누르기와 헷갈리지 않게 잠깐 기다린다 */
+  /* 글 위에 얹은 제목: 한 번 누를 때마다 정렬 왼쪽 → 가운데 → 오른쪽 (두 번 누르기 = 제목 고치기와 헷갈리지 않게 잠깐 기다린다) */
+  let ttlTap=0;
+  on(host,'click',function(e){
+    if(S.ui.mark||S.ui.split||!Preview.page) return;
+    clearTimeout(ttlTap); if(e.detail>1) return;
+    const th=TH(); if(!th.title.show||th.title.pos!=='flow'||!titleHit(e.clientX,e.clientY)) return;
+    const pg=pageHit(e.clientX,e.clientY); if(pg&&pg.closest&&pg.closest('[data-inl]')) return;
+    if(Date.now()-holdWho<900) return;
+    const sel=getSelection(); if(sel&&!sel.isCollapsed) return;
+    ttlTap=setTimeout(()=>{
+      const A=['left','center','right'], i=(A.indexOf(TH().title.align||'left')+1)%3;
+      setOv('title.align',A[i]); refreshPanes(['style']); if(typeof signBoxRefresh==='function') signBoxRefresh();
+      toast('제목 '+['왼쪽','가운데','오른쪽'][i]+' 정렬');
+    },260);
+  });
   on(host,'click',function(e){
     if(S.ui.mark||S.ui.split||!Preview.page) return;
     const wh=e.target.closest('[data-who]'); if(!wh||!Preview.page.contains(wh)) return;
@@ -1894,6 +1966,16 @@ function sizePop(anchor,up){
       onInput:v=>setOv('text.size',v,true),
       onChange:v=>{ setOv('text.size',v); after(); const b=$('#toolDock .tb[data-pop="size"]'); if(b) b.title='글자 크기 — '+v+'px'; }}));
     p.appendChild(r2);
+    /* 글자 색: 고르면 본문 · 대사 · 지문 모두 이 색, 자동이면 테마(사진 테마는 사진 따라) */
+    const own=((Themes.ov[S.doc.theme]||{}).text||{}).color, cur=TH().text.color;
+    const r3=el('div','pop-row'); r3.appendChild(el('span','pop-l','글자 색'));
+    const dot=el('button','pop-cdot'+(own?' on':'')); dot.style.background=cur; dot.title='글자 색 고르기'; dot.setAttribute('aria-label','글자 색 고르기');
+    const au=el('button','pop-auto'+(own?'':' on'),'자동'); au.title='테마 · 사진에 맞춘 글자 색으로 되돌리기';
+    on(dot,'click',()=>Picker.open({value:cur,anchor:dot,onInput:v=>{ dot.style.background=v; dot.classList.add('on'); au.classList.remove('on');
+      Themes.setOv(S.doc.theme,'dlg.color',''); Themes.setOv(S.doc.theme,'nar.color',''); setOv('text.color',v,true); }}));
+    on(au,'click',()=>{ Themes.setOv(S.doc.theme,'dlg.color',undefined); Themes.setOv(S.doc.theme,'nar.color',undefined); setOv('text.color',undefined); after();
+      au.classList.add('on'); dot.classList.remove('on'); setTimeout(()=>{ dot.style.background=TH().text.color; },60); });
+    r3.appendChild(dot); r3.appendChild(au); p.appendChild(r3);
   });
 }
 /* 문단: 정렬 · 자간 · 행간 (꾸미기 → 글자 와 같은 값) */
