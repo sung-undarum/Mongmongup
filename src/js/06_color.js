@@ -48,6 +48,9 @@ async function previewEyedrop(){
       const pg=Preview.page, r=pg.getBoundingClientRect();
       if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom){ res(null); return; }
       e.preventDefault(); e.stopPropagation();
+      /* 뒤따르는 click 도 삼킨다 — 미리보기의 누르기 동작(글상자 고치기 · 제목 정렬 등)이 이어 일어나 색 고르기를 덮지 않게 */
+      const eat=function(ev){ ev.preventDefault(); ev.stopPropagation(); document.removeEventListener('click',eat,true); };
+      document.addEventListener('click',eat,true); setTimeout(()=>document.removeEventListener('click',eat,true),700);
       res({x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height});
     };
     setTimeout(()=>document.addEventListener('pointerdown',fn,true),0);
@@ -84,7 +87,8 @@ const Picker={
     const eye=$('.cp-eye',p);
     const take=function(hex){ if(!hex) return; const c=parseColor(hex); Object.assign(self.st,rgbToHsv(c.r,c.g,c.b)); self.commit(); };
     if(eye) on(eye,'click',function(){
-      if(window.EyeDropper){ new EyeDropper().open().then(r=>take(r.sRGBHex)).catch(()=>{}); return; }
+      /* 브라우저 스포이드: 고르는 동안(확인 ✓ 누르기 포함) 화면을 누른 것으로 색 고르기 창이 닫히지 않게 — 닫히면 고른 색이 저장되지 않았다 */
+      if(window.EyeDropper){ self.sampling=true; new EyeDropper().open().then(r=>take(r.sRGBHex)).catch(()=>{}).finally(()=>setTimeout(()=>{ self.sampling=false; },400)); return; }
       /* 브라우저 스포이드가 없으면(사파리 · 폰 등): 미리보기를 한 장 그려 두고, 누른 자리의 색 */
       self.sampling=true; p.style.visibility='hidden';
       previewEyedrop().then(take).finally(()=>{ self.sampling=false; p.style.visibility=''; });
