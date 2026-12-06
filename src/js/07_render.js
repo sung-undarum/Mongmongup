@@ -296,7 +296,18 @@ function photoPal(doc,th){
   const W=th.page.w||1080, H=th.page.h>0?th.page.h:Math.round(W*1.25);
   const t=Photo.tone(B.src,W,H,B.o); return t&&t.pal||null;
 }
+/* 글자가 글상자 바탕에 묻히지 않게: 직접 고른 글자 색이 아니고 진한 글상자 위에서 대비가 3 아래면 밝은/어두운 글자로 */
 function autoTone(doc,th){
+  const out=autoTone0(doc,th), F=out.box.fill||{};
+  if(((Themes.ov[th.id]||{}).text||{}).color) return out;
+  if(!F.on||+F.op<.5||!/^#[0-9a-f]{6}$/i.test(F.color||'')||!/^#[0-9a-f]{6}$/i.test(out.text.color||'')) return out;
+  const lb=lum(F.color), lt=lum(out.text.color), cr=(Math.max(lb,lt)+.05)/(Math.min(lb,lt)+.05);
+  if(cr>=3) return out;
+  const o=out===th?merge(th,{}):out, dk=lb<.42;
+  o.text.color=dk?'#eef2f4':'#1b1f22'; o.dlg.color=dk?'#ffffff':'#0f1214'; o.nar.color=dk?mix(F.color,'#ffffff',.86):mix(F.color,'#000000',.74);
+  return o;
+}
+function autoTone0(doc,th){
   const F=th.box.fill||{}, ovAuto=th.ovl.on&&th.ovl.color==='auto', fAuto=F.on&&(F.color==='auto'||F.color==='pal'), palTx=F.on&&Themes.palText(th);
   if(th.bg.type!=='photo'||th.box.auto==='region'||!(ovAuto||fAuto||palTx)) return th;
   const B=bgSource(doc,th), W=th.page.w||1080, H=th.page.h>0?th.page.h:Math.round(W*1.25);

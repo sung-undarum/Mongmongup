@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.28-a7714156 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.28-1d8610f9 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.28-a7714156';
+const VERSION='1.13.28-1d8610f9';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -1900,7 +1900,7 @@ const Themes={
   base:function(id){ return BUILTIN_BY[id]||this.user[id]||BUILTIN[0]; },
   exists:function(id){ return !!(BUILTIN_BY[id]||this.user[id]); },
   /* 사진 색 글상자 테마(사진 배경 3): 자동 글자 색을 사진에서 뽑은 색으로 */
-  palText:function(th){ return !!th&&(th.id==='photo3'||th.palText===true); },
+  palText:function(th){ return !!th&&(th.id==='photo3'||th.palText===true||th.desc==='사진 색 글상자'); },   /* 예전에 만든 사본도(설명이 같다) */
   eff:function(id,extra){ return merge(T0,this.base(id),this.ov[id]||{},extra||{}); },
   hasOv:function(id){ const o=this.ov[id]; return !!(o&&Object.keys(o).length); },
   load:function(items){
@@ -3000,7 +3000,18 @@ function photoPal(doc,th){
   const W=th.page.w||1080, H=th.page.h>0?th.page.h:Math.round(W*1.25);
   const t=Photo.tone(B.src,W,H,B.o); return t&&t.pal||null;
 }
+/* 글자가 글상자 바탕에 묻히지 않게: 직접 고른 글자 색이 아니고 진한 글상자 위에서 대비가 3 아래면 밝은/어두운 글자로 */
 function autoTone(doc,th){
+  const out=autoTone0(doc,th), F=out.box.fill||{};
+  if(((Themes.ov[th.id]||{}).text||{}).color) return out;
+  if(!F.on||+F.op<.5||!/^#[0-9a-f]{6}$/i.test(F.color||'')||!/^#[0-9a-f]{6}$/i.test(out.text.color||'')) return out;
+  const lb=lum(F.color), lt=lum(out.text.color), cr=(Math.max(lb,lt)+.05)/(Math.min(lb,lt)+.05);
+  if(cr>=3) return out;
+  const o=out===th?merge(th,{}):out, dk=lb<.42;
+  o.text.color=dk?'#eef2f4':'#1b1f22'; o.dlg.color=dk?'#ffffff':'#0f1214'; o.nar.color=dk?mix(F.color,'#ffffff',.86):mix(F.color,'#000000',.74);
+  return o;
+}
+function autoTone0(doc,th){
   const F=th.box.fill||{}, ovAuto=th.ovl.on&&th.ovl.color==='auto', fAuto=F.on&&(F.color==='auto'||F.color==='pal'), palTx=F.on&&Themes.palText(th);
   if(th.bg.type!=='photo'||th.box.auto==='region'||!(ovAuto||fAuto||palTx)) return th;
   const B=bgSource(doc,th), W=th.page.w||1080, H=th.page.h>0?th.page.h:Math.round(W*1.25);
