@@ -1852,7 +1852,7 @@ function paneSettings(){
     on(a,'click',async()=>{ const fs=await pickFile('image/*',true); for(const f of fs){ let d=await readFile(f); if(kind==='stickers'){ const im=await loadImage(d); d=trimCanvas(toCanvas(im,1600),8).toDataURL('image/png'); } else { const im=await loadImage(d); const c=toCanvas(im,2400); d=canvasOut(c,hasAlpha(c)); } const id=await Assets.add(d,{}); Lib.add(kind,id); } paneSettings(); });
     grid.appendChild(a);
     Lib[kind].forEach(function(id){ const u=Assets.url(id); if(!u) return; const b=el('button'); b.innerHTML='<img alt="" src="'+u+'"><span class="x">'+gico('x','✕')+'</span>'; on($('.x',b),'click',()=>{ Lib.remove(kind,id); paneSettings(); }); grid.appendChild(b); });
-    const sc=el('div','lib-sc'); sc.appendChild(grid); gp.body.appendChild(sc);   /* 5줄만 보이고 그 안에서 굴린다 */
+    const sc=el('div','lib-sc'), lw=el('div','lib-wrap'); sc.appendChild(grid); lw.appendChild(sc); gp.body.appendChild(lw);   /* 한 줄 다섯 칸 · 세 줄만 보이고 그 안에서 굴린다 */
   });
   p.appendChild(gp);
 
