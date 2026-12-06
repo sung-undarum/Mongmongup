@@ -217,6 +217,13 @@ const INVIS_SEP=/^[\p{Cf}\p{M}\p{Z}⠀ㅤᅟᅠﾠ]+$/u;
 /* 빈 칸처럼 보이는 글자(점자 빈칸 · 한글 채움 글자)가 낱말 한가운데 끼어 있으면 걷는다 — 줄 하나를 비우는 데 쓴 것은 남긴다 */
 const BLANK_IN=/(?<=\S)[⠀ㅤᅟᅠﾠ]+(?=\S)/gu;
 const visSep=s=>!!s&&!INVIS_SEP.test(s);
+/* 한 낱말이 가운데서 끊긴 꼴: 한 글자 이름 + 기호 + 바로 한글(빈칸 없이) — 녹?스의 · 하?루 . 무슨 기호든 화자 구분으로 읽지 않는다 */
+function glued(line,nm,sep){
+  nm=String(nm||'').trim(); if(nm.length!==1||!/[가-힣]/.test(nm)||sep===':'||sep==='：'||BAR_LIKE.test(sep)) return false;   /* 쌍점 · 막대는 눈에 보이니 그대로 */
+  const t=String(line||'').replace(/^[\s*]+/,'');
+  return t.indexOf(nm+sep)===0&&/^\uFE0F?[가-힣]/.test(t.slice(nm.length+sep.length));
+}
+const sepOk=(line,nm,sep)=>visSep(sep)&&!glued(line,nm,sep);
 /* 글을 읽기 전에 걷는 보이지 않는 글자 (이모지를 잇는 ZWJ 는 남긴다) */
 const INVIS_RE=/[\u00ad\u034f\u180e\u200b\u200c\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]|\u200d(?!\p{Extended_Pictographic}|[\u2640\u2642\u2695\u2696\u2708\u2764])/gu;
 function okName(nm){
@@ -233,14 +240,14 @@ function learnSeps(lines,known,keep){
   known=Array.isArray(known)?known:[];
   lines.forEach(function(L){
     const m=SEP_RE.exec(L);
-    if(m&&okName(m[1])){
+    if(m&&okName(m[1])&&!glued(L,m[1],m[2])){
       const nm=m[1].trim(), s=st[m[2]]||(st[m[2]]={n:0,q:0,names:{},known:0});
       s.n++; if(/^[“"「『‘'«]/.test(m[3])) s.q++; s.names[nm]=(s.names[nm]||0)+1; if(known.length&&matchName(nm,known,true)) s.known++;
       return;
     }
     /* 이름 ⸾ 대사 — 목록 밖 특수 기호도 센다(따옴표가 있든 없든) */
     const y=SYM_SEP_NOQ.exec(L);
-    if(y&&okName(y[1])&&visSep(y[2])&&!/[다요]$/.test(y[1].trim())){
+    if(y&&okName(y[1])&&sepOk(L,y[1],y[2])&&!/[다요]$/.test(y[1].trim())){
       const nm=y[1].trim(), s=sym[y[2]]||(sym[y[2]]={n:0,q:0,names:{},known:0});
       s.n++; if(/^[“"「『‘'«]/.test(y[3])) s.q++; s.names[nm]=(s.names[nm]||0)+1; if(known.length&&matchName(nm,known,true)) s.known++;
     }
@@ -289,7 +296,7 @@ function speakerOf0(line,known,seps){
   if(m&&!NOT_A_NAME.test(m[1].trim())&&(m[2]||m[3]||/^[“"「『‘'«]/.test(m[4])||(known&&known.length&&matchName(m[1].trim(),known,true)))) return {who:m[1].trim(),rest:m[4]};
   m=SEP_RE.exec(line);
   const sp=seps||learnSeps([]);
-  if(m&&okName(m[1])&&sp.has(m[2])){
+  if(m&&okName(m[1])&&sp.has(m[2])&&!glued(line,m[1],m[2])){
     /* 따옴표 없이 막대 하나뿐인 줄(이 글에서 배운 막대가 아님): 한 낱말 이름(또는 등록된 프로필)이고 ‘~다 · ~요’ 로 끝나지 않을 때만 — 지문 속 | 를 이름으로 읽지 않게 */
     const nm=m[1].trim(), weak=sp.weak&&sp.weak.has(m[2])&&!/^[“"「『‘'«]/.test(m[3]);
     if(!weak||((!/\s/.test(nm)||(known&&known.length&&matchName(nm,known,true)))&&!/[다요]$/.test(nm))) return {who:nm,rest:m[3]};
@@ -299,10 +306,10 @@ function speakerOf0(line,known,seps){
   if(m&&okName(m[1])) return {who:m[1].trim(),rest:m[2]};
   /* 이름 ⸾ "대사" — 이름과 대사 사이의 특수 기호 */
   m=SYM_SEP_RE.exec(line);
-  if(m&&okName(m[1])&&visSep(m[2])&&!/[다요]$/.test(m[1].trim())) return {who:m[1].trim(),rest:m[3]};
+  if(m&&okName(m[1])&&sepOk(line,m[1],m[2])&&!/[다요]$/.test(m[1].trim())) return {who:m[1].trim(),rest:m[3]};
   /* 이름 ⸾ 대사(따옴표 없음) — 그 기호를 이 글에서 거듭 썼거나 · 등록된 이름이 썼거나 · 전에 배워 기억해 둔 것일 때(learnSeps 가 seps 에 넣는다) */
   m=/^\s*\**\s*([가-힣A-Za-z][^\s"“”'‘’「」『』()\[\]<>#*]{0,13}?(?:\s[가-힣A-Za-z][^\s"“”'‘’「」『』()\[\]<>#*]{0,9}?)?)\s*\**\s*([^\p{L}\p{N}\s"“”'‘’「」『』«»()\[\]{}<>（）【】*#@_.,，。、!?！？…])\uFE0F?\s*\**\s*(\S[\s\S]*)$/u.exec(line);
-  if(m&&visSep(m[2])&&sp.has(m[2])&&!(sp.weak&&sp.weak.has(m[2]))&&m[2]!==':'&&m[2]!=='：'&&okName(m[1])&&!/[다요]$/.test(m[1].trim())) return {who:m[1].trim(),rest:m[3]};
+  if(m&&sepOk(line,m[1],m[2])&&sp.has(m[2])&&!(sp.weak&&sp.weak.has(m[2]))&&m[2]!==':'&&m[2]!=='：'&&okName(m[1])&&!/[다요]$/.test(m[1].trim())) return {who:m[1].trim(),rest:m[3]};
   /* [이름] 대사 */
   m=/^\s*[\[【]\s*([^\]】\n]{1,14}?)\s*[\]】]\s*(\S[\s\S]*)$/.exec(line);
   if(m&&!NOT_A_NAME.test(m[1])&&!/ooc/i.test(m[1])) return {who:m[1].trim(),rest:m[2]};
@@ -312,7 +319,7 @@ function speakerOf0(line,known,seps){
     if(m&&matchName(m[1],known)) return {who:m[1],rest:m[2]};
     /* 등록된 프로필 이름 바로 뒤 기호 하나(무엇이든) — 따옴표가 없어도 대사 구분:  니힐 ⸾ 대사 · 니힐 ▷ 대사 · **니힐** ♡ 대사 */
     m=/^\s*\**\s*([^\s"“”'‘’「」『』()\[\]<>#*]{1,14}(?:\s[^\s"“”'‘’「」『』()\[\]<>#*]{1,8})?)\s*\**\s*([^\p{L}\p{N}\s"“”'‘’「」『』«»()\[\]{}<>（）【】*#@_.,，。、!?！？…]{1,2})\uFE0F?\s*\**\s*(\S[\s\S]*)$/u.exec(line);
-    if(m&&visSep(m[2])&&matchName(m[1],known,true)) return {who:m[1].trim(),rest:m[3]};
+    if(m&&sepOk(line,m[1],m[2])&&matchName(m[1],known,true)) return {who:m[1].trim(),rest:m[3]};
   }
   return null;
 }
