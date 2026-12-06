@@ -670,16 +670,23 @@ function setBov(key,k,v){
 }
 
 /* ---------- 테마 ---------- */
-function themeThumb(t){
+/* 테마 미리보기: 고친 설정 그대로 + 이 글에서 그 테마에 넣은 사진 · 자리 · 효과 · 판화 글 자리까지 */
+function themeThumb(t,again){
   const wrap=el('div','th');
   try{
     const th=Themes.eff(t.id);
     const d=sampleDoc(true);
-    const r=renderDoc(d,merge(th,{page:{h:th.page.h>0?th.page.h:Math.round(th.page.w*1.05)}}),{only:0,noMissing:false});
+    ['photoT','photoAdj','rgnT'].forEach(k=>{ if(S.doc[k]) d[k]=S.doc[k]; });
+    if(S.doc.mainPhoto) d.mainPhoto=S.doc.mainPhoto;
+    const th2=merge(th,{page:{h:th.page.h>0?th.page.h:Math.round(th.page.w*1.05)}});
+    const r=renderDoc(d,th2,{only:0,noMissing:false});
     const pg=r.pages[0];
     const k=150/th.page.w;
     pg.style.transform='scale('+k+')'; pg.style.transformOrigin='0 0'; pg.style.pointerEvents='none'; pg.style.position='absolute'; pg.style.left='0'; pg.style.top='0';
     wrap.appendChild(pg);
+    /* 효과 입힌 사진이 아직 덜 만들어졌으면 다 되는 대로 한 번 더 그린다 */
+    if(!again&&th.bg.type==='photo'&&themePhoto(d,t.id)&&typeof prepareAssets==='function')
+      prepareAssets(d,th2).then(()=>{ if(!wrap.isConnected) return; const n=themeThumb(t,true); wrap.replaceWith(n); }).catch(()=>{});
   }catch(e){ console.warn(e); wrap.style.background=Themes.swatch(t); }
   return wrap;
 }
