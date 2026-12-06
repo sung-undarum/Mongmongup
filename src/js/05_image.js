@@ -243,21 +243,29 @@ function measureTone(im,W,H,o){
     const i=(yy*cols+xx)*4; r+=d[i]; g+=d[i+1]; b+=d[i+2]; L+=(.2126*d[i]+.7152*d[i+1]+.0722*d[i+2])/255; n++;
   }
   const h=v=>('0'+Math.round(v/n).toString(16)).slice(-2);
-  /* 글상자 색 후보(사진 전체): 가장 어두운 색 · 가장 밝은 색(전체 화소의 1% 미만이면 그다음) + 많이 쓰인 색 4 (화소 수 차례) */
-  const Bk={}; let N=0,LA=0;
-  for(let i=0;i<d.length;i+=4){ if(d[i+3]<128) continue; const k=(d[i]>>4)<<8|(d[i+1]>>4)<<4|(d[i+2]>>4), q=Bk[k]||(Bk[k]={n:0,r:0,g:0,b:0}); q.n++; q.r+=d[i]; q.g+=d[i+1]; q.b+=d[i+2]; N++; LA+=(.2126*d[i]+.7152*d[i+1]+.0722*d[i+2])/255; }
-  const hx=v=>('0'+Math.round(v).toString(16)).slice(-2);
-  const C=Object.keys(Bk).map(k=>{ const q=Bk[k], rr=q.r/q.n, gg=q.g/q.n, bb=q.b/q.n; return {n:q.n,r:rr,g:gg,b:bb,L:.2126*rr+.7152*gg+.0722*bb,hex:'#'+hx(rr)+hx(gg)+hx(bb)}; });
+  /* 글상자 색 후보 5 (사진 전체의 명도 분포에서):
+     가장 어두운 색 · 가장 밝은 색 = 사분위 범위(IQR) 1.5 배 밖의 튀는 화소를 뺀 양 끝,
+     나머지 셋 = 명도 25% · 50% · 75% 자리. 그 자리 둘레 화소 가운데 가장 많은 색(4비트 묶음의 평균)을 쓴다 — 섞어 탁해지지 않게 */
+  const P=[]; let LA=0;
+  for(let i=0;i<d.length;i+=4){ if(d[i+3]<128) continue; const l=(.2126*d[i]+.7152*d[i+1]+.0722*d[i+2])/255; P.push({l:l,i:i}); LA+=l; }
+  const N=P.length, hx=v=>('0'+Math.round(v).toString(16)).slice(-2);
   let pal=null;
-  if(C.length){
-    const byL=C.slice().sort((a,b)=>a.L-b.L), min=N*.01;
-    const dk=byL.find(x=>x.n>=min)||byL[0], lt=byL.slice().reverse().find(x=>x.n>=min)||byL[byL.length-1];
-    const near=(a,b)=>Math.abs(a.r-b.r)+Math.abs(a.g-b.g)+Math.abs(a.b-b.b)<42;
-    const pk=[dk,lt];
-    C.sort((a,b)=>b.n-a.n).forEach(x=>{ if(pk.length<6&&!pk.some(y=>near(x,y))) pk.push(x); });
-    pal=pk.map(x=>x.hex);
+  if(N){
+    P.sort((a,b)=>a.l-b.l);
+    const at=q=>P[Math.min(N-1,Math.max(0,Math.round(q*(N-1))))].l;
+    /* 튀는 화소 빼기 — 다만 한쪽에서 1% 넘게는 빼지 않는다(어두운 바탕에 작은 밝은 피사체가 통째로 빠지지 않게) */
+    const q1=at(.25), q3=at(.75), iqr=q3-q1, loF=Math.min(q1-1.5*iqr,at(.01)), hiF=Math.max(q3+1.5*iqr,at(.99));
+    let lo=0, hi=N-1; while(lo<N-1&&P[lo].l<loF) lo++; while(hi>0&&P[hi].l>hiF) hi--;
+    if(hi<lo){ lo=0; hi=N-1; }
+    const win=Math.max(3,Math.round(N*.025));
+    const pick=(a,b)=>{ a=Math.max(lo,a); b=Math.min(hi,b); if(b<a) b=a;
+      const Bk={}; let best=null;
+      for(let j=a;j<=b;j++){ const i=P[j].i, k=(d[i]>>4)<<8|(d[i+1]>>4)<<4|(d[i+2]>>4), q=Bk[k]||(Bk[k]={n:0,r:0,g:0,b:0}); q.n++; q.r+=d[i]; q.g+=d[i+1]; q.b+=d[i+2]; if(!best||q.n>best.n) best=q; }
+      return '#'+hx(best.r/best.n)+hx(best.g/best.n)+hx(best.b/best.n); };
+    const mid=q=>{ const j=lo+Math.round(q*(hi-lo)); return pick(j-(win>>1),j+(win>>1)); };
+    pal=[pick(lo,lo+win-1),pick(hi-win+1,hi),mid(.25),mid(.5),mid(.75)];
   }
-  return {avg:'#'+h(r)+h(g)+h(b),L:L/n,La:N?LA/N:L/n,pal:pal};
+  return {avg:'#'+h(r)+h(g)+h(b),L:L/n,La:N?LA/N:L/n,pal:pal,pv:2};
 }
 Photo.tones={}; Photo.tjobs={};
 Photo.toneKey=function(src,W,H,o){ return hash(src.length+'|'+src.slice(-80))+'|'+W+'x'+H+'|'+[o.ox,o.oy,o.zoom,o.dx,o.dy].join(','); };
@@ -265,7 +273,7 @@ Photo.tone=function(src,W,H,o){
   const k=this.toneKey(src,W,H,o), self=this;
   if(k in this.tones) return this.tones[k];
   if(!this.tjobs[k]) this.tjobs[k]=PhotoDisk.get('t|'+k).then(function(hit){
-      if(hit&&hit.pal) return hit;
+      if(hit&&hit.pal&&hit.pv===2) return hit;
       return loadImage(src).then(function(im){ const t=measureTone(im,W,H,o); PhotoDisk.put('t|'+k,t,64); return t; });
     }).then(function(t){ self.tones[k]=t; delete self.tjobs[k]; if(typeof scheduleRender==='function'&&!ENV.offscreen) scheduleRender(); return t; })
     .catch(function(){ self.tones[k]=null; delete self.tjobs[k]; return null; });
