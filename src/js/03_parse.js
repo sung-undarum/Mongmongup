@@ -213,7 +213,9 @@ const SYM_SEP_NOQ=/^\s*([가-힣A-Za-z][^\s"“”'‘’「」『』()\[\]<>#*]
 const BAR_LIKE=/^[|｜Ιǀ│┃∣¦ㅣ]$/;
 /* 눈에 안 보이는 글자(폭 없는 빈칸 · 이음표 · 방향 표시 · 결합 부호)는 이름 구분 기호가 아니다 —
    붙여 온 글의 문단 첫 글자 뒤에 끼어 있으면 모든 문단 첫 글자를 화자로 읽던 것 */
-const INVIS_SEP=/^[\p{Cf}\p{M}\p{Z}]+$/u;
+const INVIS_SEP=/^[\p{Cf}\p{M}\p{Z}⠀ㅤᅟᅠﾠ]+$/u;
+/* 빈 칸처럼 보이는 글자(점자 빈칸 · 한글 채움 글자)가 낱말 한가운데 끼어 있으면 걷는다 — 줄 하나를 비우는 데 쓴 것은 남긴다 */
+const BLANK_IN=/(?<=\S)[⠀ㅤᅟᅠﾠ]+(?=\S)/gu;
 const visSep=s=>!!s&&!INVIS_SEP.test(s);
 /* 글을 읽기 전에 걷는 보이지 않는 글자 (이모지를 잇는 ZWJ 는 남긴다) */
 const INVIS_RE=/[\u00ad\u034f\u180e\u200b\u200c\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]|\u200d(?!\p{Extended_Pictographic}|[\u2640\u2642\u2695\u2696\u2708\u2764])/gu;
@@ -719,7 +721,7 @@ function parseProse(raw,opt){
 }
 function parseDoc(raw,opt){
   opt=opt||{};
-  raw=String(raw||'').replace(/\r\n?/g,'\n').replace(/ /g,' ').replace(INVIS_RE,'');
+  raw=String(raw||'').replace(/\r\n?/g,'\n').replace(/ /g,' ').replace(INVIS_RE,'').replace(BLANK_IN,'');
   if(opt.prose) return parseProse(raw,opt);   /* 줄글로 간주 */
   if(opt.fmt!=='html') raw=splitHeads(raw);
   let fmt=opt.fmt&&opt.fmt!=='auto'?opt.fmt:detectFmt(raw);
