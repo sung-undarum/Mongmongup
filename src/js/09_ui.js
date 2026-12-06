@@ -62,11 +62,52 @@ const Modal={
   }
 };
 
+/* 꾸미기 세부 요소 그림표 — 이름(라벨)의 낱말로 고른다(앞의 것이 먼저). 꾸미기 탭에서만 보인다 */
+const FLD_ICO=[
+  [/글꼴/,'<path d="M3.5 19 8.5 5h1l5 14M5.5 14h7"/><path d="M16 11.5c.9-1.2 4.4-1.2 4.4 1.3V19M20.4 15.4c-2.8-.3-4.9.3-4.9 1.9 0 1.6 2.6 2 4.9.3"/>'],
+  [/행간|줄 간격|줄 사이/,'<path d="M10 6h10M10 12h10M10 18h10"/><path d="M5 4v16M3 6.5 5 4l2 2.5M3 17.5 5 20l2-2.5"/>'],
+  [/자간|글자 사이/,'<path d="M9 5v14M15 5v14"/><path d="M2.5 12h4M17.5 12h4M4.5 10l-2 2 2 2M19.5 10l2 2-2 2"/>'],
+  [/문단 (간격|사이)|문단 띄우기|사이 간격|간격/,'<path d="M4 4.5h16M4 8.5h11M4 15.5h16M4 19.5h11"/><path d="M19 10.5v3"/>'],
+  [/들여쓰기|내어쓰기/,'<path d="M4 5h16M11 10h9M11 14h9M4 19h16M4 9.5l3.5 2.5L4 14.5"/>'],
+  [/정렬|맞춤/,'<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>'],
+  [/굵기|굵게/,'<path d="M7 4.5h6a3.6 3.6 0 0 1 0 7.2H7zM7 11.7h7a3.7 3.7 0 0 1 0 7.5H7z"/>'],
+  [/기울임/,'<path d="M10 5h8M6 19h8M14 5l-4 14"/>'],
+  [/밑줄/,'<path d="M7 4v7a5 5 0 0 0 10 0V4M5 20h14"/>'],
+  [/취소선/,'<path d="M4 12h16M16.5 7.5C15.7 6 14.1 5 12 5 9.4 5 7.5 6.4 7.5 8.4M7.5 16.5c.8 1.6 2.6 2.5 4.7 2.5 2.7 0 4.5-1.4 4.5-3.5"/>'],
+  [/크기|글자$/,'<path d="M3 18 8 5.5h1L14 18M5 13.5h7"/><path d="M15.5 18l3-8h1l3 8M16.6 15.4h4.8"/>'],
+  [/진하기|투명|불투명|흐리기/,'<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>'],
+  [/흐림|번짐/,'<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="6.5" stroke-dasharray="2 2.4"/><circle cx="12" cy="12" r="9.5" stroke-dasharray="1.5 3"/>'],
+  [/밝기/,'<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>'],
+  [/대비/,'<circle cx="12" cy="12" r="8.2"/><path d="M12 3.8a8.2 8.2 0 0 1 0 16.4z" fill="currentColor"/>'],
+  [/그라데이션|번지게/,'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 9h16M4 13.5h16M4 17.5h16" stroke-dasharray="2 2"/>'],
+  [/둥글기|모서리|둥근/,'<path d="M4 20v-8a8 8 0 0 1 8-8h8"/>'],
+  [/그림자/,'<rect x="4" y="4" width="12.5" height="12.5" rx="2"/><path d="M20 8.5V20H8.5"/>'],
+  [/테두리|선 두께|선 색|외곽선/,'<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="7.5" y="7.5" width="9" height="9" rx="1" stroke-dasharray="2 2"/>'],
+  [/여백|안쪽|가장자리|둘레/,'<rect x="3" y="3" width="18" height="18" rx="2"/><rect x="8" y="8" width="8" height="8" rx="1"/>'],
+  [/폭|너비|가로/,'<path d="M4 12h16M7 9l-3 3 3 3M17 9l3 3-3 3M3 5v14M21 5v14"/>'],
+  [/높이|세로/,'<path d="M12 4v16M9 7l3-3 3 3M9 17l3 3 3-3M5 3h14M5 21h14"/>'],
+  [/각도|회전|기울기/,'<path d="M4 20h16M4 20 15 7"/><path d="M10.5 20a6.5 6.5 0 0 0-2-4.6"/>'],
+  [/자리|위치/,'<path d="M12 21s-6.5-6.1-6.5-11a6.5 6.5 0 0 1 13 0c0 4.9-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>'],
+  [/말풍선|꼬리/,'<path d="M4.5 5.5h15v10.5H10l-5.5 4z"/>'],
+  [/따옴표|대사/,'<path d="M6 17c-1.2-3.6 0-8 4-10M14 17c-1.2-3.6 0-8 4-10"/>'],
+  [/지문|속마음/,'<path d="M12 5v14M6 8.5l12 7M18 8.5l-12 7"/>'],
+  [/프로필|프사|이름|화자|사람/,'<circle cx="12" cy="8.5" r="3.6"/><path d="M5 20a7 7 0 0 1 14 0"/>'],
+  [/서명|제작자/,'<path d="M3 17c2.5 0 3.5-9 6-9s-1 10 2 10 3-5 5-5 2 3 5 3"/>'],
+  [/제목/,'<path d="M5 5h14M12 5v14M9 19h6"/>'],
+  [/오버레이|덮개/,'<rect x="3" y="3" width="13" height="13" rx="2"/><rect x="8" y="8" width="13" height="13" rx="2" fill="currentColor" fill-opacity=".25"/>'],
+  [/사진|그림/,'<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M3 17l5-4 4 3 3-2 6 4"/>'],
+  [/무늬/,'<circle cx="7" cy="7" r="1.6"/><circle cx="17" cy="7" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="7" cy="17" r="1.6"/><circle cx="17" cy="17" r="1.6"/>'],
+  [/바탕|배경|종류/,'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 15l5-4 4 3 3-2 6 4"/>'],
+  [/시계|시각|날짜|시간/,'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'],
+  [/색/,'<path d="M12 3.5c3 3.6 6 6.9 6 10.2a6 6 0 0 1-12 0c0-3.3 3-6.6 6-10.2z"/>'],
+  [/켜기|넣기|보이기|쓰기$/,'<rect x="3" y="7" width="18" height="10" rx="5"/><circle cx="16" cy="12" r="3"/>']
+];
+function fldIco(label){ const s=String(label||''); for(let i=0;i<FLD_ICO.length;i++) if(FLD_ICO[i][0].test(s)) return FLD_ICO[i][1]; return ''; }
 const UI={
   fld:function(label,ctrl,o){
     o=o||{};
     const f=el('div','fld'+(o.stack?' stack':''));
-    if(label!=null){ const l=el('span','lb'); l.textContent=label; f.appendChild(l); }
+    if(label!=null){ const l=el('span','lb'); l.textContent=label; const ic=fldIco(label); if(ic) l.insertAdjacentHTML('afterbegin','<i class="fi" aria-hidden="true"><svg viewBox="0 0 24 24">'+ic+'</svg></i>'); f.appendChild(l); }
     const v=el('div','v'); if(ctrl) v.appendChild(ctrl); f.appendChild(v);
     if(o.hint){ const h=el('div','hint',o.hint); h.style.cssText='flex-basis:100%;margin-top:2px'; f.style.flexWrap='wrap'; f.appendChild(h); }
     return f;

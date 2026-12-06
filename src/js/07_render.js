@@ -280,8 +280,15 @@ function bgSource(doc,th,pi){
 }
 /* 사진 배경: 오버레이 색을 ‘자동’으로 두면 사진의 평균색 · 밝기를 보고
    어두운 사진엔 깊은 색 + 밝은 글자, 밝은 사진엔 옅은 색 + 어두운 글자 */
+/* 사진 배경의 글상자 색 후보 6 (사진을 읽은 뒤) */
+function photoPal(doc,th){
+  if(!th||th.bg.type!=='photo') return null;
+  const B=bgSource(doc,th); if(!B.src) return null;
+  const W=th.page.w||1080, H=th.page.h>0?th.page.h:Math.round(W*1.25);
+  const t=Photo.tone(B.src,W,H,B.o); return t&&t.pal||null;
+}
 function autoTone(doc,th){
-  const F=th.box.fill||{}, ovAuto=th.ovl.on&&th.ovl.color==='auto', fAuto=F.on&&F.color==='auto';
+  const F=th.box.fill||{}, ovAuto=th.ovl.on&&th.ovl.color==='auto', fAuto=F.on&&(F.color==='auto'||F.color==='pal');
   if(th.bg.type!=='photo'||th.box.auto==='region'||!(ovAuto||fAuto)) return th;
   const B=bgSource(doc,th), W=th.page.w||1080, H=th.page.h>0?th.page.h:Math.round(W*1.25);
   const t=B.src?Photo.tone(B.src,W,H,B.o):null;
@@ -289,7 +296,9 @@ function autoTone(doc,th){
   const dark=L<.52;
   const ov=dark?mix(avg,'#000000',.74):mix(avg,'#ffffff',.8);
   const out=merge(th,ovAuto?{ovl:{color:ov}}:{});
-  if(fAuto) out.box.fill.color=dark?mix(avg,'#000000',.8):mix(avg,'#ffffff',.86);
+  /* pal: 사진이 밝으면 사진의 가장 어두운 색, 어두우면 가장 밝은 색 */
+  if(fAuto) out.box.fill.color=F.color==='pal'&&t&&t.pal?((t.La!=null?t.La:L)>=.5?t.pal[0]:t.pal[1]):dark?mix(avg,'#000000',.8):mix(avg,'#ffffff',.86);
+  if(((Themes.ov[th.id]||{}).text||{}).color) return out;   /* 글자 색을 직접 골랐으면 그대로 */
   /* 글자는 바로 밑에 깔린 것(진한 글상자 바탕, 아니면 오버레이)에 맞춘다 */
   const under=F.on&&+F.op>=.5?out.box.fill.color:ovAuto?ov:null;
   if(under&&under!=='auto'){

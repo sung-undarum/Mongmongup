@@ -1819,6 +1819,21 @@ function wireStage(){
   on(document,'pointerdown',e=>{ if(MarkBar.el&&!(e.target.closest&&e.target.closest('.mkbar,.cpick'))) MarkBar.hide(); },true);
   on(vp,'scroll',()=>{ if(MarkBar.el&&!Picker.el||MarkBar.el&&Picker.el&&Picker.el.hidden) MarkBar.hide(); },{passive:true});
   /* 이름(또는 프사)을 누르면 그 캐릭터 프사를 빼고 / 다시 넣는다 — 두 번 누르기와 헷갈리지 않게 잠깐 기다린다 */
+  /* 글 위에 얹은 제목: 한 번 누를 때마다 정렬 왼쪽 → 가운데 → 오른쪽 (두 번 누르기 = 제목 고치기와 헷갈리지 않게 잠깐 기다린다) */
+  let ttlTap=0;
+  on(host,'click',function(e){
+    if(S.ui.mark||S.ui.split||!Preview.page) return;
+    clearTimeout(ttlTap); if(e.detail>1) return;
+    const th=TH(); if(!th.title.show||th.title.pos!=='flow'||!titleHit(e.clientX,e.clientY)) return;
+    const pg=pageHit(e.clientX,e.clientY); if(pg&&pg.closest&&pg.closest('[data-inl]')) return;
+    if(Date.now()-holdWho<900) return;
+    const sel=getSelection(); if(sel&&!sel.isCollapsed) return;
+    ttlTap=setTimeout(()=>{
+      const A=['left','center','right'], i=(A.indexOf(TH().title.align||'left')+1)%3;
+      setOv('title.align',A[i]); refreshPanes(['style']); if(typeof signBoxRefresh==='function') signBoxRefresh();
+      toast('제목 '+['왼쪽','가운데','오른쪽'][i]+' 정렬');
+    },260);
+  });
   on(host,'click',function(e){
     if(S.ui.mark||S.ui.split||!Preview.page) return;
     const wh=e.target.closest('[data-who]'); if(!wh||!Preview.page.contains(wh)) return;
@@ -1951,6 +1966,16 @@ function sizePop(anchor,up){
       onInput:v=>setOv('text.size',v,true),
       onChange:v=>{ setOv('text.size',v); after(); const b=$('#toolDock .tb[data-pop="size"]'); if(b) b.title='글자 크기 — '+v+'px'; }}));
     p.appendChild(r2);
+    /* 글자 색: 고르면 본문 · 대사 · 지문 모두 이 색, 자동이면 테마(사진 테마는 사진 따라) */
+    const own=((Themes.ov[S.doc.theme]||{}).text||{}).color, cur=TH().text.color;
+    const r3=el('div','pop-row'); r3.appendChild(el('span','pop-l','글자 색'));
+    const dot=el('button','pop-cdot'+(own?' on':'')); dot.style.background=cur; dot.title='글자 색 고르기'; dot.setAttribute('aria-label','글자 색 고르기');
+    const au=el('button','pop-auto'+(own?'':' on'),'자동'); au.title='테마 · 사진에 맞춘 글자 색으로 되돌리기';
+    on(dot,'click',()=>Picker.open({value:cur,anchor:dot,onInput:v=>{ dot.style.background=v; dot.classList.add('on'); au.classList.remove('on');
+      Themes.setOv(S.doc.theme,'dlg.color',''); Themes.setOv(S.doc.theme,'nar.color',''); setOv('text.color',v,true); }}));
+    on(au,'click',()=>{ Themes.setOv(S.doc.theme,'dlg.color',undefined); Themes.setOv(S.doc.theme,'nar.color',undefined); setOv('text.color',undefined); after();
+      au.classList.add('on'); dot.classList.remove('on'); setTimeout(()=>{ dot.style.background=TH().text.color; },60); });
+    r3.appendChild(dot); r3.appendChild(au); p.appendChild(r3);
   });
 }
 /* 문단: 정렬 · 자간 · 행간 (꾸미기 → 글자 와 같은 값) */
