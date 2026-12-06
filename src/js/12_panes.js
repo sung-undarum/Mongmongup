@@ -954,14 +954,14 @@ function bgBar(){
     /* 사진에서 뽑은 색 5: 가장 어두운 · 가장 밝은(튀는 화소 뺀 양 끝) · 명도 25% · 50% · 75% — 앞의 동그라미는 ‘밝은 사진엔 가장 어두운 색, 어두운 사진엔 가장 밝은 색’ */
     if(pal) grp('pal','사진 색',()=>{
       ch('linear-gradient(135deg,'+pal[0]+' 50%,'+pal[1]+' 50%)','사진 밝기 따라 — 밝은 사진엔 가장 어두운 색, 어두운 사진엔 가장 밝은 색',()=>applyBoxFill('pal'),F.on&&F.color==='pal','auto pal');
-      pal.forEach((c,i)=>ch(c,i===0?'사진에서 가장 어두운 색':i===1?'사진에서 가장 밝은 색':'사진 명도 '+[25,50,75][i-2]+'% 자리 색',()=>applyBoxFill(c),F.on&&lc0(F.color)===c,'pal'));
-    },F.on&&F.color==='pal'?'linear-gradient(135deg,'+pal[0]+' 50%,'+pal[1]+' 50%)':F.on&&pal.indexOf(lc0(F.color))>=0?lc0(F.color):'');
+      pal.forEach((c,i)=>ch(c,(i===0?'사진에서 가장 어두운 색':i===1?'사진에서 가장 밝은 색':'사진 명도 '+[25,50,75][i-2]+'% 자리 색')+' — 사진을 바꾸면 새 사진의 같은 자리 색으로',()=>applyBoxFill('pal:'+i),F.on&&(F.color==='pal:'+i||lc0(F.color)===c),'pal'));
+    },F.on&&F.color==='pal'?'linear-gradient(135deg,'+pal[0]+' 50%,'+pal[1]+' 50%)':F.on&&/^pal:\d$/.test(F.color||'')?pal[+F.color.slice(4)]||'':F.on&&pal.indexOf(lc0(F.color))>=0?lc0(F.color):'');
     grp('base','기본',()=>{
       ch('','글상자 바탕 끄기',()=>applyBoxFill(null),!F.on,'off');
       ch('linear-gradient(135deg,#e6e6e6 50%,#2a2a2a 50%)','사진 따라 자동',()=>applyBoxFill('auto'),F.on&&F.color==='auto','auto');
       (gray?OVL_GRAYS:OVL_PRESETS).forEach(p=>ch(p[0],p[1],()=>applyBoxFill(p[0]),F.on&&lc0(F.color)===p[0]));
       if(!gray){ const c=ch('','직접 고르기',()=>Picker.open({value:F.color&&F.color!=='auto'?F.color:'#ffffff',anchor:c,onInput:applyBoxFill}),false,'free'); }
-    },!F.on?'linear-gradient(135deg,transparent 44%,#e5484d 44% 56%,transparent 56%),#eee':F.color==='auto'?'linear-gradient(135deg,#e6e6e6 50%,#2a2a2a 50%)':F.color!=='pal'&&!(pal&&pal.indexOf(lc0(F.color))>=0)?F.color:'');
+    },!F.on?'linear-gradient(135deg,transparent 44%,#e5484d 44% 56%,transparent 56%),#eee':F.color==='auto'?'linear-gradient(135deg,#e6e6e6 50%,#2a2a2a 50%)':F.color!=='pal'&&!/^pal:/.test(F.color||'')&&!(pal&&pal.indexOf(lc0(F.color))>=0)?F.color:'');
     if(F.on){
       pill.appendChild(el('span','lbl','진하기'));
       pill.appendChild(UI.slider({min:0,max:1,step:.01,value:F.op==null?.88:F.op,noSteps:true,onInput:v=>setOv('box.fill.op',v,true),onChange:v=>setOv('box.fill.op',v)}));
@@ -1156,8 +1156,9 @@ function applyBoxFill(c){
   set('box.fill.on',true); set('box.fill.color',c);
   if(!(th.box.fill&&th.box.fill.op>.05)) set('box.fill.op',.85);
   const palTx=Themes.palText(th);   /* 사진 배경 3: 글자 색은 언제나 사진 색에서(글상자와 명도 반대) */
-  if(c==='auto'||c==='pal'||palTx){ set('text.color',undefined); set('dlg.color',undefined); set('nar.color',undefined); }   /* 글자 색도 사진 따라 */
-  if(c!=='auto'&&c!=='pal'&&!palTx&&th.box.auto!=='region'){
+  const isPal=c==='pal'||/^pal:\d$/.test(c);
+  if(c==='auto'||isPal||palTx){ set('text.color',undefined); set('dlg.color',undefined); set('nar.color',undefined); }   /* 글자 색도 사진 따라 */
+  if(c!=='auto'&&!isPal&&!palTx&&th.box.auto!=='region'){
     const dark=lum(c)<.4;
     set('text.color',dark?'#e9f0f2':'#1b252a'); set('dlg.color',dark?'#ffffff':'#0f171b'); set('nar.color',dark?mix(c,'#ffffff',.85):mix(c,'#000000',.72));
   }
