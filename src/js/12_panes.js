@@ -950,7 +950,7 @@ function bgBar(){
       g.appendChild(hd); pill.appendChild(g);
       if(!shut){ dst=g; build(); dst=pill; }
     };
-    const pal=photoPal(S.doc,th);
+    const pal=photoPal(S.doc,th,S.page);   /* 나눈 장이면 지금 장의 사진 색 */
     /* 사진에서 뽑은 색 5: 가장 어두운 · 가장 밝은(튀는 화소 뺀 양 끝) · 명도 25% · 50% · 75% — 앞의 동그라미는 ‘밝은 사진엔 가장 어두운 색, 어두운 사진엔 가장 밝은 색’ */
     if(pal) grp('pal','사진 색',()=>{
       ch('linear-gradient(135deg,'+pal[0]+' 50%,'+pal[1]+' 50%)','사진 밝기 따라 — 밝은 사진엔 가장 어두운 색, 어두운 사진엔 가장 밝은 색',()=>applyBoxFill('pal'),F.on&&F.color==='pal','auto pal');
