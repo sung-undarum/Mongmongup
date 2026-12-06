@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.26-ded811d0 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.26-85e75ac7 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.26-ded811d0';
+const VERSION='1.13.26-85e75ac7';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -806,6 +806,12 @@ const SYM_SEP_RE=/^\s*([가-힣A-Za-z][^\s"“”'‘’「」『』()\[\]<>#*]{
 const SYM_SEP_NOQ=/^\s*([가-힣A-Za-z][^\s"“”'‘’「」『』()\[\]<>#*]{0,13}?(?:\s[가-힣A-Za-z][^\s"“”'‘’「」『』()\[\]<>#*]{0,9}?)?)\s*([^\p{L}\p{N}\s"“”'‘’「」『』«»()\[\]{}<>（）【】*#@_.,，。、!?！？…~\-–—])\uFE0F?\s*(\S[\s\S]*)$/u;
 /* 막대 모양 글자는 모두 | 로 본다 (그리스 Ι · 세로줄 · 한글 ㅣ 등) */
 const BAR_LIKE=/^[|｜Ιǀ│┃∣¦ㅣ]$/;
+/* 눈에 안 보이는 글자(폭 없는 빈칸 · 이음표 · 방향 표시 · 결합 부호)는 이름 구분 기호가 아니다 —
+   붙여 온 글의 문단 첫 글자 뒤에 끼어 있으면 모든 문단 첫 글자를 화자로 읽던 것 */
+const INVIS_SEP=/^[\p{Cf}\p{M}\p{Z}]+$/u;
+const visSep=s=>!!s&&!INVIS_SEP.test(s);
+/* 글을 읽기 전에 걷는 보이지 않는 글자 (이모지를 잇는 ZWJ 는 남긴다) */
+const INVIS_RE=/[\u00ad\u034f\u180e\u200b\u200c\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]|\u200d(?!\p{Extended_Pictographic}|[\u2640\u2642\u2695\u2696\u2708\u2764])/gu;
 function okName(nm){
   nm=String(nm||'').trim();
   return nm.length>=1&&nm.length<=14&&nm.split(/\s+/).length<=2&&!NOT_A_NAME.test(nm)&&!/^https?$/i.test(nm)&&!/^\d+$/.test(nm);
@@ -827,13 +833,13 @@ function learnSeps(lines,known,keep){
     }
     /* 이름 ⸾ 대사 — 목록 밖 특수 기호도 센다(따옴표가 있든 없든) */
     const y=SYM_SEP_NOQ.exec(L);
-    if(y&&okName(y[1])&&!/[다요]$/.test(y[1].trim())){
+    if(y&&okName(y[1])&&visSep(y[2])&&!/[다요]$/.test(y[1].trim())){
       const nm=y[1].trim(), s=sym[y[2]]||(sym[y[2]]={n:0,q:0,names:{},known:0});
       s.n++; if(/^[“"「『‘'«]/.test(y[3])) s.q++; s.names[nm]=(s.names[nm]||0)+1; if(known.length&&matchName(nm,known,true)) s.known++;
     }
   });
   const ok=new Set([':','：']);
-  const kept=new Set((keep||[]).filter(s=>typeof s==='string'&&s)), fresh=[];
+  const kept=new Set((keep||[]).filter(s=>typeof s==='string'&&visSep(s))), fresh=[];
   kept.forEach(s=>ok.add(s));
   const rep=s=>{ const c=Object.keys(s.names).map(k=>s.names[k]); return s.n>=2&&(c.some(x=>x>=2)||c.length>=2); };
   /* 목록 밖 기호: 따옴표 대사가 뒤따랐거나 · 같은 글에서 거듭 쓰거나(이름 반복 · 이름 여럿) · 등록된 이름이 쓰면 인정.
@@ -886,10 +892,10 @@ function speakerOf0(line,known,seps){
   if(m&&okName(m[1])) return {who:m[1].trim(),rest:m[2]};
   /* 이름 ⸾ "대사" — 이름과 대사 사이의 특수 기호 */
   m=SYM_SEP_RE.exec(line);
-  if(m&&okName(m[1])&&!/[다요]$/.test(m[1].trim())) return {who:m[1].trim(),rest:m[3]};
+  if(m&&okName(m[1])&&visSep(m[2])&&!/[다요]$/.test(m[1].trim())) return {who:m[1].trim(),rest:m[3]};
   /* 이름 ⸾ 대사(따옴표 없음) — 그 기호를 이 글에서 거듭 썼거나 · 등록된 이름이 썼거나 · 전에 배워 기억해 둔 것일 때(learnSeps 가 seps 에 넣는다) */
   m=/^\s*\**\s*([가-힣A-Za-z][^\s"“”'‘’「」『』()\[\]<>#*]{0,13}?(?:\s[가-힣A-Za-z][^\s"“”'‘’「」『』()\[\]<>#*]{0,9}?)?)\s*\**\s*([^\p{L}\p{N}\s"“”'‘’「」『』«»()\[\]{}<>（）【】*#@_.,，。、!?！？…])\uFE0F?\s*\**\s*(\S[\s\S]*)$/u.exec(line);
-  if(m&&sp.has(m[2])&&!(sp.weak&&sp.weak.has(m[2]))&&m[2]!==':'&&m[2]!=='：'&&okName(m[1])&&!/[다요]$/.test(m[1].trim())) return {who:m[1].trim(),rest:m[3]};
+  if(m&&visSep(m[2])&&sp.has(m[2])&&!(sp.weak&&sp.weak.has(m[2]))&&m[2]!==':'&&m[2]!=='：'&&okName(m[1])&&!/[다요]$/.test(m[1].trim())) return {who:m[1].trim(),rest:m[3]};
   /* [이름] 대사 */
   m=/^\s*[\[【]\s*([^\]】\n]{1,14}?)\s*[\]】]\s*(\S[\s\S]*)$/.exec(line);
   if(m&&!NOT_A_NAME.test(m[1])&&!/ooc/i.test(m[1])) return {who:m[1].trim(),rest:m[2]};
@@ -899,7 +905,7 @@ function speakerOf0(line,known,seps){
     if(m&&matchName(m[1],known)) return {who:m[1],rest:m[2]};
     /* 등록된 프로필 이름 바로 뒤 기호 하나(무엇이든) — 따옴표가 없어도 대사 구분:  니힐 ⸾ 대사 · 니힐 ▷ 대사 · **니힐** ♡ 대사 */
     m=/^\s*\**\s*([^\s"“”'‘’「」『』()\[\]<>#*]{1,14}(?:\s[^\s"“”'‘’「」『』()\[\]<>#*]{1,8})?)\s*\**\s*([^\p{L}\p{N}\s"“”'‘’「」『』«»()\[\]{}<>（）【】*#@_.,，。、!?！？…]{1,2})\uFE0F?\s*\**\s*(\S[\s\S]*)$/u.exec(line);
-    if(m&&matchName(m[1],known,true)) return {who:m[1].trim(),rest:m[3]};
+    if(m&&visSep(m[2])&&matchName(m[1],known,true)) return {who:m[1].trim(),rest:m[3]};
   }
   return null;
 }
@@ -1308,7 +1314,7 @@ function parseProse(raw,opt){
 }
 function parseDoc(raw,opt){
   opt=opt||{};
-  raw=String(raw||'').replace(/\r\n?/g,'\n').replace(/ /g,' ');
+  raw=String(raw||'').replace(/\r\n?/g,'\n').replace(/ /g,' ').replace(INVIS_RE,'');
   if(opt.prose) return parseProse(raw,opt);   /* 줄글로 간주 */
   if(opt.fmt!=='html') raw=splitHeads(raw);
   let fmt=opt.fmt&&opt.fmt!=='auto'?opt.fmt:detectFmt(raw);
@@ -4787,7 +4793,7 @@ const Set_={
 /* 예시로 배운 읽는 방법(설정에 남아 기기끼리 같이 간다) — 이미지 발췌 · 텍스트 발췌 둘 다 읽는다 */
 function readRules(){ try{ const L=Settings.parse&&Settings.parse.rules; return Array.isArray(L)?L.filter(r=>r&&r.head):[]; }catch(e){ return []; } }
 /* 글에서 배워 기억해 둔 이름 구분 기호(따옴표 대사가 뒤따른 적이 있는 것) — 다음 글에서도 처음부터 */
-function readSeps(){ try{ const L=Settings.parse&&Settings.parse.seps; return Array.isArray(L)?L.filter(s=>typeof s==='string'&&s&&s.length<=2):[]; }catch(e){ return []; } }
+function readSeps(){ try{ const L=Settings.parse&&Settings.parse.seps; return Array.isArray(L)?L.filter(s=>typeof s==='string'&&s&&s.length<=2&&!/^[\p{Cf}\p{M}\p{Z}]+$/u.test(s)):[]; }catch(e){ return []; } }
 function rememberSeps(add){
   const L=readSeps(), n=(add||[]).filter(s=>typeof s==='string'&&s&&s.length<=2&&L.indexOf(s)<0);
   if(!n.length||(typeof ENV!=='undefined'&&ENV.offscreen)) return false;
