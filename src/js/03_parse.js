@@ -217,9 +217,10 @@ const INVIS_SEP=/^[\p{Cf}\p{M}\p{Z}⠀ㅤᅟᅠﾠ]+$/u;
 /* 빈 칸처럼 보이는 글자(점자 빈칸 · 한글 채움 글자)가 낱말 한가운데 끼어 있으면 걷는다 — 줄 하나를 비우는 데 쓴 것은 남긴다 */
 const BLANK_IN=/(?<=\S)[⠀ㅤᅟᅠﾠ]+(?=\S)/gu;
 const visSep=s=>!!s&&!INVIS_SEP.test(s);
-/* 한 낱말이 가운데서 끊긴 꼴: 한 글자 이름 + 기호 + 바로 한글(빈칸 없이) — 녹?스의 · 하?루 . 무슨 기호든 화자 구분으로 읽지 않는다 */
+/* 한 낱말이 가운데서 끊긴 꼴: 한 글자 이름 + 문장부호 + 바로 한글(빈칸 없이) — 녹?스의 · 하·루 . 화자 구분으로 읽지 않는다 */
 function glued(line,nm,sep){
-  nm=String(nm||'').trim(); if(nm.length!==1||!/[가-힣]/.test(nm)||sep===':'||sep==='：'||BAR_LIKE.test(sep)) return false;   /* 쌍점 · 막대는 눈에 보이니 그대로 */
+  nm=String(nm||'').trim(); if(nm.length!==1||!/[가-힣]/.test(nm)||sep===':'||sep==='：'||BAR_LIKE.test(sep)) return false;   /* 쌍점 · 막대는 이름 구분 그대로 */
+  if(!/^\p{P}+$/u.test(sep)) return false;   /* 기호(♡ ▷ ★ …)는 붙어 있어도 이름 구분 — 문장부호(? . , … · 등)만 끊긴 낱말로 본다 */
   const t=String(line||'').replace(/^[\s*]+/,'');
   return t.indexOf(nm+sep)===0&&/^\uFE0F?[가-힣]/.test(t.slice(nm.length+sep.length));
 }
