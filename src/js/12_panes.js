@@ -930,17 +930,30 @@ function bgBar(){
   }
   if(S.ui.bgOpen==='box'&&hasFill){
     const F=th.box.fill||{}, lc0=s=>String(s||'').toLowerCase();
-    const ch=function(bg,title,fn,onx,cls){ const c=el('button','bgc'+(onx?' on':'')+(cls?' '+cls:'')); c.title=title; c.setAttribute('aria-label',title); if(bg) c.style.background=bg; on(c,'click',fn); pill.appendChild(c); return c; };
-    ch('','글상자 바탕 끄기',()=>applyBoxFill(null),!F.on,'off');
-    ch('linear-gradient(135deg,#e6e6e6 50%,#2a2a2a 50%)','사진 따라 자동',()=>applyBoxFill('auto'),F.on&&F.color==='auto','auto');
-    /* 사진에서 뽑은 색 6: 가장 어두운 · 가장 밝은 · 많이 쓰인 4 — 앞의 동그라미는 ‘밝은 사진엔 가장 어두운 색, 어두운 사진엔 가장 밝은 색’ */
+    let dst=pill;
+    const ch=function(bg,title,fn,onx,cls){ const c=el('button','bgc'+(onx?' on':'')+(cls?' '+cls:'')); c.title=title; c.setAttribute('aria-label',title); if(bg) c.style.background=bg; on(c,'click',fn); dst.appendChild(c); return c; };
+    /* 색 묶음: 머리를 누르면 접고 편다(기억함) */
+    S.ui.boxGrp=S.ui.boxGrp||{};
+    const grp=function(key,name,build){
+      const shut=!!S.ui.boxGrp[key], g=el('div','bgc-grp'), hd=el('button','bgc-hd'+(shut?' shut':''));
+      hd.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>'; hd.appendChild(document.createTextNode(name));
+      hd.setAttribute('aria-expanded',shut?'false':'true');
+      on(hd,'click',()=>{ S.ui.boxGrp[key]=!S.ui.boxGrp[key]; bgBar(); });
+      g.appendChild(hd); pill.appendChild(g);
+      if(!shut){ dst=g; build(); dst=pill; }
+    };
     const pal=photoPal(S.doc,th);
-    if(pal){
+    /* 사진에서 뽑은 색 6: 가장 어두운 · 가장 밝은 · 많이 쓰인 4 — 앞의 동그라미는 ‘밝은 사진엔 가장 어두운 색, 어두운 사진엔 가장 밝은 색’ */
+    if(pal) grp('pal','사진 색',()=>{
       ch('linear-gradient(135deg,'+pal[0]+' 50%,'+pal[1]+' 50%)','사진 밝기 따라 — 밝은 사진엔 가장 어두운 색, 어두운 사진엔 가장 밝은 색',()=>applyBoxFill('pal'),F.on&&F.color==='pal','auto pal');
       pal.forEach((c,i)=>ch(c,i===0?'사진에서 가장 어두운 색':i===1?'사진에서 가장 밝은 색':'사진에 많이 쓰인 색 '+(i-1),()=>applyBoxFill(c),F.on&&lc0(F.color)===c,'pal'));
-    }
-    (gray?OVL_GRAYS:OVL_PRESETS).forEach(p=>ch(p[0],p[1],()=>applyBoxFill(p[0]),F.on&&lc0(F.color)===p[0]));
-    if(!gray){ const c=ch('','직접 고르기',()=>Picker.open({value:F.color&&F.color!=='auto'?F.color:'#ffffff',anchor:c,onInput:applyBoxFill}),false,'free'); }
+    });
+    grp('base','기본',()=>{
+      ch('','글상자 바탕 끄기',()=>applyBoxFill(null),!F.on,'off');
+      ch('linear-gradient(135deg,#e6e6e6 50%,#2a2a2a 50%)','사진 따라 자동',()=>applyBoxFill('auto'),F.on&&F.color==='auto','auto');
+      (gray?OVL_GRAYS:OVL_PRESETS).forEach(p=>ch(p[0],p[1],()=>applyBoxFill(p[0]),F.on&&lc0(F.color)===p[0]));
+      if(!gray){ const c=ch('','직접 고르기',()=>Picker.open({value:F.color&&F.color!=='auto'?F.color:'#ffffff',anchor:c,onInput:applyBoxFill}),false,'free'); }
+    });
     if(F.on){
       pill.appendChild(el('span','lbl','진하기'));
       pill.appendChild(UI.slider({min:0,max:1,step:.01,value:F.op==null?.88:F.op,noSteps:true,onInput:v=>setOv('box.fill.op',v,true),onChange:v=>setOv('box.fill.op',v)}));
@@ -1134,8 +1147,9 @@ function applyBoxFill(c){
   if(!c){ set('box.fill.on',false); themeCommit(); return; }
   set('box.fill.on',true); set('box.fill.color',c);
   if(!(th.box.fill&&th.box.fill.op>.05)) set('box.fill.op',.85);
-  if(c==='auto'||c==='pal'){ set('text.color',undefined); set('dlg.color',undefined); set('nar.color',undefined); }   /* 글자 색도 사진 따라 */
-  if(c!=='auto'&&c!=='pal'&&th.box.auto!=='region'){
+  const palTx=Themes.palText(th);   /* 사진 배경 3: 글자 색은 언제나 사진 색에서(글상자와 명도 반대) */
+  if(c==='auto'||c==='pal'||palTx){ set('text.color',undefined); set('dlg.color',undefined); set('nar.color',undefined); }   /* 글자 색도 사진 따라 */
+  if(c!=='auto'&&c!=='pal'&&!palTx&&th.box.auto!=='region'){
     const dark=lum(c)<.4;
     set('text.color',dark?'#e9f0f2':'#1b252a'); set('dlg.color',dark?'#ffffff':'#0f171b'); set('nar.color',dark?mix(c,'#ffffff',.85):mix(c,'#000000',.72));
   }

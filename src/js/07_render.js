@@ -288,8 +288,8 @@ function photoPal(doc,th){
   const t=Photo.tone(B.src,W,H,B.o); return t&&t.pal||null;
 }
 function autoTone(doc,th){
-  const F=th.box.fill||{}, ovAuto=th.ovl.on&&th.ovl.color==='auto', fAuto=F.on&&(F.color==='auto'||F.color==='pal');
-  if(th.bg.type!=='photo'||th.box.auto==='region'||!(ovAuto||fAuto)) return th;
+  const F=th.box.fill||{}, ovAuto=th.ovl.on&&th.ovl.color==='auto', fAuto=F.on&&(F.color==='auto'||F.color==='pal'), palTx=F.on&&Themes.palText(th);
+  if(th.bg.type!=='photo'||th.box.auto==='region'||!(ovAuto||fAuto||palTx)) return th;
   const B=bgSource(doc,th), W=th.page.w||1080, H=th.page.h>0?th.page.h:Math.round(W*1.25);
   const t=B.src?Photo.tone(B.src,W,H,B.o):null;
   const avg=t?t.avg:mix(th.sample.a,th.sample.b,.5), L=t?t.L:lum(avg);
@@ -301,6 +301,12 @@ function autoTone(doc,th){
   if(((Themes.ov[th.id]||{}).text||{}).color) return out;   /* 글자 색을 직접 골랐으면 그대로 */
   /* 글자는 바로 밑에 깔린 것(진한 글상자 바탕, 아니면 오버레이)에 맞춘다 */
   const under=F.on&&+F.op>=.5?out.box.fill.color:ovAuto?ov:null;
+  /* 사진 색 글상자(사진 배경 3): 글자도 사진 색 — 글상자가 밝으면 사진의 가장 어두운 색, 어두우면 가장 밝은 색 */
+  if((palTx||F.color==='pal')&&t&&t.pal&&under&&under!=='auto'){
+    const dk=lum(under)<.5, tc=dk?t.pal[1]:t.pal[0];
+    out.text.color=tc; out.dlg.color=tc; out.nar.color=mix(tc,under,.12);
+    return out;
+  }
   if(under&&under!=='auto'){
     const dk=lum(under)<.42;
     out.text.color=dk?'#eef2f4':'#1b1f22';
