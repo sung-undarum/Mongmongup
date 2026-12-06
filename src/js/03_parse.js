@@ -158,7 +158,8 @@ function segment(text,mode,opt){
   const segs=[];
   function pushPlain(s,base){
     if(!s) return;
-    const qs=quoteSpans(s,thought); let c=0;
+    /* 글 속 HTML 태그(<span style="…">)의 따옴표는 대사 따옴표로 보지 않는다 — 길이는 그대로 두고 가려서 찾기 */
+    const qs=quoteSpans(s.indexOf('<')<0?s:s.replace(/<\/?[a-zA-Z][^<>]*>/g,m=>m.replace(/["'“”‘’「」『』]/g,'\u0001')),thought); let c=0;
     qs.forEach(function(q){
       if(q[0]>c) segs.push({k:base,s:s.slice(c,q[0])});
       segs.push({k:q[2],s:s.slice(q[0],q[1])}); c=q[1];
@@ -311,7 +312,8 @@ function speakerOf0(line,known,seps){
 function scriptMix(t){
   t=String(t||'').replace(/<[^>]+>/g,'');
   const ko=(t.match(/[가-힣]/g)||[]).length;
-  const fo=(t.match(/[A-Za-zÀ-ÖØ-öø-ÿĀ-ž\u0400-\u04FF\u3040-\u30FF\u4E00-\u9FFF]/g)||[]).length;
+  /* 외국어 = 한글이 아닌 모든 글자 (라틴 · 그리스 · 키릴 · 히브리 · 아랍 · 가나 · 한자 · 태국 …) */
+  const fo=(t.match(/(?![\p{Script=Hangul}])\p{L}/gu)||[]).length;
   return {ko:ko,fo:fo,foreign:fo>=3&&ko/(ko+fo)<.15,korean:ko>=2&&ko/(ko+fo)>.5};
 }
 /* 괄호 · 따옴표로 감싼 해석 줄 — 이 꼴이면 짧은 외국어(嗯…… · Hm.) · 짧은 해석(응……)도 뜻풀이로 본다 */
@@ -568,7 +570,10 @@ function hasLab(s){ return LB_ANY.some(r=>r.test(s)); }
 function isTimeish(s){ return /\d{1,2}\s*[:：]\s*\d{2}/.test(s)||/(오전|오후|AM|PM)\s*\d/i.test(s); }
 function isDateish(s){ return /\d{1,2}\s*[\/.\-]\s*\d{1,2}/.test(s)||/\d{1,2}\s*월\s*\d{1,2}/.test(s)||/\d{4}\s*[.\-\/]\s*\d{1,2}/.test(s)||/\d{1,2}\s*월/.test(s); }
 function isWhenish(s){ return isTimeish(s)||isDateish(s); }
-function headInner(L){ const m=/^\s*<\s*([^<>]*?)\s*>\s*$/.exec(String(L==null?'':L)); return m?m[1]:null; }
+/* 머리줄 <이름 / 시간 …> — 글 속 HTML 태그(<span style="…"> 등)는 머리줄이 아님 (줄이 갈려 줄 간격이 튀었다) */
+const HTML_TAG_RE=/^\/?\s*([a-zA-Z][\w-]*)(\s+[\w:-]+(\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+))?)*\s*\/?$/;
+const HTML_TAG_OK=/^(b|strong|i|em|u|s|del|strike|small|big|sub|sup|mark|br|span|font|ruby|rt|rp|div|p|a|img|hr|h[1-6]|ul|ol|li|table|tr|td|th|tbody|thead|blockquote|pre|code|details|summary|section|article|header|footer|figure|figcaption|center|q|abbr|cite|label|wbr|ins)$/i;
+function headInner(L){ const m=/^\s*<\s*([^<>]*?)\s*>\s*$/.exec(String(L==null?'':L)); if(!m) return null; const t=HTML_TAG_RE.exec(m[1]); if(t&&HTML_TAG_OK.test(t[1])) return null; return m[1]; }
 function headFields(inner){
   const raw=String(inner==null?'':inner).split('/'), out=[raw[0]];
   for(let i=1;i<raw.length;i++){

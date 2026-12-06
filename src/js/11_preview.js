@@ -1346,7 +1346,7 @@ function openProfile(name,raw){
     av.style.borderRadius=({circle:'50%',round:'28%',square:'8px'})[d.shape||th.sp.shape]||'50%';
   };
   const btns=el('div','prof-btns');
-  const ch=UI.btn(ico('img')+'사진 바꾸기',async()=>{ let src='',k=null; const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,title:(d.name||'캐릭터')+' 프로필 사진',guide:avGuide(d.shape||th.sp.shape),onSource:(x,kk)=>{ src=x; k=kk; }}); if(id){ avAdd(d,id,src,k); paint(); } });
+  const ch=UI.btn(ico('img')+'사진 바꾸기',async()=>{ let src='',k=null; const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,title:(d.name||'캐릭터')+' 프로필 사진',prof:true,guide:avGuide(d.shape||th.sp.shape),onSource:(x,kk)=>{ src=x; k=kk; }}); if(id){ avAdd(d,id,src,k); paint(); } });
   /* 이미 올린 프사 다시 고치기(자르기 · 확대 · 자리): 자르기 전 사진이 남아 있으면 그것으로, 없으면 지금 프사로 */
   const fx=UI.btn('사진 고치기',async()=>{ const u=Assets.url(d.avatarSrc)||Assets.url(d.avatar); if(!u) return;
     const r=await Crop.open(u,avCropOpts(d,d.shape||th.sp.shape,(d.name||'캐릭터')+' 프로필 사진 고치기')); if(!r) return;
@@ -1442,7 +1442,7 @@ async function resetTheme(){
   toast('기본 설정으로 되돌렸습니다');
 }
 async function changeAvatar(name){
-  const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,title:name+' 프로필 사진'});
+  const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,prof:true,title:name+' 프로필 사진'});
   if(!id) return;
   let c=Chars.find(name);
   if(c){ c.avatar=id; await Chars.save(c); } else { Chars.add({name:name,avatar:id}); }
@@ -1500,6 +1500,16 @@ async function autoSplit(){
 }
 
 /* ---------- 마크 ---------- */
+/* 삭제 · 가리기 · 형광펜을 켠 채 다른 메뉴(단추 · 탭)를 누르면 풀린다 — 미리보기 · 칠하기 막대 · 색 고르기 · 되돌리기 · 그 도구 단추는 그대로 */
+const MARK_KEEP='#pageHost,#underbar,.mkbar,.cpick,#histPill,.modal,.hlpal';
+document.addEventListener('click',function(e){
+  if(!S.ui||!S.ui.mark) return;
+  const t=e.target&&e.target.closest&&e.target.closest('button,[role=tab],[role=switch],select,a,summary,input');
+  if(!t||t.closest(MARK_KEEP)) return;
+  const lb=t.getAttribute('aria-label')||'';
+  if(t.classList.contains('tb')&&/^(삭제|가리기|형광펜)( |$)/.test(lb)) return;
+  setMarkTool(null);
+},true);
 function setMarkTool(t){
   MarkBar.hide();
   S.ui.mark=t; S.ui.sel=null; S.ui.panel=null;

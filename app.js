@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.26-e0896b52 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.26-ded811d0 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.26-e0896b52';
+const VERSION='1.13.26-ded811d0';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -753,7 +753,8 @@ function segment(text,mode,opt){
   const segs=[];
   function pushPlain(s,base){
     if(!s) return;
-    const qs=quoteSpans(s,thought); let c=0;
+    /* 글 속 HTML 태그(<span style="…">)의 따옴표는 대사 따옴표로 보지 않는다 — 길이는 그대로 두고 가려서 찾기 */
+    const qs=quoteSpans(s.indexOf('<')<0?s:s.replace(/<\/?[a-zA-Z][^<>]*>/g,m=>m.replace(/["'“”‘’「」『』]/g,'\u0001')),thought); let c=0;
     qs.forEach(function(q){
       if(q[0]>c) segs.push({k:base,s:s.slice(c,q[0])});
       segs.push({k:q[2],s:s.slice(q[0],q[1])}); c=q[1];
@@ -906,7 +907,8 @@ function speakerOf0(line,known,seps){
 function scriptMix(t){
   t=String(t||'').replace(/<[^>]+>/g,'');
   const ko=(t.match(/[가-힣]/g)||[]).length;
-  const fo=(t.match(/[A-Za-zÀ-ÖØ-öø-ÿĀ-ž\u0400-\u04FF\u3040-\u30FF\u4E00-\u9FFF]/g)||[]).length;
+  /* 외국어 = 한글이 아닌 모든 글자 (라틴 · 그리스 · 키릴 · 히브리 · 아랍 · 가나 · 한자 · 태국 …) */
+  const fo=(t.match(/(?![\p{Script=Hangul}])\p{L}/gu)||[]).length;
   return {ko:ko,fo:fo,foreign:fo>=3&&ko/(ko+fo)<.15,korean:ko>=2&&ko/(ko+fo)>.5};
 }
 /* 괄호 · 따옴표로 감싼 해석 줄 — 이 꼴이면 짧은 외국어(嗯…… · Hm.) · 짧은 해석(응……)도 뜻풀이로 본다 */
@@ -1163,7 +1165,10 @@ function hasLab(s){ return LB_ANY.some(r=>r.test(s)); }
 function isTimeish(s){ return /\d{1,2}\s*[:：]\s*\d{2}/.test(s)||/(오전|오후|AM|PM)\s*\d/i.test(s); }
 function isDateish(s){ return /\d{1,2}\s*[\/.\-]\s*\d{1,2}/.test(s)||/\d{1,2}\s*월\s*\d{1,2}/.test(s)||/\d{4}\s*[.\-\/]\s*\d{1,2}/.test(s)||/\d{1,2}\s*월/.test(s); }
 function isWhenish(s){ return isTimeish(s)||isDateish(s); }
-function headInner(L){ const m=/^\s*<\s*([^<>]*?)\s*>\s*$/.exec(String(L==null?'':L)); return m?m[1]:null; }
+/* 머리줄 <이름 / 시간 …> — 글 속 HTML 태그(<span style="…"> 등)는 머리줄이 아님 (줄이 갈려 줄 간격이 튀었다) */
+const HTML_TAG_RE=/^\/?\s*([a-zA-Z][\w-]*)(\s+[\w:-]+(\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+))?)*\s*\/?$/;
+const HTML_TAG_OK=/^(b|strong|i|em|u|s|del|strike|small|big|sub|sup|mark|br|span|font|ruby|rt|rp|div|p|a|img|hr|h[1-6]|ul|ol|li|table|tr|td|th|tbody|thead|blockquote|pre|code|details|summary|section|article|header|footer|figure|figcaption|center|q|abbr|cite|label|wbr|ins)$/i;
+function headInner(L){ const m=/^\s*<\s*([^<>]*?)\s*>\s*$/.exec(String(L==null?'':L)); if(!m) return null; const t=HTML_TAG_RE.exec(m[1]); if(t&&HTML_TAG_OK.test(t[1])) return null; return m[1]; }
 function headFields(inner){
   const raw=String(inner==null?'':inner).split('/'), out=[raw[0]];
   for(let i=1;i<raw.length;i++){
@@ -1688,7 +1693,7 @@ const BUILTIN=[
     ovl:{on:false,mode:'full',color:'#000000',op:0},
     box:{w:1500,ah:'center',av:'bottom'},
     text:{font:'chosungu',size:40,lh:1.5,color:'#ffe14a',align:'center',pgap:.3,stroke:{on:true,c:'#000000',w:3}},
-    dlg:{color:'',quote:'keep'},nar:{color:''},
+    dlg:{color:'',quote:'none',bold:true},nar:{color:''},
     sp:{avatar:false,name:false,namePos:'inline'}},
   {id:'photo2',name:'사진 배경 2',desc:'사진 위 글상자',layout:'prose',
     page:{w:1080,h:1350,pad:{t:120,r:110,b:120,l:110}},
@@ -2976,12 +2981,14 @@ function segParts(g,th){
 }
 function lineHtml(b,th){
   const gl=b.gloss?'<span class="mm-gloss">'+inlineHtml(b.gloss,th.md)+'</span>':'';
-  if(!b.segs) return inlineHtml(b.text||'',th.md)+gl;
-  const cls={d:'mm-d',n:'mm-n',t:'mm-t'}, md=th.md;
   const q=c=>c?'<span class="mm-q">'+esc(c)+'</span>':'';
+  /* 구분 방식 ‘앞뒤 문구’: 대사 · 지문 앞뒤에 정한 글을 붙인다 */
+  const af=function(k,h,s){ if(!th.dlg.affix||!String(s).trim()) return h; const o=k==='d'?th.dlg:k==='n'?th.nar:null; return o&&(o.pre||o.post)?q(o.pre)+h+q(o.post):h; };
+  if(!b.segs) return af(b.kind,inlineHtml(b.text||'',th.md),b.text||'')+gl;
+  const cls={d:'mm-d',n:'mm-n',t:'mm-t'}, md=th.md;
   return b.segs.map(function(g){
     const p=segParts(g,th);
-    const h=p?inlineHtml(p[0],md)+q(p[1])+inlineHtml(p[2],md)+q(p[3])+inlineHtml(p[4],md):inlineHtml(g.s,md);
+    const h=af(g.k,p?inlineHtml(p[0],md)+q(p[1])+inlineHtml(p[2],md)+q(p[3])+inlineHtml(p[4],md):inlineHtml(g.s,md),g.s);
     return cls[g.k]?'<span class="'+cls[g.k]+'">'+h+'</span>':h;
   }).join('')+gl;
 }
@@ -4483,10 +4490,32 @@ const Crop={
       if(alpha) row2.appendChild(UI.btn('투명 여백 떼기',()=>trimAlpha(),'ghost sm'));
       row2.appendChild(UI.btn('전체',()=>{ rect={x:0,y:0,w:base.width,h:base.height}; if(asp) fitRect(); draw(); },'ghost sm'));
       wrap.appendChild(tools); wrap.appendChild(row2);
-      wrap.appendChild(el('div','crop-hint','틀 안을 끌면 옮기고, 모서리를 끌면 크기를 바꿉니다. 틀 밖을 끌면 사진이 움직이고, 휠 · 두 손가락으로 확대합니다.'));
+      /* 프사: 크기(원본 픽셀 대비 확대율 — 100% = 사진 1픽셀이 프사 1픽셀) · 가로 · 세로 위치(50 = 가운데) */
+      let sl=null;
+      if(o.prof){
+        const box=el('div','crop-sl'), REF=o.maxSide||512;
+        const row=function(label,o2){ const r=el('div','crop-sl-r'); r.appendChild(el('span','lbl',label)); const s=UI.slider(o2); r.appendChild(s); box.appendChild(r); return s; };
+        sl={
+          z:row('크기',{min:5,max:800,step:1,unit:'%',value:100,onInput:v=>{ const f=REF*100/v/Math.max(rect.w,rect.h); let nw=rect.w*f, nh=rect.h*f;
+            const mw=bx1()-bx0(), mh=by1()-by0(), g=Math.min(1,mw/nw,mh/nh); nw*=g; nh*=g;
+            const cx=rect.x+rect.w/2, cy=rect.y+rect.h/2; rect={x:clamp(cx-nw/2,bx0(),bx1()-nw),y:clamp(cy-nh/2,by0(),by1()-nh),w:nw,h:nh}; seeAll(); draw(); }}),
+          x:row('가로 위치',{min:-50,max:150,step:1,value:50,onInput:v=>{ rect.x=clamp(base.width/2-v/100*rect.w,bx0(),bx1()-rect.w); seeAll(); draw(); }}),
+          y:row('세로 위치',{min:-50,max:150,step:1,value:50,onInput:v=>{ rect.y=clamp(base.height/2-v/100*rect.h,by0(),by1()-rect.h); seeAll(); draw(); }})
+        };
+        wrap.appendChild(box);
+      }
+      /* 슬라이더로 틀이 화면 밖으로 나가면 사진 · 틀이 다 보이게 물러선다 */
+      function seeAll(){ const a=toS(rect.x,rect.y); if(a[0]>=4&&a[1]>=4&&a[0]+rect.w*view.k<=W-4&&a[1]+rect.h*view.k<=H-4) return;
+        const x0=Math.min(0,rect.x), y0=Math.min(0,rect.y), x1=Math.max(base.width,rect.x+rect.w), y1=Math.max(base.height,rect.y+rect.h);
+        const k=Math.min((W-40)/(x1-x0),(H-40)/(y1-y0)); view={k:k,x:W/2-(x0+x1)/2*k,y:H/2-(y0+y1)/2*k}; }
+      function slSync(){ if(!sl) return; const REF=o.maxSide||512; sl.z.set(REF*100/Math.max(rect.w,rect.h)); sl.x.set((base.width/2-rect.x)/rect.w*100); sl.y.set((base.height/2-rect.y)/rect.h*100); }
+      wrap.appendChild(el('div','crop-hint','틀 안을 끌면 옮기고, 모서리를 끌면 크기를 바꿉니다. 틀 밖을 끌면 사진이 움직이고, 휠 · 두 손가락으로 확대합니다.'+(alpha?' 투명 배경 사진은 틀을 사진 밖으로 넓혀 그림을 작게 담을 수 있어요.':'')));
       let done=false;
       const m=Modal.open({title:o.title||'사진 자르기',body:wrap,sticky:true,buttons:[{t:'취소'},{t:'이대로 쓰기',pri:true,fn:()=>{ done=true; finish(); }}],onClose:()=>{ if(!done) res(null); }});
       let rect={x:0,y:0,w:base.width,h:base.height}, view={k:1,x:0,y:0}, W=0,H=0, dpr=Math.min(2,window.devicePixelRatio||1);
+      /* 투명 배경 사진은 틀을 사진 밖으로 넓힐 수 있다 — 넓힌 자리는 투명 배경 (프사에서 그림을 작게 담기) */
+      const EXT=alpha?1.5:0;
+      const bx0=()=>-EXT*base.width, by0=()=>-EXT*base.height, bx1=()=>base.width*(1+EXT), by1=()=>base.height*(1+EXT);
       /* 돌리기 · 뒤집기 기록: 지금 사진 = R^rotQ(F^flipQ(원본)) — 다음에 같은 배치로 다시 열 수 있게 */
       let rotQ=0, flipQ=false, started=false;
       function layout(){ const r=st.getBoundingClientRect(); W=r.width; H=r.height; cv.width=W*dpr; cv.height=H*dpr; fitView(); }
@@ -4516,6 +4545,7 @@ const Crop={
         }
         c.fillStyle='#fff';
         handles().forEach(h=>{ c.beginPath(); c.arc(h[0],h[1],6,0,Math.PI*2); c.fill(); });
+        slSync();
         st.setAttribute('data-crop',[rect.x/base.width,rect.y/base.height,rect.w/base.width,rect.h/base.height].map(v=>v.toFixed(4)).join(','));
         if(o.guide) st.setAttribute('data-guide',o.guide);
       }
@@ -4535,13 +4565,15 @@ const Crop={
           if(s0.f) flip(true);
           for(let i=0;i<((s0.a|0)%4+4)%4;i++) rotate(1,true);
           const W0=base.width,H0=base.height, cl=(v,a,b)=>Math.max(a,Math.min(b,+v||0));
-          const w=cl(s0.w,.01,1)*W0, h=cl(s0.h,.01,1)*H0;
-          rect={x:cl(s0.x,0,1)*W0,y:cl(s0.y,0,1)*H0,w:w,h:h};
-          rect.x=Math.min(rect.x,W0-rect.w); rect.y=Math.min(rect.y,H0-rect.h);
+          const w=cl(s0.w,.01,1+2*EXT)*W0, h=cl(s0.h,.01,1+2*EXT)*H0;
+          rect={x:cl(s0.x,-EXT,1)*W0,y:cl(s0.y,-EXT,1)*H0,w:w,h:h};
+          rect.x=Math.min(rect.x,W0*(1+EXT)-rect.w); rect.y=Math.min(rect.y,H0*(1+EXT)-rect.h);
           started=true;
         }catch(e){ started=false; rect={x:0,y:0,w:base.width,h:base.height}; }
       }
-      function trimAlpha(){ const b=alphaBounds(base,8); if(b){ rect={x:b.x,y:b.y,w:b.w,h:b.h}; asp=null; $$('button',seg).forEach((x,i)=>x.classList.toggle('on',ratios[i][0]==='free')); draw(); } }
+      function trimAlpha(){ const b=alphaBounds(base,8); if(b){ rect={x:b.x,y:b.y,w:b.w,h:b.h}; asp=null; $$('button',seg).forEach((x,i)=>x.classList.toggle('on',ratios[i][0]==='free'));
+        /* 틀을 바깥으로 넓힐 자리가 보이게 한 발 물러서서 */
+        const k=Math.min((W-40)/(b.w*1.8),(H-40)/(b.h*1.8)); view={k:k,x:W/2-(b.x+b.w/2)*k,y:H/2-(b.y+b.h/2)*k}; draw(); } }
       const pts=new Map(); let act=null;
       on(st,'pointerdown',function(e){
         st.setPointerCapture(e.pointerId);
@@ -4560,8 +4592,8 @@ const Crop={
         pts.set(e.pointerId,{x:x,y:y});
         if(act.m==='pinch'){ const p=Array.from(pts.values()); if(p.length<2) return; const d=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y); const k=clamp(act.k*d/act.d,.05,20); view.x=act.cx-(act.cx-act.vx)*k/act.k; view.y=act.cy-(act.cy-act.vy)*k/act.k; view.k=k; draw(); return; }
         if(act.m==='pan'){ view.x=act.vx+(x-act.x); view.y=act.vy+(y-act.y); draw(); return; }
-        if(act.m==='mv'){ rect.x=clamp(act.r.x+(x-act.x)/view.k,0,base.width-rect.w); rect.y=clamp(act.r.y+(y-act.y)/view.k,0,base.height-rect.h); draw(); return; }
-        const ix=clamp((x-view.x)/view.k,0,base.width), iy=clamp((y-view.y)/view.k,0,base.height), R=act.r, h=act.h;
+        if(act.m==='mv'){ rect.x=clamp(act.r.x+(x-act.x)/view.k,bx0(),bx1()-rect.w); rect.y=clamp(act.r.y+(y-act.y)/view.k,by0(),by1()-rect.h); draw(); return; }
+        const ix=clamp((x-view.x)/view.k,bx0(),bx1()), iy=clamp((y-view.y)/view.k,by0(),by1()), R=act.r, h=act.h;
         let x0=R.x,y0=R.y,x1=R.x+R.w,y1=R.y+R.h;
         if(/w/.test(h)) x0=Math.min(ix,x1-8); if(/e/.test(h)) x1=Math.max(ix,x0+8);
         if(/n/.test(h)) y0=Math.min(iy,y1-8); if(/s/.test(h)) y1=Math.max(iy,y0+8);
@@ -4570,7 +4602,7 @@ const Crop={
           if(h==='n'||h==='s') w=hh*asp; else hh=w/asp;
           if(/w/.test(h)) x0=x1-w; else x1=x0+w;
           if(/n/.test(h)) y0=y1-hh; else y1=y0+hh;
-          if(x0<0||y0<0||x1>base.width||y1>base.height) return;
+          if(x0<bx0()||y0<by0()||x1>bx1()||y1>by1()) return;
         }
         rect={x:x0,y:y0,w:x1-x0,h:y1-y0}; draw();
       });
@@ -4579,10 +4611,12 @@ const Crop={
       on(st,'wheel',function(e){ e.preventDefault(); const r=st.getBoundingClientRect(); const k=view.k*Math.pow(1.0015,-e.deltaY); const cx=e.clientX-r.left, cy=e.clientY-r.top; view.x=cx-(cx-view.x)*k/view.k; view.y=cy-(cy-view.y)*k/view.k; view.k=k; draw(); },{passive:false});
       function finish(){
         const max=o.maxSide||2400;
-        const s=Math.min(1,max/Math.max(rect.w,rect.h));
+        const s=o.prof?max/Math.max(rect.w,rect.h):Math.min(1,max/Math.max(rect.w,rect.h));   /* 프사: 늘 같은 크기로 — 크기 % 가 그대로 */
         const c=document.createElement('canvas'); c.width=Math.max(1,Math.round(rect.w*s)); c.height=Math.max(1,Math.round(rect.h*s));
-        c.getContext('2d').drawImage(base,rect.x,rect.y,rect.w,rect.h,0,0,c.width,c.height);
-        const out=o.trim&&alpha?trimCanvas(c,8):c;
+        c.getContext('2d').drawImage(base,-rect.x*s,-rect.y*s,base.width*s,base.height*s);   /* 틀이 사진 밖까지면 그 자리는 투명 */
+        /* 투명 여백 자동 떼기는 틀을 손대지 않았을 때(사진 전체)만 — 틀로 일부러 담은 여백 · 넓힌 여백은 그대로 */
+        const whole=Math.abs(rect.x)<=.5&&Math.abs(rect.y)<=.5&&Math.abs(rect.w-base.width)<=1&&Math.abs(rect.h-base.height)<=1;
+        const out=o.trim&&alpha&&whole?trimCanvas(c,8):c;
         res({data:canvasOut(out,alpha),w:out.width,h:out.height,alpha:alpha,
           crop:{a:rotQ,f:flipQ,x:+(rect.x/base.width).toFixed(5),y:+(rect.y/base.height).toFixed(5),w:+(rect.w/base.width).toFixed(5),h:+(rect.h/base.height).toFixed(5)}});
       }
@@ -4629,7 +4663,7 @@ const PhotoPick={
       function finish(id){ done=true; m.close(); res(id); }
       async function useExisting(id){
         if(o.crop==='always'){
-          const r=await Crop.open(Assets.url(id),{aspect:o.aspect,maxSide:o.maxSide,trim:o.trim});
+          const r=await Crop.open(Assets.url(id),{aspect:o.aspect,maxSide:o.maxSide,trim:o.trim,prof:o.prof,guide:o.guide});
           if(!r) return;
           if(o.onSource) o.onSource(id);      /* 자르기 전 사진(목록의 것) — 프사를 나중에 다시 고칠 때 넓게 */
           finish(await Assets.add(r.data,{w:r.w,h:r.h}));
@@ -4687,7 +4721,7 @@ const PhotoPick={
         let w=0,h=0,cropK=null;
         const orig=data;
         if(o.crop!=='never'){
-          const r=await Crop.open(data,{aspect:o.aspect,maxSide:o.maxSide||2400,trim:kind==='stickers'||o.trim,title:kind==='stickers'?'스티커 다듬기':'사진 자르기',guide:o.guide});
+          const r=await Crop.open(data,{aspect:o.aspect,maxSide:o.maxSide||2400,trim:kind==='stickers'||o.trim,title:kind==='stickers'?'스티커 다듬기':'사진 자르기',guide:o.guide,prof:o.prof});
           if(!r) return; data=r.data; w=r.w; h=r.h; cropK=r.crop;
         }else if(kind==='stickers'){
           const im=await loadImage(data); const c=trimCanvas(toCanvas(im,1600),8); data=c.toDataURL('image/png'); w=c.width; h=c.height;
@@ -6247,7 +6281,7 @@ function openProfile(name,raw){
     av.style.borderRadius=({circle:'50%',round:'28%',square:'8px'})[d.shape||th.sp.shape]||'50%';
   };
   const btns=el('div','prof-btns');
-  const ch=UI.btn(ico('img')+'사진 바꾸기',async()=>{ let src='',k=null; const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,title:(d.name||'캐릭터')+' 프로필 사진',guide:avGuide(d.shape||th.sp.shape),onSource:(x,kk)=>{ src=x; k=kk; }}); if(id){ avAdd(d,id,src,k); paint(); } });
+  const ch=UI.btn(ico('img')+'사진 바꾸기',async()=>{ let src='',k=null; const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,title:(d.name||'캐릭터')+' 프로필 사진',prof:true,guide:avGuide(d.shape||th.sp.shape),onSource:(x,kk)=>{ src=x; k=kk; }}); if(id){ avAdd(d,id,src,k); paint(); } });
   /* 이미 올린 프사 다시 고치기(자르기 · 확대 · 자리): 자르기 전 사진이 남아 있으면 그것으로, 없으면 지금 프사로 */
   const fx=UI.btn('사진 고치기',async()=>{ const u=Assets.url(d.avatarSrc)||Assets.url(d.avatar); if(!u) return;
     const r=await Crop.open(u,avCropOpts(d,d.shape||th.sp.shape,(d.name||'캐릭터')+' 프로필 사진 고치기')); if(!r) return;
@@ -6343,7 +6377,7 @@ async function resetTheme(){
   toast('기본 설정으로 되돌렸습니다');
 }
 async function changeAvatar(name){
-  const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,title:name+' 프로필 사진'});
+  const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,prof:true,title:name+' 프로필 사진'});
   if(!id) return;
   let c=Chars.find(name);
   if(c){ c.avatar=id; await Chars.save(c); } else { Chars.add({name:name,avatar:id}); }
@@ -6401,6 +6435,16 @@ async function autoSplit(){
 }
 
 /* ---------- 마크 ---------- */
+/* 삭제 · 가리기 · 형광펜을 켠 채 다른 메뉴(단추 · 탭)를 누르면 풀린다 — 미리보기 · 칠하기 막대 · 색 고르기 · 되돌리기 · 그 도구 단추는 그대로 */
+const MARK_KEEP='#pageHost,#underbar,.mkbar,.cpick,#histPill,.modal,.hlpal';
+document.addEventListener('click',function(e){
+  if(!S.ui||!S.ui.mark) return;
+  const t=e.target&&e.target.closest&&e.target.closest('button,[role=tab],[role=switch],select,a,summary,input');
+  if(!t||t.closest(MARK_KEEP)) return;
+  const lb=t.getAttribute('aria-label')||'';
+  if(t.classList.contains('tb')&&/^(삭제|가리기|형광펜)( |$)/.test(lb)) return;
+  setMarkTool(null);
+},true);
 function setMarkTool(t){
   MarkBar.hide();
   S.ui.mark=t; S.ui.sel=null; S.ui.panel=null;
@@ -8177,15 +8221,39 @@ function paneStyle(){
     ]);
   });
   if(L!=='memo'&&L!=='chat') sec('tone','tone','대사 · 지문 모양',function(t){
-    const m=t.dlg.bub?'말풍선':t.nar.italic?'지문 기울임':t.dlg.bold?'대사 굵게':'색으로 구분';
+    const m=[(t.dlg.color||t.nar.color)&&'색',t.dlg.bub&&'말풍선',t.nar.italic&&'지문 기울임',t.dlg.bold&&'대사 굵게',t.dlg.affix&&'앞뒤 문구'].filter(Boolean).join(' · ')||'구분 없음';
     return dots(m+' ',[t.dlg.color||t.text.color,t.nar.color||t.text.color]);
   },function(b){
-    const cur=th.dlg.bub?'bubble':th.nar.italic?'italic':th.dlg.bold?'bold':'color';
-    b.appendChild(UI.fld('구분 방식',UI.seg(DIST_PRESETS.map(d=>[d[0],d[1]]),cur,function(v){
-      const d=DIST_PRESETS.find(x=>x[0]===v)[2];
-      Object.keys(d).forEach(k=>Object.keys(d[k]).forEach(kk=>Themes.setOv(S.doc.theme,k+'.'+kk,d[k][kk])));
+    /* 구분 방식: 여러 개를 함께 켤 수 있다 (색 · 기울임 · 말풍선 · 굵게 · 앞뒤 문구). ‘구분 없음’ 은 모두 끔 */
+    const id=S.doc.theme, base=Themes.base(id), bd=base.dlg||{}, bn=base.nar||{};
+    const st={color:!!(th.dlg.color||th.nar.color),italic:!!th.nar.italic,bubble:!!th.dlg.bub,bold:!!th.dlg.bold,affix:!!th.dlg.affix};
+    st.none=!Object.keys(st).some(k=>st[k]);
+    const flip=function(k){
+      const v=!st[k], set=(p,x)=>Themes.setOv(id,p,x);
+      if(k==='none'){ DIST_PRESETS.find(x=>x[0]==='none')[2]&&Object.entries(DIST_PRESETS.find(x=>x[0]==='none')[2]).forEach(e=>Object.keys(e[1]).forEach(kk=>set(e[0]+'.'+kk,e[1][kk]))); set('dlg.affix',false); }
+      else if(k==='color'){ set('dlg.color',v?(bd.color||th.text.color):''); set('nar.color',v?(bn.color||''):''); }
+      else if(k==='italic'){ set('nar.italic',v); set('nar.op',v?.9:1); }
+      else if(k==='bubble') set('dlg.bub',v);
+      else if(k==='bold') set('dlg.bold',v);
+      else if(k==='affix') set('dlg.affix',v);
       Hist.commit(); scheduleRender(); paneStyle();
-    }),{stack:true}));
+    };
+    const ms=el('div','seg wrap');
+    [['color','색으로'],['italic','지문 기울임'],['bubble','말풍선'],['bold','대사 굵게'],['affix','앞뒤 문구'],['none','구분 없음']].forEach(function(o){
+      const bt=el('button',st[o[0]]?'on':'',esc(o[1])); bt.setAttribute('aria-pressed',!!st[o[0]]); on(bt,'click',()=>flip(o[0])); ms.appendChild(bt);
+    });
+    b.appendChild(UI.fld('구분 방식',ms,{stack:true,hint:'여러 개를 함께 고를 수 있어요'}));
+    if(th.dlg.affix){
+      const ag=el('div','affix-grid');
+      [['dlg','대사'],['nar','지문']].forEach(function(r){
+        ag.appendChild(el('span','lbl',r[1]));
+        ['pre','post'].forEach(function(w){
+          const i=UI.text(th[r[0]][w]||'',v=>{ Themes.setOv(id,r[0]+'.'+w,v); Hist.commit(); scheduleRender(); },{live:false,ph:w==='pre'?'앞':'뒤'});
+          i.setAttribute('aria-label',r[1]+' '+(w==='pre'?'앞':'뒤')+' 문구'); ag.appendChild(i);
+        });
+      });
+      b.appendChild(ag);
+    }
     UI.form([
       {p:'dlg.color',l:'대사 색',t:'color',empty:true,extra:extra},
       {p:'nar.color',l:'지문 색',t:'color',empty:true,extra:extra},
@@ -8221,6 +8289,22 @@ function paneStyle(){
       {p:'mask.color',l:'가리기 색',t:'color',if:g=>g('mask.kind')!=='tint'},
       {p:'hl.op',l:'형광펜 진하기',t:'slider',min:.15,max:1,step:.05}
     ],ovGet,ovSet,b);
+    /* 형광펜 색: 누르면 이 색으로 칠하기, 꾹(두 번) 누르거나 ✎ 로 색 바꾸기 */
+    const hp=el('div','hlpal st');
+    const paintHp=function(){ hp.innerHTML='';
+      Settings.hlColors.forEach(function(c,i){
+        const x=el('button',i===(S.ui.hlColor|0)?'on':''); x.style.background=c; x.title='형광펜 색 '+(i+1)+' — 누르면 고르기, 꾹 누르면 색 바꾸기'; x.setAttribute('aria-label',x.title);
+        on(x,'click',()=>{ S.ui.hlColor=i; paintHp(); if(S.ui.mark==='hl') Preview.under(); });
+        const edit=()=>Picker.open({value:Settings.hlColors[i],anchor:x,onInput:v=>{ Settings.hlColors[i]=v; x.style.background=v; Set_.save(); }});
+        onHold(x,edit); on(x,'dblclick',edit);
+        hp.appendChild(x);
+      });
+      const ed=el('button','add','✎'); ed.title='고른 색 바꾸기'; ed.setAttribute('aria-label',ed.title);
+      on(ed,'click',()=>{ const i=S.ui.hlColor|0; Picker.open({value:Settings.hlColors[i],anchor:ed,onInput:v=>{ Settings.hlColors[i]=v; Set_.save(); const bt=$$('button',hp)[i]; if(bt) bt.style.background=v; }}); });
+      hp.appendChild(ed);
+    };
+    paintHp();
+    b.appendChild(UI.fld('형광펜 색',hp,{stack:true,hint:'누르면 그 색으로 칠하고, 꾹 누르거나 ✎ 로 색을 바꿔요'}));
     b.appendChild(el('div','hint','글을 고르는 건 오른쪽(폰은 아래) 도구함의 삭제 · 가리기 · 형광펜에서 합니다.'));
   });
 
@@ -8400,7 +8484,7 @@ function avSwap(o,oldA,newA,k){ const L=avList(o); const x=L.find(v=>v.a===oldA)
 /* [v37 앱 요청] 프사 다시 고치기: 자르기 전 사진이 있으면 지난번 배치(돌리기 · 뒤집기 · 틀)에서 시작, 프사 모양(동그라미 · 둥근 네모)대로 흰 점선 가이드 */
 function avCropOpts(o,shape,title){
   const cur=avList(o).find(x=>x.a===o.avatar), src=Assets.url(o.avatarSrc)?o.avatarSrc:'';
-  return {aspect:1,maxSide:512,title:title,start:src&&cur&&cur.k?cur.k:null,guide:shape==='circle'?'circle':shape==='round'?'round':null};
+  return {aspect:1,maxSide:512,prof:true,title:title,start:src&&cur&&cur.k?cur.k:null,guide:shape==='circle'?'circle':shape==='round'?'round':null};
 }
 function avGuide(shape){ return shape==='circle'?'circle':shape==='round'?'round':null; }
 /* 프사 모음 줄: 눌러서 쓸 사진 고르기 · ＋ 더 올리기 · ✕ 빼기. changed() 는 바꾼 뒤 부른다 */
@@ -8420,7 +8504,7 @@ function avGallery(o,opt){
     w.appendChild(b);
   });
   const add=el('button','avg-add','＋'); add.title='프사 더 올리기'; add.setAttribute('aria-label','프사 더 올리기');
-  on(add,'click',async()=>{ let src=''; const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,title:(o.name||'캐릭터')+' 프로필 사진 더하기',onSource:v=>{ src=v; }}); if(!id) return; avAdd(o,id,src); opt.changed&&opt.changed(); });
+  on(add,'click',async()=>{ let src=''; const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,prof:true,title:(o.name||'캐릭터')+' 프로필 사진 더하기',onSource:v=>{ src=v; }}); if(!id) return; avAdd(o,id,src); opt.changed&&opt.changed(); });
   w.appendChild(add);
   return w;
 }
@@ -8573,7 +8657,7 @@ function paneSettings(){
     if(c.avatar&&Assets.url(c.avatar)) av.innerHTML='<img alt="" src="'+Assets.url(c.avatar)+'">'; else av.textContent=initials(c.name||'?');
     av.title='프로필 사진 바꾸기';
     if(c.shape) av.style.borderRadius=({circle:'50%',round:'28%',square:'7px'})[c.shape];
-    on(av,'click',async()=>{ let src='',k=null; const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,title:(c.name||'캐릭터')+' 프로필 사진',guide:avGuide(c.shape||TH().sp.shape),onSource:(x,kk)=>{ src=x; k=kk; }}); if(!id) return; avAdd(c,id,src,k); await Chars.save(c); paneSettings(); scheduleRender(); });
+    on(av,'click',async()=>{ let src='',k=null; const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,title:(c.name||'캐릭터')+' 프로필 사진',prof:true,guide:avGuide(c.shape||TH().sp.shape),onSource:(x,kk)=>{ src=x; k=kk; }}); if(!id) return; avAdd(c,id,src,k); await Chars.save(c); paneSettings(); scheduleRender(); });
     it.appendChild(av);
     if(c.avatar&&Assets.url(c.avatar)){
       /* 이미 올린 프사 다시 고치기 */
