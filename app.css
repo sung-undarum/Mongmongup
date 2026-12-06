@@ -1,4 +1,4 @@
-/* 먼백업 — 빌드 1.13.28-1b3a214e */
+/* 먼백업 — 빌드 1.13.28-ca2bd3cd */
 /* ══════════════════════════════════════════════════════════
    먼백업 — 앱 화면: 연회색 바탕 · 반투명 레일 · 12px 라운드.
    용지(발췌 이미지)는 render.css 가 따로 그린다.
@@ -922,6 +922,10 @@ textarea.art-in{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace
 .col-gap:hover b{background:var(--accent);color:#fff;transform:scale(1.04)}
 .col-gap.on i{border-top:2px solid var(--accent)}
 .col-gap.on b{background:var(--accent);color:#fff}
+.col-gap.dot{height:16px;justify-content:flex-end}
+.col-gap.dot b{width:16px;height:16px;padding:0;margin-right:-8px;line-height:16px;font-size:0}
+.col-gap.dot b::before{content:"+";font-size:13px;font-weight:700;display:block;text-align:center}
+.col-gap.dot:hover b{transform:scale(1.15)}
 .col-gap.auto b{color:var(--ink-2);box-shadow:var(--shadow-1),inset 0 0 0 1px var(--line,rgba(120,120,128,.3))}
 .inl-gap i{position:absolute;left:0;right:0;top:50%;border-top:1.5px dashed rgba(0,113,227,.45)}
 .inl-gap b{position:relative;width:22px;height:22px;border-radius:99px;background:var(--accent);color:#fff;font-size:16px;line-height:21px;font-weight:600;
