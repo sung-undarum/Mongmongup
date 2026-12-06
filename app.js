@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.28-17dc8bd8 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.28-3c2f52d6 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.28-17dc8bd8';
+const VERSION='1.13.28-3c2f52d6';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -2197,7 +2197,7 @@ const Photo={
 /* ---------- 흑백 판화: 사진에서 가장 넓은 밝은 면 / 어두운 면 ---------- */
 /* 사진이 보이는 자리(가운데 70%)의 평균색과 밝기 — 사진 배경의 오버레이 · 글자색 자동 */
 function measureTone(im,W,H,o){
-  const cols=40, rows=Math.max(8,Math.round(cols*H/W));
+  const cols=320, rows=Math.max(64,Math.round(cols*H/W));   /* 눈송이 · 조명처럼 작은 밝은 점도 뭉개지지 않게 넉넉히 */
   const c=document.createElement('canvas'); c.width=cols; c.height=rows;
   const x=c.getContext('2d');
   const iw=im.naturalWidth||im.width, ih=im.naturalHeight||im.height, z=o.zoom||1;
@@ -2221,8 +2221,8 @@ function measureTone(im,W,H,o){
   if(N){
     P.sort((a,b)=>a.l-b.l);
     const at=q=>P[Math.min(N-1,Math.max(0,Math.round(q*(N-1))))].l;
-    /* 튀는 화소 빼기 — 다만 한쪽에서 1% 넘게는 빼지 않는다(어두운 바탕에 작은 밝은 피사체가 통째로 빠지지 않게) */
-    const q1=at(.25), q3=at(.75), iqr=q3-q1, loF=Math.min(q1-1.5*iqr,at(.01)), hiF=Math.max(q3+1.5*iqr,at(.99));
+    /* 튀는 화소 빼기 — 다만 한쪽에서 0.1% 넘게는 빼지 않는다(눈송이 · 조명 같은 작은 밝은 점은 남게, 낱낱의 잡티만 빠지게) */
+    const q1=at(.25), q3=at(.75), iqr=q3-q1, loF=Math.min(q1-1.5*iqr,at(.001)), hiF=Math.max(q3+1.5*iqr,at(.999));
     let lo=0, hi=N-1; while(lo<N-1&&P[lo].l<loF) lo++; while(hi>0&&P[hi].l>hiF) hi--;
     if(hi<lo){ lo=0; hi=N-1; }
     const win=Math.max(3,Math.round(N*.025));
@@ -2231,9 +2231,11 @@ function measureTone(im,W,H,o){
       for(let j=a;j<=b;j++){ const i=P[j].i, k=(d[i]>>4)<<8|(d[i+1]>>4)<<4|(d[i+2]>>4), q=Bk[k]||(Bk[k]={n:0,r:0,g:0,b:0}); q.n++; q.r+=d[i]; q.g+=d[i+1]; q.b+=d[i+2]; if(!best||q.n>best.n) best=q; }
       return '#'+hx(best.r/best.n)+hx(best.g/best.n)+hx(best.b/best.n); };
     const mid=q=>{ const j=lo+Math.round(q*(hi-lo)); return pick(j-(win>>1),j+(win>>1)); };
-    pal=[pick(lo,lo+win-1),pick(hi-win+1,hi),mid(.25),mid(.5),mid(.75)];
+    /* 양 끝은 끝자리 0.2% 화소의 평균(거의 같은 밝기라 탁해지지 않는다) */
+    const edge=Math.max(2,Math.round(N*.002)), avgOf=(a,b)=>{ a=Math.max(lo,a); b=Math.min(hi,b); if(b<a) b=a; let R=0,G=0,B2=0,c=0; for(let j=a;j<=b;j++){ const i=P[j].i; R+=d[i]; G+=d[i+1]; B2+=d[i+2]; c++; } return '#'+hx(R/c)+hx(G/c)+hx(B2/c); };
+    pal=[avgOf(lo,lo+edge-1),avgOf(hi-edge+1,hi),mid(.25),mid(.5),mid(.75)];
   }
-  return {avg:'#'+h(r)+h(g)+h(b),L:L/n,La:N?LA/N:L/n,pal:pal,pv:2};
+  return {avg:'#'+h(r)+h(g)+h(b),L:L/n,La:N?LA/N:L/n,pal:pal,pv:3};
 }
 Photo.tones={}; Photo.tjobs={};
 Photo.toneKey=function(src,W,H,o){ return hash(src.length+'|'+src.slice(-80))+'|'+W+'x'+H+'|'+[o.ox,o.oy,o.zoom,o.dx,o.dy].join(','); };
@@ -2241,7 +2243,7 @@ Photo.tone=function(src,W,H,o){
   const k=this.toneKey(src,W,H,o), self=this;
   if(k in this.tones) return this.tones[k];
   if(!this.tjobs[k]) this.tjobs[k]=PhotoDisk.get('t|'+k).then(function(hit){
-      if(hit&&hit.pal&&hit.pv===2) return hit;
+      if(hit&&hit.pal&&hit.pv===3) return hit;
       return loadImage(src).then(function(im){ const t=measureTone(im,W,H,o); PhotoDisk.put('t|'+k,t,64); return t; });
     }).then(function(t){ self.tones[k]=t; delete self.tjobs[k]; if(typeof scheduleRender==='function'&&!ENV.offscreen) scheduleRender(); return t; })
     .catch(function(){ self.tones[k]=null; delete self.tjobs[k]; return null; });
@@ -3020,7 +3022,7 @@ function autoTone(doc,th){
   return o;
 }
 function autoTone0(doc,th){
-  const F=th.box.fill||{}, ovAuto=th.ovl.on&&th.ovl.color==='auto', fAuto=F.on&&(F.color==='auto'||F.color==='pal'), palTx=F.on&&Themes.palText(th);
+  const F=th.box.fill||{}, ovAuto=th.ovl.on&&th.ovl.color==='auto', fAuto=F.on&&(F.color==='auto'||F.color==='pal'||/^pal:\d$/.test(F.color||'')), palTx=F.on&&Themes.palText(th);
   if(th.bg.type!=='photo'||th.box.auto==='region'||!(ovAuto||fAuto||palTx)) return th;
   const B=bgSource(doc,th), W=th.page.w||1080, H=th.page.h>0?th.page.h:Math.round(W*1.25);
   const t=B.src?Photo.tone(B.src,W,H,B.o):null;
@@ -3029,12 +3031,14 @@ function autoTone0(doc,th){
   const ov=dark?mix(avg,'#000000',.74):mix(avg,'#ffffff',.8);
   const out=merge(th,ovAuto?{ovl:{color:ov}}:{});
   /* pal: 사진이 밝으면 사진의 가장 어두운 색, 어두우면 가장 밝은 색 */
-  if(fAuto) out.box.fill.color=F.color==='pal'&&t&&t.pal?((t.La!=null?t.La:L)>=.5?t.pal[0]:t.pal[1]):dark?mix(avg,'#000000',.8):mix(avg,'#ffffff',.86);
+  const slot=/^pal:\d$/.test(F.color||'')?+F.color.slice(4):-1;
+  if(fAuto&&slot>=0) out.box.fill.color=t&&t.pal&&t.pal[slot]?t.pal[slot]:(slot===0||(slot===1?false:slot<3)?mix(avg,'#000000',.7):mix(avg,'#ffffff',.8));
+  else if(fAuto) out.box.fill.color=F.color==='pal'&&t&&t.pal?((t.La!=null?t.La:L)>=.5?t.pal[0]:t.pal[1]):dark?mix(avg,'#000000',.8):mix(avg,'#ffffff',.86);
   if(((Themes.ov[th.id]||{}).text||{}).color) return out;   /* 글자 색을 직접 골랐으면 그대로 */
   /* 글자는 바로 밑에 깔린 것(진한 글상자 바탕, 아니면 오버레이)에 맞춘다 */
   const under=F.on&&+F.op>=.5?out.box.fill.color:ovAuto?ov:null;
   /* 사진 색 글상자(사진 배경 3): 글자도 사진 색 — 글상자가 밝으면 사진의 가장 어두운 색, 어두우면 가장 밝은 색 */
-  if((palTx||F.color==='pal')&&t&&t.pal&&under&&under!=='auto'){
+  if((palTx||F.color==='pal'||slot>=0)&&t&&t.pal&&under&&under!=='auto'){
     const dk=lum(under)<.5, tc=dk?t.pal[1]:t.pal[0];
     out.text.color=tc; out.dlg.color=tc; out.nar.color=mix(tc,under,.12);
     return out;
@@ -8110,14 +8114,14 @@ function bgBar(){
     /* 사진에서 뽑은 색 5: 가장 어두운 · 가장 밝은(튀는 화소 뺀 양 끝) · 명도 25% · 50% · 75% — 앞의 동그라미는 ‘밝은 사진엔 가장 어두운 색, 어두운 사진엔 가장 밝은 색’ */
     if(pal) grp('pal','사진 색',()=>{
       ch('linear-gradient(135deg,'+pal[0]+' 50%,'+pal[1]+' 50%)','사진 밝기 따라 — 밝은 사진엔 가장 어두운 색, 어두운 사진엔 가장 밝은 색',()=>applyBoxFill('pal'),F.on&&F.color==='pal','auto pal');
-      pal.forEach((c,i)=>ch(c,i===0?'사진에서 가장 어두운 색':i===1?'사진에서 가장 밝은 색':'사진 명도 '+[25,50,75][i-2]+'% 자리 색',()=>applyBoxFill(c),F.on&&lc0(F.color)===c,'pal'));
-    },F.on&&F.color==='pal'?'linear-gradient(135deg,'+pal[0]+' 50%,'+pal[1]+' 50%)':F.on&&pal.indexOf(lc0(F.color))>=0?lc0(F.color):'');
+      pal.forEach((c,i)=>ch(c,(i===0?'사진에서 가장 어두운 색':i===1?'사진에서 가장 밝은 색':'사진 명도 '+[25,50,75][i-2]+'% 자리 색')+' — 사진을 바꾸면 새 사진의 같은 자리 색으로',()=>applyBoxFill('pal:'+i),F.on&&(F.color==='pal:'+i||lc0(F.color)===c),'pal'));
+    },F.on&&F.color==='pal'?'linear-gradient(135deg,'+pal[0]+' 50%,'+pal[1]+' 50%)':F.on&&/^pal:\d$/.test(F.color||'')?pal[+F.color.slice(4)]||'':F.on&&pal.indexOf(lc0(F.color))>=0?lc0(F.color):'');
     grp('base','기본',()=>{
       ch('','글상자 바탕 끄기',()=>applyBoxFill(null),!F.on,'off');
       ch('linear-gradient(135deg,#e6e6e6 50%,#2a2a2a 50%)','사진 따라 자동',()=>applyBoxFill('auto'),F.on&&F.color==='auto','auto');
       (gray?OVL_GRAYS:OVL_PRESETS).forEach(p=>ch(p[0],p[1],()=>applyBoxFill(p[0]),F.on&&lc0(F.color)===p[0]));
       if(!gray){ const c=ch('','직접 고르기',()=>Picker.open({value:F.color&&F.color!=='auto'?F.color:'#ffffff',anchor:c,onInput:applyBoxFill}),false,'free'); }
-    },!F.on?'linear-gradient(135deg,transparent 44%,#e5484d 44% 56%,transparent 56%),#eee':F.color==='auto'?'linear-gradient(135deg,#e6e6e6 50%,#2a2a2a 50%)':F.color!=='pal'&&!(pal&&pal.indexOf(lc0(F.color))>=0)?F.color:'');
+    },!F.on?'linear-gradient(135deg,transparent 44%,#e5484d 44% 56%,transparent 56%),#eee':F.color==='auto'?'linear-gradient(135deg,#e6e6e6 50%,#2a2a2a 50%)':F.color!=='pal'&&!/^pal:/.test(F.color||'')&&!(pal&&pal.indexOf(lc0(F.color))>=0)?F.color:'');
     if(F.on){
       pill.appendChild(el('span','lbl','진하기'));
       pill.appendChild(UI.slider({min:0,max:1,step:.01,value:F.op==null?.88:F.op,noSteps:true,onInput:v=>setOv('box.fill.op',v,true),onChange:v=>setOv('box.fill.op',v)}));
@@ -8312,8 +8316,9 @@ function applyBoxFill(c){
   set('box.fill.on',true); set('box.fill.color',c);
   if(!(th.box.fill&&th.box.fill.op>.05)) set('box.fill.op',.85);
   const palTx=Themes.palText(th);   /* 사진 배경 3: 글자 색은 언제나 사진 색에서(글상자와 명도 반대) */
-  if(c==='auto'||c==='pal'||palTx){ set('text.color',undefined); set('dlg.color',undefined); set('nar.color',undefined); }   /* 글자 색도 사진 따라 */
-  if(c!=='auto'&&c!=='pal'&&!palTx&&th.box.auto!=='region'){
+  const isPal=c==='pal'||/^pal:\d$/.test(c);
+  if(c==='auto'||isPal||palTx){ set('text.color',undefined); set('dlg.color',undefined); set('nar.color',undefined); }   /* 글자 색도 사진 따라 */
+  if(c!=='auto'&&!isPal&&!palTx&&th.box.auto!=='region'){
     const dark=lum(c)<.4;
     set('text.color',dark?'#e9f0f2':'#1b252a'); set('dlg.color',dark?'#ffffff':'#0f171b'); set('nar.color',dark?mix(c,'#ffffff',.85):mix(c,'#000000',.72));
   }
