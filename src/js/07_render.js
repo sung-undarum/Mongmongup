@@ -290,15 +290,15 @@ function bgSource(doc,th,pi){
 /* 사진 배경: 오버레이 색을 ‘자동’으로 두면 사진의 평균색 · 밝기를 보고
    어두운 사진엔 깊은 색 + 밝은 글자, 밝은 사진엔 옅은 색 + 어두운 글자 */
 /* 사진 배경의 글상자 색 후보 6 (사진을 읽은 뒤) */
-function photoPal(doc,th){
+function photoPal(doc,th,pi){
   if(!th||th.bg.type!=='photo') return null;
-  const B=bgSource(doc,th); if(!B.src) return null;
+  const B=bgSource(doc,th,pi); if(!B.src) return null;
   const W=th.page.w||1080, H=th.page.h>0?th.page.h:Math.round(W*1.25);
   const t=Photo.tone(B.src,W,H,B.o); return t&&t.pal||null;
 }
 /* 글자가 글상자 바탕에 묻히지 않게: 직접 고른 글자 색이 아니고 진한 글상자 위에서 대비가 3 아래면 밝은/어두운 글자로 */
-function autoTone(doc,th){
-  const out=autoTone0(doc,th), F=out.box.fill||{};
+function autoTone(doc,th,pi){
+  const out=autoTone0(doc,th,pi), F=out.box.fill||{};
   if(((Themes.ov[th.id]||{}).text||{}).color) return out;
   if(!F.on||+F.op<.5||!/^#[0-9a-f]{6}$/i.test(F.color||'')||!/^#[0-9a-f]{6}$/i.test(out.text.color||'')) return out;
   const lb=lum(F.color), lt=lum(out.text.color), cr=(Math.max(lb,lt)+.05)/(Math.min(lb,lt)+.05);
@@ -307,10 +307,10 @@ function autoTone(doc,th){
   o.text.color=dk?'#eef2f4':'#1b1f22'; o.dlg.color=dk?'#ffffff':'#0f1214'; o.nar.color=dk?mix(F.color,'#ffffff',.86):mix(F.color,'#000000',.74);
   return o;
 }
-function autoTone0(doc,th){
+function autoTone0(doc,th,pi){
   const F=th.box.fill||{}, ovAuto=th.ovl.on&&th.ovl.color==='auto', fAuto=F.on&&(F.color==='auto'||F.color==='pal'||/^pal:\d$/.test(F.color||'')), palTx=F.on&&Themes.palText(th);
   if(th.bg.type!=='photo'||th.box.auto==='region'||!(ovAuto||fAuto||palTx)) return th;
-  const B=bgSource(doc,th), W=th.page.w||1080, H=th.page.h>0?th.page.h:Math.round(W*1.25);
+  const B=bgSource(doc,th,pi), W=th.page.w||1080, H=th.page.h>0?th.page.h:Math.round(W*1.25);
   const t=B.src?Photo.tone(B.src,W,H,B.o):null;
   const avg=t?t.avg:mix(th.sample.a,th.sample.b,.5), L=t?t.L:lum(avg);
   const dark=L<.52;
@@ -1273,6 +1273,7 @@ function fitTheme(doc,th,opt){
 }
 function renderDoc(doc,th,opt){
   opt=opt||{};
+  const th0=th;
   th=autoTone(doc,th);
   th=fitTheme(doc,th,opt);
   const ctx=makeCtx(doc,th,opt);
@@ -1280,7 +1281,14 @@ function renderDoc(doc,th,opt){
   const pages=[];
   groups.forEach(function(g,i){
     if(opt.only!=null&&opt.only!==i) return;
-    pages.push(buildPage(g,ctx,opt.one?0:i,groups.length));
+    const pi=opt.one?0:i;
+    /* 이 장에만 따로 넣은 배경 사진이 있으면: 글상자 · 글자 · 오버레이 자동 색도 그 사진에서 */
+    let c2=ctx;
+    if(th0.bg&&th0.bg.type==='photo'&&pagePhoto(doc,pi,photoAdjKey(th0.id,'bg'))){
+      const Tp=autoTone(doc,th0,pi);
+      c2=Object.assign({},ctx,{th:merge(ctx.th,{box:{fill:{color:Tp.box.fill.color}},text:{color:Tp.text.color},dlg:{color:Tp.dlg.color},nar:{color:Tp.nar.color},ovl:{color:Tp.ovl.color}})});
+    }
+    pages.push(buildPage(g,c2,pi,groups.length));
   });
   return {pages:pages,count:groups.length,ctx:ctx,groups:groups};
 }

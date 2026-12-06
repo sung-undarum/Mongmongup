@@ -277,7 +277,10 @@ Photo.tone=function(src,W,H,o){
   if(!this.tjobs[k]) this.tjobs[k]=PhotoDisk.get('t|'+k).then(function(hit){
       if(hit&&hit.pal&&hit.pv===3) return hit;
       return loadImage(src).then(function(im){ const t=measureTone(im,W,H,o); PhotoDisk.put('t|'+k,t,64); return t; });
-    }).then(function(t){ self.tones[k]=t; delete self.tjobs[k]; if(typeof scheduleRender==='function'&&!ENV.offscreen) scheduleRender(); return t; })
+    }).then(function(t){ self.tones[k]=t; delete self.tjobs[k]; if(typeof scheduleRender==='function'&&!ENV.offscreen) scheduleRender();
+      /* 새 사진의 색을 다 쟀으면 글상자 색 칩도 새로 */
+      if(!ENV.offscreen&&typeof bgBar==='function'&&typeof S!=='undefined'&&S.ui&&S.ui.bgOpen==='box') setTimeout(bgBar,0);
+      return t; })
     .catch(function(){ self.tones[k]=null; delete self.tjobs[k]; return null; });
   return null;
 };
