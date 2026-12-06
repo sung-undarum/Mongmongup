@@ -235,6 +235,14 @@ function themePhoto(doc,themeId){
    열쇠: 테마 사진 칸은 '테마/칸'(photoAdj 와 같은 꼴), 가장자리 사진 창은 그 창 id. 없는 장은 모든 장이 같이 쓰는 사진 */
 const PAGE_PH_KEYS=['asset','ox','oy','zoom','dx','dy','filter','fade'];
 function pagePhoto(doc,pi,key){ if(pi==null) return null; const P=(doc.pagePh||{})[pi]; return P&&P[key]?P[key]:null; }
+/* 사진마다 고른 효과(흑백 · 판화): rec.filter 가 있으면 그것, 판화면 그 사진에 고른 두 색(pa 어두운 색 · pb 밝은 색 · pinv 반전) · 계조(pth) */
+const FX0={filter:'none',duoA:'#2a2a2a',duoB:'#b8b8b8',th:48};
+function recFx(base,rec){
+  const f=Object.assign({},base||FX0);
+  if(rec&&rec.filter) f.filter=rec.filter;
+  if(rec&&rec.pa&&/thresh|duo/.test(f.filter||'')){ const iv=!!rec.pinv; f.duoA=iv?rec.pb:rec.pa; f.duoB=iv?rec.pa:rec.pb; if(rec.pth!=null) f.th=+rec.pth; }
+  return f;
+}
 function docPhoto(doc,themeId,slot,pi){
   const adj=((doc.photoAdj||{})[photoAdjKey(themeId,slot)])||{};
   const r=Object.assign({},adj,{asset:themePhoto(doc,themeId)});
@@ -266,7 +274,7 @@ function themeTouched(doc,themeId){
 }
 function bgSource(doc,th,pi){
   const ph=docPhoto(doc,th.id,'bg',pi);
-  const f=Object.assign({},th.bg.photo,ph.filter?{filter:ph.filter}:{});
+  const f=recFx(th.bg.photo,ph);
   const src=ph.asset?Photo.get(ph.asset,f):((th.sampleImg&&Photo.sampleUrl(th.sampleImg,f))||Photo.sampleF(th.sample.a,th.sample.b,f));
   return {ph:ph,f:f,src:src,o:{ox:ph.ox==null?th.bg.photo.ox:ph.ox,oy:ph.oy==null?th.bg.photo.oy:ph.oy,zoom:ph.zoom||th.bg.photo.zoom,dx:+ph.dx||0,dy:+ph.dy||0}};
 }
@@ -446,7 +454,7 @@ function inlEl(x,ctx,side,bleed,flow){
     w.setAttribute('data-bleed','1');
     if(x.bleed){ w.style.marginLeft=(-bleed.l)+'px'; w.style.marginRight=(-bleed.r)+'px'; }
   }
-  const im=el('img'); im.alt=''; im.src=Assets.url(x.asset);
+  const im=el('img'); im.alt=''; im.src=x.filter&&x.filter!=='none'?Photo.get(x.asset,recFx(FX0,x)):Assets.url(x.asset);
   /* 높이를 정해 두면 글상자 폭을 채운 채 위아래를 잘라 보인다 (h = 높이 ÷ 폭) */
   if(+x.h>0){ im.style.aspectRatio=String(1/(+x.h)); im.style.objectFit='cover'; im.style.objectPosition='50% '+(x.oy==null?50:+x.oy)+'%'; }
   const f=el('div','mm-inl-f'); f.appendChild(im); w.appendChild(f);
@@ -832,7 +840,7 @@ function buildPage(blocks,ctx,pi,total){
   panels.forEach(function(p){
     const n=el('div','mm-panel'); n.setAttribute('data-panel',p.theme?'slot:'+p.slot:p.id);
     n.style.gridColumn=p.gc; n.style.gridRow=p.gr;
-    const f=Object.assign({},T0.bg.photo,{filter:p.filter||'none'});
+    const f=recFx(T0.bg.photo,Object.assign({},p,{filter:p.filter||'none'}));
     const smp=p.theme&&th.sampleImg;
     const src=p.asset?Photo.get(p.asset,f):((smp&&Photo.sampleUrl(th.sampleImg,f))||Photo.sampleF(th.sample.a,th.sample.b,f));
     if(!p.asset&&!smp) n.setAttribute('data-empty','1');

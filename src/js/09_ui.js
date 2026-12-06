@@ -472,7 +472,7 @@ const PhotoPick={
         if(o.crop==='always'){
           const r=await Crop.open(Assets.url(id),{aspect:o.aspect,maxSide:o.maxSide,trim:o.trim,prof:o.prof,guide:o.guide});
           if(!r) return;
-          if(o.onSource) o.onSource(id);      /* 자르기 전 사진(목록의 것) — 프사를 나중에 다시 고칠 때 넓게 */
+          if(o.onSource) o.onSource(id,r.crop||null);      /* 자르기 전 사진(목록의 것) + 이번 배치 — 프사를 나중에 다시 고칠 때 그 자리에서 */
           finish(await Assets.add(r.data,{w:r.w,h:r.h}));
         } else finish(id);
       }
