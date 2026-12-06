@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.28-d0353821 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.28-cd574400 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.28-d0353821';
+const VERSION='1.13.28-cd574400';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -6935,7 +6935,7 @@ function wireStage(){
   });
 }
 const RATIOS_PORT=[['1:1',1,1],['4:5',4,5],['3:4',3,4],['2:3',2,3],['9:16',9,16]];
-const RATIOS_LAND=[['1:1',1,1],['5:4',5,4],['4:3',4,3],['3:2',3,2],['16:9',16,9]];
+const RATIOS_LAND=[['1:1',1,1],['5:4',5,4],['4:3',4,3],['3:2',3,2],['16:9',16,9],['3:1',3,1]];
 const RATIOS_SCR=[['2.39:1',2.39,1],['1.85:1',1.85,1],['16:9',16,9],['3:2',3,2],['4:3',4,3]];   /* 스크린 테마 가로 */
 const RATIOS=RATIOS_PORT.concat(RATIOS_LAND.slice(1),RATIOS_SCR.slice(0,2));
 function ratioName(w,h){ const r=w/h; const f=RATIOS.find(q=>Math.abs(r/(q[1]/q[2])-1)<.004); return f?f[0]:''; }
