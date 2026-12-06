@@ -986,7 +986,7 @@ function buildPage(blocks,ctx,pi,total){
         if(!first&&want.has(k)&&n<max){
           /* 그 문단 앞에 붙은 글 사이 사진이 있으면 사진부터 다음 단으로 */
           let t=ch; while(t.previousElementSibling&&t.previousElementSibling.hasAttribute('data-inl')) t=t.previousElementSibling;
-          t.style.breakBefore='column'; ch.setAttribute('data-colbr','1'); n++;
+          t.style.breakBefore='column'; t.style.marginTop='0'; ch.setAttribute('data-colbr','1'); n++;   /* 끊은 단 첫 줄 위에 문단 간격이 남지 않게 */
         }
         first=false;
       });
