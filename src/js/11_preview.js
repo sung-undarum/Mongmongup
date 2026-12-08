@@ -1675,10 +1675,10 @@ const MarkBar={
   showFor:function(range,o){
     o=o||{};
     const b=this.build(); this.range=range;
-    if(!o.noHl){ this.dots(b,c=>this.apply('hl',c)); b.appendChild(el('i','sep')); }
+    if(!o.noHl){ this.dots(b,c=>this.apply('hl',c)); b.appendChild(el('i','sep')); }   /* 형광펜: 색만 · 삭제 · 가리기: 두 단추만 */
     const mk=(t,l,title)=>{ const x=el('button','tx',l); x.title=title; on(x,'click',()=>this.apply(t)); b.appendChild(x); };
     /* 켠 도구가 앞에 */
-    mk('del','삭제','고른 글 지우기 (표시를 누르면 되살림)'); mk('mask','가리기','고른 글 가리기 (누르면 풀림)');
+    if(o.noHl){ mk('del','삭제','고른 글 지우기 (표시를 누르면 되살림)'); mk('mask','가리기','고른 글 가리기 (누르면 풀림)'); }
     const x=el('button','tx x',gico('x','✕')); x.title='닫기'; on(x,'click',()=>{ this.hide(); const s=getSelection(); if(s) s.removeAllRanges(); }); b.appendChild(x);
     const rs=range.getClientRects(); this.place(rs.length?rs[rs.length-1]:range.getBoundingClientRect());
   },
