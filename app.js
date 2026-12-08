@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.33-8f75643a (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.34-5cbf04a8 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.33-8f75643a';
+const VERSION='1.13.34-5cbf04a8';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -2631,15 +2631,22 @@ async function previewEyedrop(){
     return q;
   };
   const stage=pg.closest('.stage')||pg.parentNode, ta0=stage.style.touchAction; stage.style.touchAction='none';
+  const de=document.documentElement, ta1=de.style.touchAction; de.style.touchAction='none';
   const pt=await new Promise(function(res){
-    let down=false;
-    const end=function(v){ document.removeEventListener('pointerdown',dn,true); document.removeEventListener('pointermove',mv,true); document.removeEventListener('pointerup',up,true); document.removeEventListener('pointercancel',cc,true); lp.remove(); stage.style.touchAction=ta0; res(v); };
+    let down=false, last=null;
+    /* 폰: 끌기가 화면 밀기로 넘어가면 pointercancel 이 와서 끊긴다 → 터치 시작부터 밀기를 막고, 그래도 끊기면 touch 이벤트로 이어 간다 */
+    const ts=function(e){ const t=e.touches&&e.touches[0]; if(t&&rel(t).in&&e.cancelable) e.preventDefault(); };
+    const tm=function(e){ if(!down) return; if(e.cancelable) e.preventDefault(); const t=e.touches&&e.touches[0]; if(t){ last={clientX:t.clientX,clientY:t.clientY,pointerType:'touch'}; show(last); } };
+    const te=function(e){ if(!down) return; const t=(e.changedTouches&&e.changedTouches[0])||last; if(t) up({clientX:t.clientX,clientY:t.clientY,pointerType:'touch',preventDefault(){},stopPropagation(){}}); };
+    const end=function(v){ document.removeEventListener('pointerdown',dn,true); document.removeEventListener('pointermove',mv,true); document.removeEventListener('pointerup',up,true); document.removeEventListener('pointercancel',cc,true);
+      document.removeEventListener('touchstart',ts,true); document.removeEventListener('touchmove',tm,true); document.removeEventListener('touchend',te,true);
+      lp.remove(); stage.style.touchAction=ta0; de.style.touchAction=ta1; res(v); };
     const eat=function(){ const f=function(ev){ ev.preventDefault(); ev.stopPropagation(); document.removeEventListener('click',f,true); }; document.addEventListener('click',f,true); setTimeout(()=>document.removeEventListener('click',f,true),700); };
     const dn=function(e){
       if(!rel(e).in){ end(null); return; }
-      e.preventDefault(); e.stopPropagation(); down=true; show(e);
+      e.preventDefault(); e.stopPropagation(); down=true; last={clientX:e.clientX,clientY:e.clientY,pointerType:e.pointerType}; show(e);
     };
-    const mv=function(e){ if(down||e.pointerType==='mouse'){ if(down){ e.preventDefault(); e.stopPropagation(); } show(e); } };
+    const mv=function(e){ if(down||e.pointerType==='mouse'){ if(down){ e.preventDefault(); e.stopPropagation(); last={clientX:e.clientX,clientY:e.clientY,pointerType:e.pointerType}; } show(e); } };
     const up=function(e){
       if(!down) return; down=false; e.preventDefault(); e.stopPropagation();
       /* 뒤따르는 click 도 삼킨다 — 미리보기의 누르기 동작(글상자 고치기 · 제목 정렬 등)이 이어 일어나 색 고르기를 덮지 않게 */
@@ -2647,8 +2654,9 @@ async function previewEyedrop(){
       const q=rel(e); if(!q.in){ lp.hidden=true; return; }   /* 미리보기 밖에서 떼면 다시 고르기 */
       end({x:q.x,y:q.y});
     };
-    const cc=function(){ down=false; lp.hidden=true; };
-    setTimeout(()=>{ document.addEventListener('pointerdown',dn,true); document.addEventListener('pointermove',mv,true); document.addEventListener('pointerup',up,true); document.addEventListener('pointercancel',cc,true); },0);
+    const cc=function(){ /* 끊겨도 손가락을 뗄 때까지(touchend) 이어서 고른다 */ };
+    setTimeout(()=>{ document.addEventListener('pointerdown',dn,true); document.addEventListener('pointermove',mv,true); document.addEventListener('pointerup',up,true); document.addEventListener('pointercancel',cc,true);
+      document.addEventListener('touchstart',ts,{capture:true,passive:false}); document.addEventListener('touchmove',tm,{capture:true,passive:false}); document.addEventListener('touchend',te,true); },0);
   });
   if(!pt) return null;
   const c=await cv; if(!c){ toast('스포이드: 미리보기를 그림으로 만들지 못해 색을 따지 못했습니다'+(why?' ('+why+')':''),'warn'); return null; }
@@ -3962,7 +3970,7 @@ function applyMarks(page,ctx){
       wrapRange(n,m.s,m.e,function(){
         const sp=el('span');
         sp.setAttribute('data-m',m.id);
-        if(m.t==='hl'){ sp.className='mm-hl'; sp.style.setProperty('--hlc',withAlpha(m.c||'#ffe25a',m.c&&parseColor(m.c).a<1?1:ctx.th.hl.op)); }
+        if(m.t==='hl'){ const own=m.c&&parseColor(m.c).a<1; sp.className='mm-hl'+(own?' own':''); sp.style.setProperty('--hlc',withAlpha(m.c||'#ffe25a',own?1:ctx.th.hl.op)); }
         else if(m.t==='mask') sp.className='mm-mask k-'+(m.k||ctx.th.mask.kind);
         else sp.className='mm-del';
         return sp;
@@ -6855,8 +6863,9 @@ function applySelectionMark(type,color){
    칠한 곳을 누르면 색 바꾸기 · 지우기 */
 const MarkBar={
   el:null, range:null,
-  hide:function(){ if(this.el){ this.el.remove(); this.el=null; } this.range=null; },
+  hide:function(){ if(this.el){ this.el.remove(); this.el=null; } this.range=null; if(this._dirty){ this._dirty=false; scheduleRender(); } },
   place:function(r){
+    this._anchor=r;
     const b=this.el, bw=b.offsetWidth, bh=b.offsetHeight, gap=IS_TOUCH?30:10;
     let y=IS_TOUCH?r.bottom+gap:r.top-bh-gap;   /* 폰: 아래(위에는 휴대폰 복사 메뉴), PC: 위 */
     if(y<8) y=r.bottom+gap; if(y+bh>innerHeight-8) y=Math.max(8,r.top-bh-gap);
@@ -6884,6 +6893,30 @@ const MarkBar={
     /* 시작점: 지금 그 칠한 곳의 색 → 마지막으로 칠한 색 → 고른 형광펜 색 */
     on(fr,'click',()=>{ let v0=cur||S.ui.hlLast||Settings.hlColors[S.ui.hlColor|0]||'#FFE25A', v=v0; Picker.open({value:v0,anchor:fr,onInput:x=>{ v=x; fr.style.background=x; },onClose:()=>{ if(v&&v!==v0) fn(v); }}); });
     b.appendChild(fr);
+    this.opBtn(b);
+  },
+  /* 형광펜 진하기: 색 점과 같은 작은 원 + 숫자, 누르면 막대 아래에 슬라이더.
+     칠하기 전(고른 글이 있을 때)엔 다시 그리지 않고 칠한 곳들만 바로 바꿔 고른 글이 풀리지 않게 — 막대를 닫을 때 그린다 */
+  opBtn:function(b){
+    const self=this, pc=v=>Math.round(v*100);
+    const ob=el('button','dot op'+(S.ui.hlOp?' on':''),String(pc(TH().hl.op))); ob.title='형광펜 진하기'; ob.setAttribute('aria-label','형광펜 진하기');
+    b.appendChild(ob);
+    const live=function(v){
+      $$('#pageHost .mm-hl:not(.own)').forEach(function(sp){ const c=parseColor(sp.style.getPropertyValue('--hlc')||'#ffe25a'); sp.style.setProperty('--hlc',withAlpha(toHex(c),v)); });
+      try{ if(Preview.page) hlInk(Preview.page); }catch(e){}
+      ob.textContent=String(pc(v));
+    };
+    const commit=function(){ Hist.commit(); try{ refreshOvNote(); }catch(e){} if(self.range) self._dirty=true; else scheduleRender(); };
+    const row=el('div','mk-op');
+    const sl=UI.slider({min:15,max:100,step:5,value:pc(TH().hl.op),unit:'%',noSteps:true,
+      onInput:v=>{ Themes.setOv(S.doc.theme,'hl.op',v/100); live(v/100); },
+      onChange:()=>commit(),
+      onReset:()=>{ Themes.setOv(S.doc.theme,'hl.op',undefined); const v=TH().hl.op; live(v); commit(); return pc(v); }});
+    row.appendChild(sl);
+    const show=function(){ row.hidden=!S.ui.hlOp; ob.classList.toggle('on',!!S.ui.hlOp); };
+    b.appendChild(row); show();
+    Promise.resolve().then(()=>{ if(row.parentNode===b) b.appendChild(row); });   /* 슬라이더 줄은 막대 맨 아래 */
+    on(ob,'click',()=>{ S.ui.hlOp=!S.ui.hlOp; show(); const r=self._anchor; if(r) self.place(r); });
   },
   /* 고른 글에 */
   showFor:function(range,o){

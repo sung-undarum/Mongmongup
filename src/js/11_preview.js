@@ -1616,8 +1616,9 @@ function applySelectionMark(type,color){
    칠한 곳을 누르면 색 바꾸기 · 지우기 */
 const MarkBar={
   el:null, range:null,
-  hide:function(){ if(this.el){ this.el.remove(); this.el=null; } this.range=null; },
+  hide:function(){ if(this.el){ this.el.remove(); this.el=null; } this.range=null; if(this._dirty){ this._dirty=false; scheduleRender(); } },
   place:function(r){
+    this._anchor=r;
     const b=this.el, bw=b.offsetWidth, bh=b.offsetHeight, gap=IS_TOUCH?30:10;
     let y=IS_TOUCH?r.bottom+gap:r.top-bh-gap;   /* 폰: 아래(위에는 휴대폰 복사 메뉴), PC: 위 */
     if(y<8) y=r.bottom+gap; if(y+bh>innerHeight-8) y=Math.max(8,r.top-bh-gap);
@@ -1645,6 +1646,30 @@ const MarkBar={
     /* 시작점: 지금 그 칠한 곳의 색 → 마지막으로 칠한 색 → 고른 형광펜 색 */
     on(fr,'click',()=>{ let v0=cur||S.ui.hlLast||Settings.hlColors[S.ui.hlColor|0]||'#FFE25A', v=v0; Picker.open({value:v0,anchor:fr,onInput:x=>{ v=x; fr.style.background=x; },onClose:()=>{ if(v&&v!==v0) fn(v); }}); });
     b.appendChild(fr);
+    this.opBtn(b);
+  },
+  /* 형광펜 진하기: 색 점과 같은 작은 원 + 숫자, 누르면 막대 아래에 슬라이더.
+     칠하기 전(고른 글이 있을 때)엔 다시 그리지 않고 칠한 곳들만 바로 바꿔 고른 글이 풀리지 않게 — 막대를 닫을 때 그린다 */
+  opBtn:function(b){
+    const self=this, pc=v=>Math.round(v*100);
+    const ob=el('button','dot op'+(S.ui.hlOp?' on':''),String(pc(TH().hl.op))); ob.title='형광펜 진하기'; ob.setAttribute('aria-label','형광펜 진하기');
+    b.appendChild(ob);
+    const live=function(v){
+      $$('#pageHost .mm-hl:not(.own)').forEach(function(sp){ const c=parseColor(sp.style.getPropertyValue('--hlc')||'#ffe25a'); sp.style.setProperty('--hlc',withAlpha(toHex(c),v)); });
+      try{ if(Preview.page) hlInk(Preview.page); }catch(e){}
+      ob.textContent=String(pc(v));
+    };
+    const commit=function(){ Hist.commit(); try{ refreshOvNote(); }catch(e){} if(self.range) self._dirty=true; else scheduleRender(); };
+    const row=el('div','mk-op');
+    const sl=UI.slider({min:15,max:100,step:5,value:pc(TH().hl.op),unit:'%',noSteps:true,
+      onInput:v=>{ Themes.setOv(S.doc.theme,'hl.op',v/100); live(v/100); },
+      onChange:()=>commit(),
+      onReset:()=>{ Themes.setOv(S.doc.theme,'hl.op',undefined); const v=TH().hl.op; live(v); commit(); return pc(v); }});
+    row.appendChild(sl);
+    const show=function(){ row.hidden=!S.ui.hlOp; ob.classList.toggle('on',!!S.ui.hlOp); };
+    b.appendChild(row); show();
+    Promise.resolve().then(()=>{ if(row.parentNode===b) b.appendChild(row); });   /* 슬라이더 줄은 막대 맨 아래 */
+    on(ob,'click',()=>{ S.ui.hlOp=!S.ui.hlOp; show(); const r=self._anchor; if(r) self.place(r); });
   },
   /* 고른 글에 */
   showFor:function(range,o){
