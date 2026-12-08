@@ -1628,17 +1628,21 @@ const MarkBar={
     on(b,'mousedown',e=>e.preventDefault());   /* 눌러도 고른 글이 풀리지 않게 */
     return b;
   },
-  dots:function(b,fn,cur){
+  dots:function(b,fn0,cur){
+    const fn=function(c){ S.ui.hlLast=c; fn0(c); };   /* 마지막으로 칠한 색 — ‘다른 색’ 고르기의 시작점 */
+    const box=el('div','mk-dots'); b.appendChild(box);   /* 색이 많으면 좌우로 밀어 보기 */
     Settings.hlColors.forEach(function(c,i){
       const d=el('button','dot'+(cur&&String(cur).toLowerCase()===String(c).toLowerCase()?' on':'')); d.style.background=c; d.title='형광펜 — 이 색으로 (꾹 · 두 번: 색 바꾸기)'; d.setAttribute('aria-label','형광펜 색');
       on(d,'click',e=>{ if(e.detail>1) return; S.ui.hlColor=i; fn(c); });
       onHold(d,()=>Picker.open({value:c,anchor:d,onInput:v=>{ Settings.hlColors[i]=v; d.style.background=v; Set_.save(); }}));
       on(d,'dblclick',()=>Picker.open({value:Settings.hlColors[i],anchor:d,onInput:v=>{ Settings.hlColors[i]=v; d.style.background=v; Set_.save(); }}));
-      b.appendChild(d);
+      box.appendChild(d);
     });
+    const onD=$('.dot.on',box); if(onD) setTimeout(()=>{ try{ onD.scrollIntoView({block:'nearest',inline:'nearest'}); }catch(e){} },0);
     /* 다른 색: 골라 닫으면 그 색으로 */
     const fr=el('button','dot free'); fr.title='다른 색으로 칠하기'; fr.setAttribute('aria-label','다른 색');
-    on(fr,'click',()=>{ let v0=Settings.hlColors[S.ui.hlColor]||'#FFE25A', v=v0; Picker.open({value:v0,anchor:fr,onInput:x=>{ v=x; fr.style.background=x; },onClose:()=>{ if(v&&v!==v0) fn(v); }}); });
+    /* 시작점: 지금 그 칠한 곳의 색 → 마지막으로 칠한 색 → 고른 형광펜 색 */
+    on(fr,'click',()=>{ let v0=cur||S.ui.hlLast||Settings.hlColors[S.ui.hlColor|0]||'#FFE25A', v=v0; Picker.open({value:v0,anchor:fr,onInput:x=>{ v=x; fr.style.background=x; },onClose:()=>{ if(v&&v!==v0) fn(v); }}); });
     b.appendChild(fr);
   },
   /* 고른 글에 */

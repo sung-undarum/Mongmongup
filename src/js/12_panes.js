@@ -1411,8 +1411,16 @@ function paneStyle(){
         hp.appendChild(x);
       });
       const ed=el('button','add','✎'); ed.title='고른 색 바꾸기'; ed.setAttribute('aria-label',ed.title);
-      on(ed,'click',()=>{ const i=S.ui.hlColor|0; Picker.open({value:Settings.hlColors[i],anchor:ed,onInput:v=>{ Settings.hlColors[i]=v; Set_.save(); const bt=$$('button',hp)[i]; if(bt) bt.style.background=v; }}); });
-      hp.appendChild(ed);
+      on(ed,'click',()=>{ const i=S.ui.hlColor|0; Picker.open({value:Settings.hlColors[i],anchor:ed,onInput:v=>{ Settings.hlColors[i]=v; Set_.save(); const bt=$$('.hl-wrap button',hp)[i]; if(bt) bt.style.background=v; }}); });
+      /* 색 더하기 · 빼기 — 몇 개든 (많으면 좌우로 밀어 봄) */
+      const ad=el('button','add','＋'); ad.title='형광펜 색 더하기'; ad.setAttribute('aria-label',ad.title);
+      on(ad,'click',()=>{ const v0=Settings.hlColors[S.ui.hlColor|0]||'#FFE25A'; let v=v0;
+        Picker.open({value:v0,anchor:ad,onInput:x=>{ v=x; },onClose:()=>{ Settings.hlColors.push(v); S.ui.hlColor=Settings.hlColors.length-1; Set_.save(); paintHp(); }}); });
+      const rm=el('button','add','−'); rm.title='고른 색 빼기'; rm.setAttribute('aria-label',rm.title); rm.disabled=Settings.hlColors.length<=1;
+      on(rm,'click',()=>{ if(Settings.hlColors.length<=1) return; Settings.hlColors.splice(S.ui.hlColor|0,1); S.ui.hlColor=Math.min(S.ui.hlColor|0,Settings.hlColors.length-1); Set_.save(); paintHp(); });
+      const wrap=el('div','hl-wrap'); while(hp.firstChild) wrap.appendChild(hp.firstChild); hp.appendChild(wrap);
+      const tools=el('div','hl-tools'); tools.appendChild(ed); tools.appendChild(ad); tools.appendChild(rm); hp.appendChild(tools);
+      const onB=$('button.on',wrap); if(onB) setTimeout(()=>{ try{ onB.scrollIntoView({block:'nearest',inline:'nearest'}); }catch(e){} },0);
     };
     paintHp();
     b.appendChild(UI.fld('형광펜 색',hp,{stack:true,hint:'누르면 그 색으로 칠하고, 꾹 누르거나 ✎ 로 색을 바꿔요'}));

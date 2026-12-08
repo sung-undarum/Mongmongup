@@ -1,4 +1,4 @@
-/* 먼백업 — 빌드 1.13.29-5c74d2df */
+/* 먼백업 — 빌드 1.13.29-7da1ca2b */
 /* ══════════════════════════════════════════════════════════
    먼백업 — 앱 화면: 연회색 바탕 · 반투명 레일 · 12px 라운드.
    용지(발췌 이미지)는 render.css 가 따로 그린다.
@@ -1265,3 +1265,13 @@ svg.gi{fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;strok
 .szx .szx-body .sld-track{max-width:none}
 .szx .szx-body button.step{width:28px;height:28px;flex:0 0 28px;display:grid;place-items:center;border-radius:8px}
 .szx .szx-body .num{width:50px;flex:0 0 50px}
+
+/* 형광펜 색이 많을 때: 막대는 늘리지 않고 색 줄만 좌우로 */
+.mkbar .mk-dots{display:flex;gap:6px;align-items:center;overflow-x:auto;overflow-y:hidden;max-width:calc(26px * 6 + 6px * 5 + 8px);padding:4px;margin:-4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.mkbar .mk-dots::-webkit-scrollbar{display:none}
+.hlpal.st{display:flex;max-width:100%;gap:6px}
+.hlpal.st .hl-wrap{display:flex;gap:4px;align-items:center;overflow-x:auto;overflow-y:hidden;min-width:0;flex:1 1 auto;padding:4px;margin:-4px;scrollbar-width:none}
+.hlpal.st .hl-wrap::-webkit-scrollbar{display:none}
+.hlpal.st .hl-wrap button{flex:0 0 20px}
+.hlpal.st .hl-tools{display:flex;gap:4px;flex:0 0 auto}
+.hlpal .add:disabled{opacity:.35}

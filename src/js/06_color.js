@@ -95,10 +95,22 @@ const Picker={
     const take=function(hex){ if(!hex) return; const c=parseColor(hex); Object.assign(self.st,rgbToHsv(c.r,c.g,c.b)); self.commit(); };
     if(eye) on(eye,'click',function(){
       /* 브라우저 스포이드: 고르는 동안(확인 ✓ 누르기 포함) 화면을 누른 것으로 색 고르기 창이 닫히지 않게 — 닫히면 고른 색이 저장되지 않았다 */
-      if(window.EyeDropper){ self.sampling=true; new EyeDropper().open().then(r=>take(r.sRGBHex)).catch(()=>{}).finally(()=>setTimeout(()=>{ self.sampling=false; },400)); return; }
-      /* 브라우저 스포이드가 없으면(사파리 · 폰 등): 미리보기를 한 장 그려 두고, 누른 자리의 색 */
-      self.sampling=true; p.style.visibility='hidden';
-      previewEyedrop().then(take).catch(e=>toast('스포이드: '+((e&&e.message)||e),'warn')).finally(()=>{ self.sampling=false; p.style.visibility=''; });
+      /* 폰의 브라우저 스포이드(✓ 로 확인)는 고른 색을 돌려주지 않고 열린 채 남아 다음엔 열리지도 않는 일이 있어 — 폰 · 터치는 늘 미리보기 스포이드 */
+      const viaPreview=function(){
+        self.sampling=true; p.style.visibility='hidden';
+        previewEyedrop().then(take).catch(e=>toast('스포이드: '+((e&&e.message)||e),'warn')).finally(()=>{ self.sampling=false; p.style.visibility=''; });
+      };
+      if(window.EyeDropper&&!IS_TOUCH){
+        if(self.eyeAbort){ try{ self.eyeAbort.abort(); }catch(e){} }
+        const ac=typeof AbortController!=='undefined'?new AbortController():null; self.eyeAbort=ac;
+        self.sampling=true;
+        new EyeDropper().open(ac?{signal:ac.signal}:undefined).then(r=>take(r.sRGBHex))
+          .catch(e=>{ if(e&&e.name!=='AbortError'){ self.sampling=false; viaPreview(); } })
+          .finally(()=>{ if(self.eyeAbort===ac) self.eyeAbort=null; setTimeout(()=>{ self.sampling=false; },400); });
+        return;
+      }
+      /* 브라우저 스포이드가 없거나 폰: 미리보기를 한 장 그려 두고, 누른 자리의 색 */
+      viaPreview();
     });
     on($('.cp-done button',p),'click',()=>self.close());
     on(document,'pointerdown',function(e){
