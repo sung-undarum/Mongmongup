@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.30-49fb1c2c (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.31-c38bf337 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.30-49fb1c2c';
+const VERSION='1.13.31-c38bf337';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -2593,7 +2593,7 @@ const PRESET_COLORS=['#000000','#3a3a3c','#6e6e73','#aeaeb2','#d1d1d6','#e5e5ea'
 /* 미리보기 스포이드: 지금 장을 그림으로 그려 두고, 미리보기를 누른 자리의 색을 돌려준다 */
 async function previewEyedrop(){
   if(typeof Preview==='undefined'||!Preview.page){ toast('미리보기에서만 색을 딸 수 있습니다','warn'); return null; }
-  toast('스포이드 — 미리보기에서 색을 딸 곳을 누르세요 (다른 곳을 누르면 그만둡니다)');
+  toast('스포이드 — 미리보기를 누른 채 움직이면 픽셀 미리보기, 떼면 그 색 (밖을 누르면 그만둡니다)');
   let why='';
   const draw=async function(){
     const files=await exportDoc(S.doc,TH(),{only:S.page,scale:1});
@@ -2605,26 +2605,57 @@ async function previewEyedrop(){
   };
   /* 한 번 실패하면 한 번 더(글꼴 · 사진이 덜 올라왔을 때) */
   const cv=draw().catch(()=>new Promise(r=>setTimeout(r,500)).then(draw)).catch(e=>{ why=(e&&e.message)||String(e||''); return null; });
+  /* 픽셀 미리보기(돋보기): 누른 채 움직이면 손가락 위에 둘레 픽셀을 크게 — 떼면 그 색. PC 는 마우스만 올려도 보이고 누르면 그 색 */
+  const N=11, Z=10, hexAt=function(d){ return '#'+[d[0],d[1],d[2]].map(v=>('0'+v.toString(16)).slice(-2)).join(''); };
+  let canvas=null; cv.then(c=>{ canvas=c; });
+  const lp=el('div','eye-loupe'); lp.innerHTML='<canvas width="'+(N*Z)+'" height="'+(N*Z)+'"></canvas><i></i><b>…</b>'; lp.hidden=true; document.body.appendChild(lp);
+  const lc=$('canvas',lp).getContext('2d'); lc.imageSmoothingEnabled=false;
+  const pg=Preview.page;
+  const rel=function(e){ const r=pg.getBoundingClientRect(); return {in:e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom,x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height}; };
+  const show=function(e){
+    const q=rel(e); if(!q.in){ lp.hidden=true; return null; }
+    lp.hidden=false;
+    const off=e.pointerType==='mouse'?24:90, sz=N*Z+8;
+    let lx=e.clientX-sz/2, ly=e.clientY-off-sz; if(ly<6) ly=e.clientY+(e.pointerType==='mouse'?24:60);
+    lp.style.left=clamp(lx,6,innerWidth-sz-6)+'px'; lp.style.top=clamp(ly,6,innerHeight-sz-30)+'px';
+    if(!canvas){ $('b',lp).textContent='준비 중…'; return q; }
+    const cx=clamp(Math.round(q.x*canvas.width),0,canvas.width-1), cy=clamp(Math.round(q.y*canvas.height),0,canvas.height-1), h=(N-1)/2;
+    lc.fillStyle='#fff'; lc.fillRect(0,0,N*Z,N*Z);
+    try{
+      const sx=Math.max(0,cx-h), sy=Math.max(0,cy-h), sw=Math.min(canvas.width,cx+h+1)-sx, sh=Math.min(canvas.height,cy+h+1)-sy;
+      lc.drawImage(canvas,sx,sy,sw,sh,(sx-(cx-h))*Z,(sy-(cy-h))*Z,sw*Z,sh*Z);
+      const d=canvas.getContext('2d').getImageData(cx,cy,1,1).data, hx=hexAt(d);
+      $('b',lp).textContent=hx.toUpperCase(); $('i',lp).style.boxShadow='0 0 0 1px '+(lum(hx)>.55?'#000':'#fff');
+    }catch(err){}
+    return q;
+  };
+  const stage=pg.closest('.stage')||pg.parentNode, ta0=stage.style.touchAction; stage.style.touchAction='none';
   const pt=await new Promise(function(res){
-    const fn=function(e){
-      document.removeEventListener('pointerdown',fn,true);
-      const pg=Preview.page, r=pg.getBoundingClientRect();
-      if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom){ res(null); return; }
-      e.preventDefault(); e.stopPropagation();
-      /* 뒤따르는 click 도 삼킨다 — 미리보기의 누르기 동작(글상자 고치기 · 제목 정렬 등)이 이어 일어나 색 고르기를 덮지 않게 */
-      const eat=function(ev){ ev.preventDefault(); ev.stopPropagation(); document.removeEventListener('click',eat,true); };
-      document.addEventListener('click',eat,true); setTimeout(()=>document.removeEventListener('click',eat,true),700);
-      res({x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height});
+    let down=false;
+    const end=function(v){ document.removeEventListener('pointerdown',dn,true); document.removeEventListener('pointermove',mv,true); document.removeEventListener('pointerup',up,true); document.removeEventListener('pointercancel',cc,true); lp.remove(); stage.style.touchAction=ta0; res(v); };
+    const eat=function(){ const f=function(ev){ ev.preventDefault(); ev.stopPropagation(); document.removeEventListener('click',f,true); }; document.addEventListener('click',f,true); setTimeout(()=>document.removeEventListener('click',f,true),700); };
+    const dn=function(e){
+      if(!rel(e).in){ end(null); return; }
+      e.preventDefault(); e.stopPropagation(); down=true; show(e);
     };
-    setTimeout(()=>document.addEventListener('pointerdown',fn,true),0);
+    const mv=function(e){ if(down||e.pointerType==='mouse'){ if(down){ e.preventDefault(); e.stopPropagation(); } show(e); } };
+    const up=function(e){
+      if(!down) return; down=false; e.preventDefault(); e.stopPropagation();
+      /* 뒤따르는 click 도 삼킨다 — 미리보기의 누르기 동작(글상자 고치기 · 제목 정렬 등)이 이어 일어나 색 고르기를 덮지 않게 */
+      eat();
+      const q=rel(e); if(!q.in){ lp.hidden=true; return; }   /* 미리보기 밖에서 떼면 다시 고르기 */
+      end({x:q.x,y:q.y});
+    };
+    const cc=function(){ down=false; lp.hidden=true; };
+    setTimeout(()=>{ document.addEventListener('pointerdown',dn,true); document.addEventListener('pointermove',mv,true); document.addEventListener('pointerup',up,true); document.addEventListener('pointercancel',cc,true); },0);
   });
   if(!pt) return null;
   const c=await cv; if(!c){ toast('스포이드: 미리보기를 그림으로 만들지 못해 색을 따지 못했습니다'+(why?' ('+why+')':''),'warn'); return null; }
   let d;
   try{ d=c.getContext('2d').getImageData(clamp(Math.round(pt.x*c.width),0,c.width-1),clamp(Math.round(pt.y*c.height),0,c.height-1),1,1).data; }
   catch(e){ toast('스포이드: 색을 읽지 못했습니다 ('+((e&&e.message)||e)+')','warn'); return null; }
-  toast('스포이드: '+'#'+[d[0],d[1],d[2]].map(v=>('0'+v.toString(16)).slice(-2)).join('')+' 을(를) 땄습니다');
-  return '#'+[d[0],d[1],d[2]].map(v=>('0'+v.toString(16)).slice(-2)).join('');
+  toast('스포이드: '+hexAt(d)+' 을(를) 땄습니다');
+  return hexAt(d);
 }
 const Picker={
   el:null, st:null, recent:[],
