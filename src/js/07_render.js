@@ -1327,7 +1327,16 @@ function hlInk(page){
     let bg=null;
     for(let n=sp.parentElement;n&&n!==page;n=n.parentElement){ const b=parseColor(getComputedStyle(n).backgroundColor); if(b.a>.6){ bg=toHex(b); break; } }
     if(!bg) bg=page._hlBg||(lum(toHex(tc))>.4?'#111111':'#ffffff');
-    const eff=mix(bg,toHex(hl),hl.a), t=toHex(tc);
-    if(contrast(t,eff)<2.4&&contrast(bg,eff)>contrast(t,eff)+.3){ sp.style.setProperty('--hl-ink',bg); sp.classList.add('ink'); }
+    const eff=mix(bg,toHex(hl),hl.a), t=toHex(tc), ct=contrast(t,eff), tl=lum(t), hlum=lum(toHex(hl));
+    /* 형광펜 색 자체로 본다(반투명이라 섞이면 덜 어두워 보여도): 어두운 글자 + 어두운 형광펜, 밝은 글자 + 밝은 형광펜 → 반전.
+       반전 색은 바탕색이 더 잘 보이면 바탕색, 아니면(사진 배경 등) 글자와 반대인 검정 · 흰색 */
+    const same=(tl<.3&&hlum<.3)||(tl>.5&&hlum>.5);
+    if(!same&&ct>=2.4) return;
+    /* 같은 쪽(둘 다 어둡거나 밝음)이면 반전 색이 읽힐 만하면(대비 3 이상) 반전 — 한 장 안에서 지문 · 대사가 똑같이 바뀌게 */
+    const okc=x=>{ const c=contrast(x,eff); return c>ct+.15||(same&&c>=3); };
+    let ink=null;
+    if(okc(bg)) ink=bg;
+    else { const o=tl>.4?'#111111':'#ffffff'; if(okc(o)) ink=o; }
+    if(ink){ sp.style.setProperty('--hl-ink',ink); sp.classList.add('ink'); }
   });
 }
