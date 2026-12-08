@@ -1,4 +1,4 @@
-/* 먼백업 — 빌드 1.13.28-1ea78f39 */
+/* 먼백업 — 빌드 1.13.28-31557449 */
 /* ══════════════════════════════════════════════════════════
    먼백업 — 앱 화면: 연회색 바탕 · 반투명 레일 · 12px 라운드.
    용지(발췌 이미지)는 render.css 가 따로 그린다.
@@ -1139,7 +1139,7 @@ mark.tx-hit.on{background:#ff9f0a;color:#000}
 .tx-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-top:10px}
 .tx-stats .st{background:var(--fill);border-radius:9px;padding:6px 7px;display:flex;flex-direction:column;min-width:0}
 .tx-stats .st b{font-size:12.5px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tx-stats .st span{font-size:10.5px;color:var(--label);white-space:nowrap}
+.tx-stats .st span{font-size:10.5px;color:var(--label);line-height:1.25;word-break:keep-all;overflow-wrap:anywhere}   /* 좁으면 칸 밖으로 넘치지 않고 두 줄로 */
 .tbadge{font-style:normal;display:inline-block;min-width:15px;height:15px;line-height:15px;border-radius:99px;background:var(--danger);color:#fff;font-size:9.5px;margin-left:3px;padding:0 4px;vertical-align:1px;font-weight:700}
 #txTabs button{padding:0 2px}
 .tx-role{display:flex;align-items:center;gap:8px;width:100%}
