@@ -1,4 +1,4 @@
-/* 먼백업 — 빌드 1.13.30-49fb1c2c */
+/* 먼백업 — 빌드 1.13.31-c38bf337 */
 /* ══════════════════════════════════════════════════════════
    먼백업 — 앱 화면: 연회색 바탕 · 반투명 레일 · 12px 라운드.
    용지(발췌 이미지)는 render.css 가 따로 그린다.
@@ -1275,3 +1275,9 @@ svg.gi{fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;strok
 .hlpal.st .hl-wrap button{flex:0 0 20px}
 .hlpal.st .hl-tools{display:flex;gap:4px;flex:0 0 auto}
 .hlpal .add:disabled{opacity:.35}
+
+/* 스포이드 픽셀 미리보기 */
+.eye-loupe{position:fixed;z-index:200;padding:4px;border-radius:14px;background:var(--panel-solid);box-shadow:var(--shadow-2),0 0 0 .5px var(--fill-2);pointer-events:none}
+.eye-loupe canvas{display:block;width:110px;height:110px;border-radius:10px;image-rendering:pixelated}
+.eye-loupe i{position:absolute;left:54px;top:54px;width:10px;height:10px;box-shadow:0 0 0 1px #fff;outline:1px solid rgba(0,0,0,.5);outline-offset:1px}
+.eye-loupe b{display:block;text-align:center;font:650 11.5px/1 var(--f-ui,system-ui);padding:5px 0 1px;font-variant-numeric:tabular-nums;color:var(--ink)}
