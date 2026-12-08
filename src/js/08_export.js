@@ -59,9 +59,10 @@ function fitScale(w,h,want){
   return Math.max(.25,Math.floor(s*100)/100);
 }
 async function pageToCanvas(page,want,fontCss){
-  const w=page.offsetWidth, h=page.offsetHeight;
+  /* 소수 높이(예: 812.4px)를 반올림하면 그림 아래 · 오른쪽에 투명한 1px 줄이 생길 수 있어 — 실제 크기로 재고 내림 */
+  const br=page.getBoundingClientRect(), w=br.width||page.offsetWidth, h=br.height||page.offsetHeight;
   const s=fitScale(w,h,want);
-  const W=Math.round(w*s), H=Math.round(h*s);
+  const W=Math.max(1,Math.floor(w*s+.01)), H=Math.max(1,Math.floor(h*s+.01));
   const xml=new XMLSerializer().serializeToString(page);
   const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'"><foreignObject x="0" y="0" width="'+W+'" height="'+H+'">'+
     '<div xmlns="http://www.w3.org/1999/xhtml" style="width:'+w+'px;height:'+h+'px;transform:scale('+s+');transform-origin:0 0;-webkit-text-size-adjust:100%">'+
