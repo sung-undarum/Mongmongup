@@ -1291,7 +1291,7 @@ function renderDoc(doc,th,opt){
       const Tp=autoTone(doc,th0,pi);
       c2=Object.assign({},ctx,{th:merge(ctx.th,{box:{fill:{color:Tp.box.fill.color}},text:{color:Tp.text.color},dlg:{color:Tp.dlg.color},nar:{color:Tp.nar.color},ovl:{color:Tp.ovl.color}})});
     }
-    const pg=buildPage(g,c2,pi,groups.length); pg._hlBg=hlBgOf(c2.th); pages.push(pg);
+    const pg=buildPage(g,c2,pi,groups.length); pg._hlBg=hlBgOf(c2.th); pg._hlInk=!(c2.th.hl&&c2.th.hl.ink===false); pages.push(pg);
   });
   return {pages:pages,count:groups.length,ctx:ctx,groups:groups};
 }
@@ -1320,6 +1320,7 @@ function hlInk(page){
   const hs=page.querySelectorAll('.mm-hl'); if(!hs.length||!page.isConnected) return;
   Array.prototype.forEach.call(hs,function(sp){
     sp.classList.remove('ink'); sp.style.removeProperty('--hl-ink');
+    if(page._hlInk===false) return;   /* 글자 → 형광펜 글자 반전 끔 */
     const cs=getComputedStyle(sp);
     if(cs.mixBlendMode&&cs.mixBlendMode!=='normal') return;
     const tc=parseColor(cs.color), hl=parseColor(cs.getPropertyValue('--hlc').trim()||cs.backgroundColor);

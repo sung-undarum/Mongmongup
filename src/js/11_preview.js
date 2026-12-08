@@ -1980,6 +1980,12 @@ function sizePop(anchor,up){
     on(au,'click',()=>{ Themes.setOv(S.doc.theme,'dlg.color',undefined); Themes.setOv(S.doc.theme,'nar.color',undefined); setOv('text.color',undefined); after();
       au.classList.add('on'); dot.classList.remove('on'); setTimeout(()=>{ dot.style.background=TH().text.color; },60); });
     r3.appendChild(dot); r3.appendChild(au); p.appendChild(r3);
+    /* 형광펜 글자 자동 반전 (글자와 형광펜이 같이 어둡거나 밝으면 칠한 글자를 바탕색으로) — 작은 한 줄 */
+    const r4=el('div','pop-row pop-mini'); const inkOn=!(TH().hl&&TH().hl.ink===false);
+    r4.appendChild(el('span','pop-l2','형광펜 글자 반전'));
+    const tg=UI.toggle(inkOn,v=>{ setOv('hl.ink',v?undefined:false); after(); });
+    tg.title='글자와 형광펜이 같이 어둡거나 같이 밝으면 칠한 글자를 바탕색으로'; tg.classList.add('sm');
+    r4.appendChild(tg); p.appendChild(r4);
   });
 }
 /* 문단: 정렬 · 자간 · 행간 (꾸미기 → 글자 와 같은 값) */

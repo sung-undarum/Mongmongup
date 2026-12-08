@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.32-01af45ae (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.33-ae9a89d0 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.32-01af45ae';
+const VERSION='1.13.33-ae9a89d0';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -4066,7 +4066,7 @@ function renderDoc(doc,th,opt){
       const Tp=autoTone(doc,th0,pi);
       c2=Object.assign({},ctx,{th:merge(ctx.th,{box:{fill:{color:Tp.box.fill.color}},text:{color:Tp.text.color},dlg:{color:Tp.dlg.color},nar:{color:Tp.nar.color},ovl:{color:Tp.ovl.color}})});
     }
-    const pg=buildPage(g,c2,pi,groups.length); pg._hlBg=hlBgOf(c2.th); pages.push(pg);
+    const pg=buildPage(g,c2,pi,groups.length); pg._hlBg=hlBgOf(c2.th); pg._hlInk=!(c2.th.hl&&c2.th.hl.ink===false); pages.push(pg);
   });
   return {pages:pages,count:groups.length,ctx:ctx,groups:groups};
 }
@@ -4095,6 +4095,7 @@ function hlInk(page){
   const hs=page.querySelectorAll('.mm-hl'); if(!hs.length||!page.isConnected) return;
   Array.prototype.forEach.call(hs,function(sp){
     sp.classList.remove('ink'); sp.style.removeProperty('--hl-ink');
+    if(page._hlInk===false) return;   /* 글자 → 형광펜 글자 반전 끔 */
     const cs=getComputedStyle(sp);
     if(cs.mixBlendMode&&cs.mixBlendMode!=='normal') return;
     const tc=parseColor(cs.color), hl=parseColor(cs.getPropertyValue('--hlc').trim()||cs.backgroundColor);
@@ -7218,6 +7219,12 @@ function sizePop(anchor,up){
     on(au,'click',()=>{ Themes.setOv(S.doc.theme,'dlg.color',undefined); Themes.setOv(S.doc.theme,'nar.color',undefined); setOv('text.color',undefined); after();
       au.classList.add('on'); dot.classList.remove('on'); setTimeout(()=>{ dot.style.background=TH().text.color; },60); });
     r3.appendChild(dot); r3.appendChild(au); p.appendChild(r3);
+    /* 형광펜 글자 자동 반전 (글자와 형광펜이 같이 어둡거나 밝으면 칠한 글자를 바탕색으로) — 작은 한 줄 */
+    const r4=el('div','pop-row pop-mini'); const inkOn=!(TH().hl&&TH().hl.ink===false);
+    r4.appendChild(el('span','pop-l2','형광펜 글자 반전'));
+    const tg=UI.toggle(inkOn,v=>{ setOv('hl.ink',v?undefined:false); after(); });
+    tg.title='글자와 형광펜이 같이 어둡거나 같이 밝으면 칠한 글자를 바탕색으로'; tg.classList.add('sm');
+    r4.appendChild(tg); p.appendChild(r4);
   });
 }
 /* 문단: 정렬 · 자간 · 행간 (꾸미기 → 글자 와 같은 값) */
