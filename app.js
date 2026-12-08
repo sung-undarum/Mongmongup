@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.29-7da1ca2b (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.29-49fb1c2c (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.29-7da1ca2b';
+const VERSION='1.13.29-49fb1c2c';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -2659,7 +2659,9 @@ const Picker={
         self.sampling=true; p.style.visibility='hidden';
         previewEyedrop().then(take).catch(e=>toast('스포이드: '+((e&&e.message)||e),'warn')).finally(()=>{ self.sampling=false; p.style.visibility=''; });
       };
-      if(window.EyeDropper&&!IS_TOUCH){
+      /* 뷰어앱(안드로이드 웹뷰) · 확장앱 창 · 터치 기기는 늘 먼백업 자체 스포이드 */
+      const own=IS_TOUCH||ENV.ext||/; wv\)/.test(navigator.userAgent);
+      if(window.EyeDropper&&!own){
         if(self.eyeAbort){ try{ self.eyeAbort.abort(); }catch(e){} }
         const ac=typeof AbortController!=='undefined'?new AbortController():null; self.eyeAbort=ac;
         self.sampling=true;

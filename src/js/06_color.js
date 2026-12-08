@@ -100,7 +100,9 @@ const Picker={
         self.sampling=true; p.style.visibility='hidden';
         previewEyedrop().then(take).catch(e=>toast('스포이드: '+((e&&e.message)||e),'warn')).finally(()=>{ self.sampling=false; p.style.visibility=''; });
       };
-      if(window.EyeDropper&&!IS_TOUCH){
+      /* 뷰어앱(안드로이드 웹뷰) · 확장앱 창 · 터치 기기는 늘 먼백업 자체 스포이드 */
+      const own=IS_TOUCH||ENV.ext||/; wv\)/.test(navigator.userAgent);
+      if(window.EyeDropper&&!own){
         if(self.eyeAbort){ try{ self.eyeAbort.abort(); }catch(e){} }
         const ac=typeof AbortController!=='undefined'?new AbortController():null; self.eyeAbort=ac;
         self.sampling=true;
