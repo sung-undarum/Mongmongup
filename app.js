@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.29-62ee754b (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.29-041863f9 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.29-62ee754b';
+const VERSION='1.13.29-041863f9';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -1912,6 +1912,7 @@ const Themes={
     });
   },
   setOv:function(id,path,val){
+    if(typeof UI!=='undefined'&&UI._cap){ UI._cap.push([id,path]); return; }   /* 슬라이더 ‘기본으로’가 어느 값을 바꾸는지 알아보는 중 */
     const o=this.ov[id]||(this.ov[id]={});
     if(val===undefined) delPath(o,path); else setPath(o,path,clone(val));
     prune(o);
@@ -4471,6 +4472,33 @@ const UI={
     on(dec,'click',()=>setV(val-step,true,true)); on(inc,'click',()=>setV(val+step,true,true));
     w.appendChild(tr); if(!o.noSteps) w.appendChild(dec); w.appendChild(num); if(!o.noSteps) w.appendChild(inc);
     if(o.unit) w.appendChild(el('span','sld-u',esc(o.unit)));
+    /* 두 번 누르면(톡톡 · 더블클릭) 기본으로: o.onReset() → o.def → 이 슬라이더가 바꾸는 테마 값을 지워 테마 기본으로 */
+    const reset=function(){
+      drag=null; w.classList.remove('drag');   /* 엄지를 놓을 때 다시 값을 넣지 않게 */
+      if(o.onReset){ const nv=o.onReset(); if(nv!=null&&isFinite(nv)) setV(+nv,false); return; }
+      if(o.def!=null){ setV(+(typeof o.def==='function'?o.def():o.def),true,true); return; }
+      if(typeof Themes==='undefined') return;
+      const got=[]; UI._cap=got;
+      try{ if(o.onInput) o.onInput(val); if(!got.length&&o.onChange) o.onChange(val); }catch(e){}
+      UI._cap=null;
+      if(!got.length) return;
+      got.forEach(g=>Themes.setOv(g[0],g[1],undefined));
+      try{ Hist.commit(); }catch(e){}
+      const nv=typeof TH==='function'?+getPath(TH(),got[0][1]):NaN;
+      if(got.length===1&&isFinite(nv)) setV(nv,false);
+      scheduleRender();
+      setTimeout(function(){ try{ refreshOvNote(); if(S.ui.tab==='style') paneStyle(); else stySums(); if(S.ui.bgOpen) bgBar(); }catch(e){} },0);
+      toast('기본값으로 되돌렸습니다');
+    };
+    let tap0=null, lastTap=0;
+    tr.addEventListener('pointerdown',function(e){ tap0={x:e.clientX,y:e.clientY,t:Date.now()}; },true);
+    tr.addEventListener('pointerup',function(e){
+      if(!tap0) return; const q=tap0; tap0=null;
+      if(Math.abs(e.clientX-q.x)>6||Math.abs(e.clientY-q.y)>6||Date.now()-q.t>350){ lastTap=0; return; }
+      const now=Date.now();
+      if(now-lastTap<380){ lastTap=0; reset(); } else lastTap=now;
+    },true);
+    w.title=w.title||'두 번 누르면 기본값';
     setV(val,false);
     w.set=v=>setV(v,false);
     return w;
@@ -4663,11 +4691,11 @@ const Crop={
         const box=el('div','crop-sl'), REF=o.maxSide||512;
         const row=function(label,o2){ const r=el('div','crop-sl-r'); r.appendChild(el('span','lbl',label)); const s=UI.slider(o2); r.appendChild(s); box.appendChild(r); return s; };
         sl={
-          z:row('크기',{min:5,max:800,step:1,unit:'%',value:100,onInput:v=>{ const f=REF*100/v/Math.max(rect.w,rect.h); let nw=rect.w*f, nh=rect.h*f;
+          z:row('크기',{min:5,max:800,step:1,unit:'%',value:100,def:100,onInput:v=>{ const f=REF*100/v/Math.max(rect.w,rect.h); let nw=rect.w*f, nh=rect.h*f;
             const mw=bx1()-bx0(), mh=by1()-by0(), g=Math.min(1,mw/nw,mh/nh); nw*=g; nh*=g;
             const cx=rect.x+rect.w/2, cy=rect.y+rect.h/2; rect={x:clamp(cx-nw/2,bx0(),bx1()-nw),y:clamp(cy-nh/2,by0(),by1()-nh),w:nw,h:nh}; seeAll(); draw(); }}),
-          x:row('가로 위치',{min:-50,max:150,step:1,value:50,onInput:v=>{ rect.x=clamp(base.width/2-v/100*rect.w,bx0(),bx1()-rect.w); seeAll(); draw(); }}),
-          y:row('세로 위치',{min:-50,max:150,step:1,value:50,onInput:v=>{ rect.y=clamp(base.height/2-v/100*rect.h,by0(),by1()-rect.h); seeAll(); draw(); }})
+          x:row('가로 위치',{min:-50,max:150,step:1,value:50,def:50,onInput:v=>{ rect.x=clamp(base.width/2-v/100*rect.w,bx0(),bx1()-rect.w); seeAll(); draw(); }}),
+          y:row('세로 위치',{min:-50,max:150,step:1,value:50,def:50,onInput:v=>{ rect.y=clamp(base.height/2-v/100*rect.h,by0(),by1()-rect.h); seeAll(); draw(); }})
         };
         wrap.appendChild(box);
       }
@@ -5515,7 +5543,7 @@ const Preview={
     const set=fn=>change(d=>{ const y=(d.inl||[]).find(v=>v.id===id); if(y) fn(y); });
     const bar=el('div','pnl-bar inl-ebar');
     bar.appendChild(el('span','pnl-hint','모서리'));
-    bar.appendChild(UI.slider({min:0,max:120,step:1,value:+x.r||0,unit:'px',noSteps:true,
+    bar.appendChild(UI.slider({min:0,max:120,step:1,value:+x.r||0,def:0,unit:'px',noSteps:true,
       onInput:v=>{ f.style.borderRadius=v+'px'; box.style.borderRadius=(v*sc)+'px'; },
       onChange:v=>set(y=>{ if(v>0) y.r=v; else delete y.r; })}));
     const ws=x.fl?UI.seg([[50,'50%'],[40,'40%'],[30,'30%']],+x.w||40,v=>set(y=>{ y.w=+v; })):UI.seg([[100,'100%'],[75,'75%'],[50,'50%'],[35,'35%']],+x.w||100,v=>set(y=>{ y.w=+v; }));
@@ -9115,7 +9143,7 @@ function paneSettings(){
   gu.body.appendChild(UI.fld('어두운 화면',UI.toggle(document.documentElement.classList.contains('dark'),v=>setDark(v))));
   const us=UIScale.get();
   [['fs','메뉴 글자 크기',70,150],['pad','여백',40,180],['btn','단추 크기',70,150]].forEach(function(q){
-    gu.body.appendChild(UI.fld(q[1],UI.slider({min:q[2],max:q[3],step:5,value:us[q[0]],unit:'%',onChange:v=>UIScale.set(q[0],v)})));
+    gu.body.appendChild(UI.fld(q[1],UI.slider({min:q[2],max:q[3],step:5,value:us[q[0]],def:100,unit:'%',onChange:v=>UIScale.set(q[0],v)})));
   });
   gu.body.appendChild(UI.btn('화면 크기 처음대로',()=>{ UIScale.reset(); paneSettings(); },'ghost sm'));
   gu.body.appendChild(el('div','hint','이 기기에만 저장됩니다 · 먼백업 '+VERSION));
@@ -9176,6 +9204,7 @@ function sizeSxRow(after){
       row.appendChild(b);
       if(S.ui.szx===it.k){
         body.appendChild(UI.slider({min:it.min,max:it.max,step:it.step,value:it.get(),unit:it.unit,
+          onReset:()=>{ setOv(it.p,undefined); paint(); if(after) after(); return null; },
           onInput:v=>{ setOv(it.p,+v,true); $('b',b).textContent=it.f(+v); },
           onChange:v=>{ setOv(it.p,+v); $('b',b).textContent=it.f(+v); if(after) after(); }}));
       }

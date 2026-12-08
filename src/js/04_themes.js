@@ -311,6 +311,7 @@ const Themes={
     });
   },
   setOv:function(id,path,val){
+    if(typeof UI!=='undefined'&&UI._cap){ UI._cap.push([id,path]); return; }   /* 슬라이더 ‘기본으로’가 어느 값을 바꾸는지 알아보는 중 */
     const o=this.ov[id]||(this.ov[id]={});
     if(val===undefined) delPath(o,path); else setPath(o,path,clone(val));
     prune(o);

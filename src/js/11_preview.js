@@ -376,7 +376,7 @@ const Preview={
     const set=fn=>change(d=>{ const y=(d.inl||[]).find(v=>v.id===id); if(y) fn(y); });
     const bar=el('div','pnl-bar inl-ebar');
     bar.appendChild(el('span','pnl-hint','모서리'));
-    bar.appendChild(UI.slider({min:0,max:120,step:1,value:+x.r||0,unit:'px',noSteps:true,
+    bar.appendChild(UI.slider({min:0,max:120,step:1,value:+x.r||0,def:0,unit:'px',noSteps:true,
       onInput:v=>{ f.style.borderRadius=v+'px'; box.style.borderRadius=(v*sc)+'px'; },
       onChange:v=>set(y=>{ if(v>0) y.r=v; else delete y.r; })}));
     const ws=x.fl?UI.seg([[50,'50%'],[40,'40%'],[30,'30%']],+x.w||40,v=>set(y=>{ y.w=+v; })):UI.seg([[100,'100%'],[75,'75%'],[50,'50%'],[35,'35%']],+x.w||100,v=>set(y=>{ y.w=+v; }));
