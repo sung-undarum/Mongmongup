@@ -622,7 +622,7 @@ const UIScale={
     const sh=this.sheet(); if(!sh) return;
     let rules; try{ rules=sh.cssRules; }catch(e){ return; }
     const o=this.get(), K={fs:o.fs/100,pad:o.pad/100,btn:o.btn/100}, self=this;
-    const SKIP=/\.mm-|\.L-|\.tx-doc|\.tx-src|\.szx-body|:root|^html|^body$/, BTN=/button|\.btn|\.chip|\.seg|\.tb\b|\.pill|\.pchip|\.ico\b|\.sec-h|\.bgc\b|\.szx-b/;
+    const SKIP=/\.mm-|\.L-|\.tx-doc|\.tx-src|:root|^html|^body$/, BTN=/button|\.btn|\.chip|\.seg|\.tb\b|\.pill|\.pchip|\.ico\b|\.sec-h|\.bgc\b|\.szx-b/;
     const PAD=['padding','padding-top','padding-right','padding-bottom','padding-left','margin','margin-top','margin-right','margin-bottom','margin-left','gap','row-gap','column-gap'];
     const BT=['height','min-height','width','min-width'];
     const walk=function(list){
