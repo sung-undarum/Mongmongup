@@ -1224,6 +1224,10 @@ mark.tx-hit.on{background:#ff9f0a;color:#000}
   .tx-src{padding:14px 14px;font-size:14px;border-radius:12px}
   .tx-bar-src .tl{display:none}
   .tx-stage .rsz-y{display:block}
+  /* 결과를 길게 늘여도 손잡이는 늘 화면 맨 아래에 — 끌면 높이, 누르면 아래 설정으로(설정에서 누르면 다시 위로) */
+  .tx-stage{padding-bottom:0}
+  .tx-stage .rsz-y{position:sticky;bottom:0;flex:0 0 26px;height:26px;background:var(--bg);border-top:.5px solid var(--sep);box-shadow:0 -4px 10px -6px rgba(0,0,0,.18)}
+  .tx-stage .rsz-y i{top:11px}
   .tx-rail{width:100%;flex-basis:auto}
   .tx-card{max-width:none}
   .tx-wgrip{display:none!important}
