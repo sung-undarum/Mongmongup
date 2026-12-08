@@ -33,8 +33,8 @@ function txGrips(){
   const grip=function(n,ax,base,cssVar,key,lo,hi,sign){
     if(!n) return;
     let st=null;
-    on(n,'pointerdown',function(e){ e.preventDefault(); e.stopPropagation(); n.setPointerCapture(e.pointerId); n.classList.add('drag'); st={p:ax==='x'?e.clientX:e.clientY,b:base()}; st.v=st.b; });
-    on(n,'pointermove',function(e){ if(!st) return; const d=(ax==='x'?e.clientX:e.clientY)-st.p; st.v=clamp(st.b+d*(sign||1),lo(),hi()); root.style.setProperty(cssVar,Math.round(st.v)+'px'); });
+    on(n,'pointerdown',function(e){ e.preventDefault(); e.stopPropagation(); n.setPointerCapture(e.pointerId); n.classList.add('drag'); n._mv=false; st={p:ax==='x'?e.clientX:e.clientY,b:base()}; st.v=st.b; });
+    on(n,'pointermove',function(e){ if(!st) return; const d=(ax==='x'?e.clientX:e.clientY)-st.p; if(Math.abs(d)>4) n._mv=true; st.v=clamp(st.b+d*(sign||1),lo(),hi()); root.style.setProperty(cssVar,Math.round(st.v)+'px'); });
     const up=function(){ if(!st) return; n.classList.remove('drag'); try{ localStorage.setItem(key,Math.round(st.v)); }catch(e){} st=null; };
     on(n,'pointerup',up); on(n,'pointercancel',up);
     on(n,'dblclick',function(){ root.style.removeProperty(cssVar); try{ localStorage.removeItem(key); }catch(e){} });
@@ -43,6 +43,13 @@ function txGrips(){
   /* 결과 폭: 가운데 정렬이라 손잡이를 끈 만큼의 두 배로 */
   grip($('#txWGrip'),'x',()=>$('#txCard').getBoundingClientRect().width,'--tx-doc-w','mm.txDocW',()=>320,()=>Math.max(340,$('#txView').clientWidth-24),2);
   grip($('#txRszY'),'y',()=>$('#txStage').getBoundingClientRect().height,'--tx-h','mm.txH',()=>260,()=>Math.max(280,innerHeight*1.8));
+  /* 폰: 손잡이를 (끌지 않고) 누르면 아래 설정으로 — 결과가 스크롤을 다 먹어 화면에 갇혀도 빠져나오게. 설정을 보고 있으면 다시 위로 */
+  on($('#txRszY'),'click',function(){
+    const n=$('#txRszY'); if(n._mv||innerWidth>860) return;
+    const r=$('#txRail'); if(!r) return;
+    if(r.getBoundingClientRect().top<innerHeight*.5) window.scrollTo({top:0,behavior:'smooth'});
+    else r.scrollIntoView({behavior:'smooth',block:'start'});
+  });
   /* 원본 | 결과 나누기 (넓은 화면 = 왼쪽 폭, 폰 = 위 높이) */
   try{ const v=+localStorage.getItem('mm.txSrcW'); if(v) root.style.setProperty('--tx-src-w',v+'px'); const v2=+localStorage.getItem('mm.txSrcH'); if(v2) root.style.setProperty('--tx-src-h',v2+'px'); }catch(e){}
   const sg=$('#txSGrip');
