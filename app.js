@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.34-5cbf04a8 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.35-0db9c344 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.34-5cbf04a8';
+const VERSION='1.13.35-0db9c344';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -6922,10 +6922,10 @@ const MarkBar={
   showFor:function(range,o){
     o=o||{};
     const b=this.build(); this.range=range;
-    if(!o.noHl){ this.dots(b,c=>this.apply('hl',c)); b.appendChild(el('i','sep')); }
+    if(!o.noHl){ this.dots(b,c=>this.apply('hl',c)); b.appendChild(el('i','sep')); }   /* 형광펜: 색만 · 삭제 · 가리기: 두 단추만 */
     const mk=(t,l,title)=>{ const x=el('button','tx',l); x.title=title; on(x,'click',()=>this.apply(t)); b.appendChild(x); };
     /* 켠 도구가 앞에 */
-    mk('del','삭제','고른 글 지우기 (표시를 누르면 되살림)'); mk('mask','가리기','고른 글 가리기 (누르면 풀림)');
+    if(o.noHl){ mk('del','삭제','고른 글 지우기 (표시를 누르면 되살림)'); mk('mask','가리기','고른 글 가리기 (누르면 풀림)'); }
     const x=el('button','tx x',gico('x','✕')); x.title='닫기'; on(x,'click',()=>{ this.hide(); const s=getSelection(); if(s) s.removeAllRanges(); }); b.appendChild(x);
     const rs=range.getClientRects(); this.place(rs.length?rs[rs.length-1]:range.getBoundingClientRect());
   },
