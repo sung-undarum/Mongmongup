@@ -152,6 +152,33 @@ const UI={
     on(dec,'click',()=>setV(val-step,true,true)); on(inc,'click',()=>setV(val+step,true,true));
     w.appendChild(tr); if(!o.noSteps) w.appendChild(dec); w.appendChild(num); if(!o.noSteps) w.appendChild(inc);
     if(o.unit) w.appendChild(el('span','sld-u',esc(o.unit)));
+    /* 두 번 누르면(톡톡 · 더블클릭) 기본으로: o.onReset() → o.def → 이 슬라이더가 바꾸는 테마 값을 지워 테마 기본으로 */
+    const reset=function(){
+      drag=null; w.classList.remove('drag');   /* 엄지를 놓을 때 다시 값을 넣지 않게 */
+      if(o.onReset){ const nv=o.onReset(); if(nv!=null&&isFinite(nv)) setV(+nv,false); return; }
+      if(o.def!=null){ setV(+(typeof o.def==='function'?o.def():o.def),true,true); return; }
+      if(typeof Themes==='undefined') return;
+      const got=[]; UI._cap=got;
+      try{ if(o.onInput) o.onInput(val); if(!got.length&&o.onChange) o.onChange(val); }catch(e){}
+      UI._cap=null;
+      if(!got.length) return;
+      got.forEach(g=>Themes.setOv(g[0],g[1],undefined));
+      try{ Hist.commit(); }catch(e){}
+      const nv=typeof TH==='function'?+getPath(TH(),got[0][1]):NaN;
+      if(got.length===1&&isFinite(nv)) setV(nv,false);
+      scheduleRender();
+      setTimeout(function(){ try{ refreshOvNote(); if(S.ui.tab==='style') paneStyle(); else stySums(); if(S.ui.bgOpen) bgBar(); }catch(e){} },0);
+      toast('기본값으로 되돌렸습니다');
+    };
+    let tap0=null, lastTap=0;
+    tr.addEventListener('pointerdown',function(e){ tap0={x:e.clientX,y:e.clientY,t:Date.now()}; },true);
+    tr.addEventListener('pointerup',function(e){
+      if(!tap0) return; const q=tap0; tap0=null;
+      if(Math.abs(e.clientX-q.x)>6||Math.abs(e.clientY-q.y)>6||Date.now()-q.t>350){ lastTap=0; return; }
+      const now=Date.now();
+      if(now-lastTap<380){ lastTap=0; reset(); } else lastTap=now;
+    },true);
+    w.title=w.title||'두 번 누르면 기본값';
     setV(val,false);
     w.set=v=>setV(v,false);
     return w;
@@ -344,11 +371,11 @@ const Crop={
         const box=el('div','crop-sl'), REF=o.maxSide||512;
         const row=function(label,o2){ const r=el('div','crop-sl-r'); r.appendChild(el('span','lbl',label)); const s=UI.slider(o2); r.appendChild(s); box.appendChild(r); return s; };
         sl={
-          z:row('크기',{min:5,max:800,step:1,unit:'%',value:100,onInput:v=>{ const f=REF*100/v/Math.max(rect.w,rect.h); let nw=rect.w*f, nh=rect.h*f;
+          z:row('크기',{min:5,max:800,step:1,unit:'%',value:100,def:100,onInput:v=>{ const f=REF*100/v/Math.max(rect.w,rect.h); let nw=rect.w*f, nh=rect.h*f;
             const mw=bx1()-bx0(), mh=by1()-by0(), g=Math.min(1,mw/nw,mh/nh); nw*=g; nh*=g;
             const cx=rect.x+rect.w/2, cy=rect.y+rect.h/2; rect={x:clamp(cx-nw/2,bx0(),bx1()-nw),y:clamp(cy-nh/2,by0(),by1()-nh),w:nw,h:nh}; seeAll(); draw(); }}),
-          x:row('가로 위치',{min:-50,max:150,step:1,value:50,onInput:v=>{ rect.x=clamp(base.width/2-v/100*rect.w,bx0(),bx1()-rect.w); seeAll(); draw(); }}),
-          y:row('세로 위치',{min:-50,max:150,step:1,value:50,onInput:v=>{ rect.y=clamp(base.height/2-v/100*rect.h,by0(),by1()-rect.h); seeAll(); draw(); }})
+          x:row('가로 위치',{min:-50,max:150,step:1,value:50,def:50,onInput:v=>{ rect.x=clamp(base.width/2-v/100*rect.w,bx0(),bx1()-rect.w); seeAll(); draw(); }}),
+          y:row('세로 위치',{min:-50,max:150,step:1,value:50,def:50,onInput:v=>{ rect.y=clamp(base.height/2-v/100*rect.h,by0(),by1()-rect.h); seeAll(); draw(); }})
         };
         wrap.appendChild(box);
       }

@@ -1896,7 +1896,7 @@ function paneSettings(){
   gu.body.appendChild(UI.fld('어두운 화면',UI.toggle(document.documentElement.classList.contains('dark'),v=>setDark(v))));
   const us=UIScale.get();
   [['fs','메뉴 글자 크기',70,150],['pad','여백',40,180],['btn','단추 크기',70,150]].forEach(function(q){
-    gu.body.appendChild(UI.fld(q[1],UI.slider({min:q[2],max:q[3],step:5,value:us[q[0]],unit:'%',onChange:v=>UIScale.set(q[0],v)})));
+    gu.body.appendChild(UI.fld(q[1],UI.slider({min:q[2],max:q[3],step:5,value:us[q[0]],def:100,unit:'%',onChange:v=>UIScale.set(q[0],v)})));
   });
   gu.body.appendChild(UI.btn('화면 크기 처음대로',()=>{ UIScale.reset(); paneSettings(); },'ghost sm'));
   gu.body.appendChild(el('div','hint','이 기기에만 저장됩니다 · 먼백업 '+VERSION));
@@ -1957,6 +1957,7 @@ function sizeSxRow(after){
       row.appendChild(b);
       if(S.ui.szx===it.k){
         body.appendChild(UI.slider({min:it.min,max:it.max,step:it.step,value:it.get(),unit:it.unit,
+          onReset:()=>{ setOv(it.p,undefined); paint(); if(after) after(); return null; },
           onInput:v=>{ setOv(it.p,+v,true); $('b',b).textContent=it.f(+v); },
           onChange:v=>{ setOv(it.p,+v); $('b',b).textContent=it.f(+v); if(after) after(); }}));
       }
