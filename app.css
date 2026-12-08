@@ -1,4 +1,4 @@
-/* 먼백업 — 빌드 1.13.33-8f75643a */
+/* 먼백업 — 빌드 1.13.34-5cbf04a8 */
 /* ══════════════════════════════════════════════════════════
    먼백업 — 앱 화면: 연회색 바탕 · 반투명 레일 · 12px 라운드.
    용지(발췌 이미지)는 render.css 가 따로 그린다.
@@ -1290,3 +1290,11 @@ svg.gi{fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;strok
 .tgl.sm{width:30px;height:18px;flex:0 0 30px}
 .tgl.sm i{width:14px;height:14px}
 .tgl.sm.on i{transform:translateX(12px)}
+
+/* 형광펜 막대: 진하기 — 색 점과 같은 원 + 작은 숫자, 누르면 아래에 슬라이더 */
+.mkbar .dot.op{background:var(--fill);color:var(--ink-2);font:650 9.5px/26px var(--f-ui,system-ui);text-align:center;padding:0;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.mkbar .dot.op.on{background:var(--ink);color:var(--panel-solid);box-shadow:none}
+.mkbar .mk-op{flex:1 0 100%;min-width:0;width:0;contain:inline-size;padding:2px 2px 0}
+.mkbar .mk-op .sld{width:100%;justify-content:stretch}
+.mkbar .mk-op .sld-track{max-width:none;margin-left:9px}
+.mkbar .mk-op[hidden]{display:none}

@@ -1187,7 +1187,7 @@ function applyMarks(page,ctx){
       wrapRange(n,m.s,m.e,function(){
         const sp=el('span');
         sp.setAttribute('data-m',m.id);
-        if(m.t==='hl'){ sp.className='mm-hl'; sp.style.setProperty('--hlc',withAlpha(m.c||'#ffe25a',m.c&&parseColor(m.c).a<1?1:ctx.th.hl.op)); }
+        if(m.t==='hl'){ const own=m.c&&parseColor(m.c).a<1; sp.className='mm-hl'+(own?' own':''); sp.style.setProperty('--hlc',withAlpha(m.c||'#ffe25a',own?1:ctx.th.hl.op)); }
         else if(m.t==='mask') sp.className='mm-mask k-'+(m.k||ctx.th.mask.kind);
         else sp.className='mm-del';
         return sp;
