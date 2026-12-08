@@ -609,3 +609,40 @@ const PhotoPick={
     });
   }
 };
+
+/* 화면 설정: 메뉴 글자 크기 · 여백 · 단추 크기 (%) — app.css 의 px 값을 그 비율로 바꿔 쓴다.
+   그림(.mm- · .L-)과 텍스트 결과 글(.tx-doc · .tx-src)은 건드리지 않는다. 이 기기에만 저장 */
+const UIScale={
+  key:'mm.ui', orig:new Map(),
+  get:function(){ let o={}; try{ o=JSON.parse(localStorage.getItem(this.key)||'{}')||{}; }catch(e){} return {fs:+o.fs||100,pad:+o.pad||100,btn:+o.btn||100}; },
+  set:function(k,v){ const o=this.get(); o[k]=+v; try{ localStorage.setItem(this.key,JSON.stringify(o)); }catch(e){} this.apply(); },
+  reset:function(){ try{ localStorage.removeItem(this.key); }catch(e){} this.apply(); },
+  sheet:function(){ return Array.prototype.find.call(document.styleSheets,s=>/app\.css/.test(s.href||'')); },
+  apply:function(){
+    const sh=this.sheet(); if(!sh) return;
+    let rules; try{ rules=sh.cssRules; }catch(e){ return; }
+    const o=this.get(), K={fs:o.fs/100,pad:o.pad/100,btn:o.btn/100}, self=this;
+    const SKIP=/\.mm-|\.L-|\.tx-doc|\.tx-src|\.szx-body|:root|^html|^body$/, BTN=/button|\.btn|\.chip|\.seg|\.tb\b|\.pill|\.pchip|\.ico\b|\.sec-h|\.bgc\b|\.szx-b/;
+    const PAD=['padding','padding-top','padding-right','padding-bottom','padding-left','margin','margin-top','margin-right','margin-bottom','margin-left','gap','row-gap','column-gap'];
+    const BT=['height','min-height','width','min-width'];
+    const walk=function(list){
+      Array.prototype.forEach.call(list,function(r){
+        if(r.cssRules&&!r.selectorText){ walk(r.cssRules); return; }
+        if(!r.style||!r.selectorText||SKIP.test(r.selectorText)) return;
+        const isB=BTN.test(r.selectorText);
+        const props=[['font-size',K.fs]].concat([['line-height',isB?K.btn:K.fs]],PAD.map(p=>[p,K.pad]),isB?BT.map(p=>[p,K.btn]):[]);
+        let m=self.orig.get(r);
+        props.forEach(function(pk){
+          const p=pk[0];
+          if(!m){ m={}; self.orig.set(r,m); }
+          if(!(p in m)) m[p]=[r.style.getPropertyValue(p),r.style.getPropertyPriority(p)];
+          const ov=m[p][0]; if(!ov||ov.indexOf('px')<0) return;
+          if((p==='width'||p==='min-width')&&/\b(\d{3,})px/.test(ov)) return;   /* 넓은 상자 폭은 그대로 */
+          const nv=pk[1]===1?ov:ov.replace(/(-?\d*\.?\d+)px/g,(x,n)=>(+(n*pk[1]).toFixed(2))+'px');
+          if(r.style.getPropertyValue(p)!==nv) r.style.setProperty(p,nv,m[p][1]);
+        });
+      });
+    };
+    walk(rules);
+  }
+};
