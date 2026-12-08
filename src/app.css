@@ -1280,3 +1280,5 @@ svg.gi{fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;strok
 .eye-loupe canvas{display:block;width:110px;height:110px;border-radius:10px;image-rendering:pixelated}
 .eye-loupe i{position:absolute;left:54px;top:54px;width:10px;height:10px;box-shadow:0 0 0 1px #fff;outline:1px solid rgba(0,0,0,.5);outline-offset:1px}
 .eye-loupe b{display:block;text-align:center;font:650 11.5px/1 var(--f-ui,system-ui);padding:5px 0 1px;font-variant-numeric:tabular-nums;color:var(--ink)}
+
+.mkbar .tx.pri{background:var(--accent);color:#fff}
