@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.29-5f2dd168 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.29-62ee754b (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.29-5f2dd168';
+const VERSION='1.13.29-62ee754b';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -4941,7 +4941,7 @@ const UIScale={
     const sh=this.sheet(); if(!sh) return;
     let rules; try{ rules=sh.cssRules; }catch(e){ return; }
     const o=this.get(), K={fs:o.fs/100,pad:o.pad/100,btn:o.btn/100}, self=this;
-    const SKIP=/\.mm-|\.L-|\.tx-doc|\.tx-src|\.szx-body|:root|^html|^body$/, BTN=/button|\.btn|\.chip|\.seg|\.tb\b|\.pill|\.pchip|\.ico\b|\.sec-h|\.bgc\b|\.szx-b/;
+    const SKIP=/\.mm-|\.L-|\.tx-doc|\.tx-src|:root|^html|^body$/, BTN=/button|\.btn|\.chip|\.seg|\.tb\b|\.pill|\.pchip|\.ico\b|\.sec-h|\.bgc\b|\.szx-b/;
     const PAD=['padding','padding-top','padding-right','padding-bottom','padding-left','margin','margin-top','margin-right','margin-bottom','margin-left','gap','row-gap','column-gap'];
     const BT=['height','min-height','width','min-width'];
     const walk=function(list){
@@ -9165,7 +9165,7 @@ function sizeSxRow(after){
   const w=el('div','szx');
   const row=el('div','szx-row'), body=el('div','szx-body');
   const items=[
-    {k:'size',l:'크기',get:()=>+TH().text.size,f:v=>v+'px',min:10,max:80,step:1,unit:'px',p:'text.size'},
+    {k:'size',l:'글자 크기',get:()=>+TH().text.size,f:v=>v+'px',min:10,max:80,step:1,unit:'px',p:'text.size'},
     {k:'sx',l:'장평',get:()=>+TH().text.sx||100,f:v=>v+'%',min:50,max:150,step:1,unit:'%',p:'text.sx'}
   ];
   const paint=function(){

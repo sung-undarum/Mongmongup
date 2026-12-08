@@ -1946,7 +1946,7 @@ function sizeSxRow(after){
   const w=el('div','szx');
   const row=el('div','szx-row'), body=el('div','szx-body');
   const items=[
-    {k:'size',l:'크기',get:()=>+TH().text.size,f:v=>v+'px',min:10,max:80,step:1,unit:'px',p:'text.size'},
+    {k:'size',l:'글자 크기',get:()=>+TH().text.size,f:v=>v+'px',min:10,max:80,step:1,unit:'px',p:'text.size'},
     {k:'sx',l:'장평',get:()=>+TH().text.sx||100,f:v=>v+'%',min:50,max:150,step:1,unit:'%',p:'text.sx'}
   ];
   const paint=function(){
