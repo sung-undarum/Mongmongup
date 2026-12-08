@@ -1016,7 +1016,7 @@ const Preview={
     tb('stk','스티커',()=>addSticker());
     tb('img','사진 추가',()=>{ S.ui.addPhoto=!S.ui.addPhoto; S.ui.addInl=false; S.ui.pageEdit=false; if(S.ui.addPhoto) toast('가장자리 ＋ 는 사진 창, 가운데 ‘＋ 문단 내 삽입’은 글 사이에 사진'); Preview.overlays(); Preview.under(); },S.ui.addPhoto,'사진 창 · 글 사이 사진 더하기');
     sep();
-    [['del','삭제'],['mask','가리기'],['hl','형광펜']].forEach(m=>tb(m[0],m[1],()=>{ setMarkTool(S.ui.mark===m[0]?null:m[0]); if(S.ui.mark==='hl') toast(IS_TOUCH?'칠할 글을 길게 눌러 고르세요 — 고르면 색 막대가 떠요':'칠할 글을 끌어 고르세요 — 고르면 색 막대가 떠요'); },S.ui.mark===m[0],m[0]==='hl'?'형광펜 — 글을 먼저 고르고 색을 고릅니다':m[1]));
+    [['del','삭제·가리기'],['hl','형광펜']].forEach(m=>tb(m[0],m[1],()=>{ setMarkTool(S.ui.mark===m[0]?null:m[0]); if(S.ui.mark==='hl') toast(IS_TOUCH?'칠할 글을 길게 눌러 고르세요 — 고르면 색 막대가 떠요':'칠할 글을 끌어 고르세요 — 고르면 색 막대가 떠요'); },S.ui.mark===m[0],m[0]==='hl'?'형광펜 — 글을 먼저 고르고 색을 고릅니다':'삭제·가리기 — 글을 고른 뒤 [삭제] 또는 [가리기]'));
     sep();
     const AL={left:['al','왼쪽 정렬'],center:['ac','가운데 정렬'],right:['ar','오른쪽 정렬'],justify:['aj','양쪽 맞춤']}, cur=AL[th.text.align]||AL.left;
     const zb2=tb('tsize','글자',()=>sizePop(zb2,false),false,'글자 크기 — '+th.text.size+'px · 글꼴'); zb2.setAttribute('data-pop','size');
@@ -1044,7 +1044,7 @@ const Preview={
       if(mobile) this._pal=pal;
     }
     if(S.ui.mark){
-      r1.appendChild(el('span','hint',S.ui.mark==='del'?'글을 끌어 고른 뒤 옆에 뜨는 [삭제]를 누르세요 · 표시를 누르면 되살립니다':S.ui.mark==='mask'?'글을 끌어 고른 뒤 옆에 뜨는 [가리기]를 누르세요 · 누르면 풀립니다':(IS_TOUCH?'길게 눌러 칠할 글을 고르면 색 막대가 떠요 · 칠한 곳을 누르면 색 바꾸기 · 지우기':'칠할 글을 끌어 고르면 색 막대가 떠요 (이 단추 없이도 돼요) · 칠한 곳을 누르면 색 바꾸기 · 지우기')));
+      r1.appendChild(el('span','hint',S.ui.mark==='del'||S.ui.mark==='mask'?'글을 끌어 고른 뒤 옆에 뜨는 [삭제] · [가리기]를 누르세요 · 표시를 누르면 되살립니다':(IS_TOUCH?'길게 눌러 칠할 글을 고르면 색 막대가 떠요 · 칠한 곳을 누르면 색 바꾸기 · 지우기':'칠할 글을 끌어 고르면 색 막대가 떠요 (이 단추 없이도 돼요) · 칠한 곳을 누르면 색 바꾸기 · 지우기')));
       if((S.doc.marks||[]).length) r1.appendChild(tool('표시 모두 지우기',()=>{ change(d=>{ d.marks=[]; }); }));
     }
     if(r1.childNodes.length) u.appendChild(r1);
@@ -1565,10 +1565,11 @@ document.addEventListener('click',function(e){
   const t=e.target&&e.target.closest&&e.target.closest('button,[role=tab],[role=switch],select,a,summary,input');
   if(!t||t.closest(MARK_KEEP)) return;
   const lb=t.getAttribute('aria-label')||'';
-  if(t.classList.contains('tb')&&/^(삭제|가리기|형광펜)( |$)/.test(lb)) return;
+  if(t.classList.contains('tb')&&/^(삭제|형광펜)( |·|$)/.test(lb)) return;
   setMarkTool(null);
 },true);
 function setMarkTool(t){
+  if(t==='mask') t='del';   /* 삭제 · 가리기는 한 도구 */
   MarkBar.hide();
   S.ui.mark=t; S.ui.sel=null; S.ui.panel=null;
   document.body.classList.toggle('marking',!!t);
@@ -1650,10 +1651,9 @@ const MarkBar={
     o=o||{};
     const b=this.build(); this.range=range;
     if(!o.noHl){ this.dots(b,c=>this.apply('hl',c)); b.appendChild(el('i','sep')); }
-    const mk=(t,l,title)=>{ const x=el('button','tx'+(S.ui.mark===t?' pri':''),l); x.title=title; on(x,'click',()=>this.apply(t)); b.appendChild(x); };
+    const mk=(t,l,title)=>{ const x=el('button','tx',l); x.title=title; on(x,'click',()=>this.apply(t)); b.appendChild(x); };
     /* 켠 도구가 앞에 */
-    if(S.ui.mark==='del'){ mk('del','삭제','고른 글 지우기 (표시를 누르면 되살림)'); mk('mask','가리기','고른 글 가리기'); }
-    else { mk('mask','가리기','고른 글 가리기'); mk('del','삭제','고른 글 지우기 (표시를 누르면 되살림)'); }
+    mk('del','삭제','고른 글 지우기 (표시를 누르면 되살림)'); mk('mask','가리기','고른 글 가리기 (누르면 풀림)');
     const x=el('button','tx x',gico('x','✕')); x.title='닫기'; on(x,'click',()=>{ this.hide(); const s=getSelection(); if(s) s.removeAllRanges(); }); b.appendChild(x);
     const rs=range.getClientRects(); this.place(rs.length?rs[rs.length-1]:range.getBoundingClientRect());
   },
