@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.29-5c74d2df (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.29-7da1ca2b (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.29-5c74d2df';
+const VERSION='1.13.29-7da1ca2b';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -2654,10 +2654,22 @@ const Picker={
     const take=function(hex){ if(!hex) return; const c=parseColor(hex); Object.assign(self.st,rgbToHsv(c.r,c.g,c.b)); self.commit(); };
     if(eye) on(eye,'click',function(){
       /* 브라우저 스포이드: 고르는 동안(확인 ✓ 누르기 포함) 화면을 누른 것으로 색 고르기 창이 닫히지 않게 — 닫히면 고른 색이 저장되지 않았다 */
-      if(window.EyeDropper){ self.sampling=true; new EyeDropper().open().then(r=>take(r.sRGBHex)).catch(()=>{}).finally(()=>setTimeout(()=>{ self.sampling=false; },400)); return; }
-      /* 브라우저 스포이드가 없으면(사파리 · 폰 등): 미리보기를 한 장 그려 두고, 누른 자리의 색 */
-      self.sampling=true; p.style.visibility='hidden';
-      previewEyedrop().then(take).catch(e=>toast('스포이드: '+((e&&e.message)||e),'warn')).finally(()=>{ self.sampling=false; p.style.visibility=''; });
+      /* 폰의 브라우저 스포이드(✓ 로 확인)는 고른 색을 돌려주지 않고 열린 채 남아 다음엔 열리지도 않는 일이 있어 — 폰 · 터치는 늘 미리보기 스포이드 */
+      const viaPreview=function(){
+        self.sampling=true; p.style.visibility='hidden';
+        previewEyedrop().then(take).catch(e=>toast('스포이드: '+((e&&e.message)||e),'warn')).finally(()=>{ self.sampling=false; p.style.visibility=''; });
+      };
+      if(window.EyeDropper&&!IS_TOUCH){
+        if(self.eyeAbort){ try{ self.eyeAbort.abort(); }catch(e){} }
+        const ac=typeof AbortController!=='undefined'?new AbortController():null; self.eyeAbort=ac;
+        self.sampling=true;
+        new EyeDropper().open(ac?{signal:ac.signal}:undefined).then(r=>take(r.sRGBHex))
+          .catch(e=>{ if(e&&e.name!=='AbortError'){ self.sampling=false; viaPreview(); } })
+          .finally(()=>{ if(self.eyeAbort===ac) self.eyeAbort=null; setTimeout(()=>{ self.sampling=false; },400); });
+        return;
+      }
+      /* 브라우저 스포이드가 없거나 폰: 미리보기를 한 장 그려 두고, 누른 자리의 색 */
+      viaPreview();
     });
     on($('.cp-done button',p),'click',()=>self.close());
     on(document,'pointerdown',function(e){
@@ -6795,17 +6807,21 @@ const MarkBar={
     on(b,'mousedown',e=>e.preventDefault());   /* 눌러도 고른 글이 풀리지 않게 */
     return b;
   },
-  dots:function(b,fn,cur){
+  dots:function(b,fn0,cur){
+    const fn=function(c){ S.ui.hlLast=c; fn0(c); };   /* 마지막으로 칠한 색 — ‘다른 색’ 고르기의 시작점 */
+    const box=el('div','mk-dots'); b.appendChild(box);   /* 색이 많으면 좌우로 밀어 보기 */
     Settings.hlColors.forEach(function(c,i){
       const d=el('button','dot'+(cur&&String(cur).toLowerCase()===String(c).toLowerCase()?' on':'')); d.style.background=c; d.title='형광펜 — 이 색으로 (꾹 · 두 번: 색 바꾸기)'; d.setAttribute('aria-label','형광펜 색');
       on(d,'click',e=>{ if(e.detail>1) return; S.ui.hlColor=i; fn(c); });
       onHold(d,()=>Picker.open({value:c,anchor:d,onInput:v=>{ Settings.hlColors[i]=v; d.style.background=v; Set_.save(); }}));
       on(d,'dblclick',()=>Picker.open({value:Settings.hlColors[i],anchor:d,onInput:v=>{ Settings.hlColors[i]=v; d.style.background=v; Set_.save(); }}));
-      b.appendChild(d);
+      box.appendChild(d);
     });
+    const onD=$('.dot.on',box); if(onD) setTimeout(()=>{ try{ onD.scrollIntoView({block:'nearest',inline:'nearest'}); }catch(e){} },0);
     /* 다른 색: 골라 닫으면 그 색으로 */
     const fr=el('button','dot free'); fr.title='다른 색으로 칠하기'; fr.setAttribute('aria-label','다른 색');
-    on(fr,'click',()=>{ let v0=Settings.hlColors[S.ui.hlColor]||'#FFE25A', v=v0; Picker.open({value:v0,anchor:fr,onInput:x=>{ v=x; fr.style.background=x; },onClose:()=>{ if(v&&v!==v0) fn(v); }}); });
+    /* 시작점: 지금 그 칠한 곳의 색 → 마지막으로 칠한 색 → 고른 형광펜 색 */
+    on(fr,'click',()=>{ let v0=cur||S.ui.hlLast||Settings.hlColors[S.ui.hlColor|0]||'#FFE25A', v=v0; Picker.open({value:v0,anchor:fr,onInput:x=>{ v=x; fr.style.background=x; },onClose:()=>{ if(v&&v!==v0) fn(v); }}); });
     b.appendChild(fr);
   },
   /* 고른 글에 */
@@ -8658,8 +8674,16 @@ function paneStyle(){
         hp.appendChild(x);
       });
       const ed=el('button','add','✎'); ed.title='고른 색 바꾸기'; ed.setAttribute('aria-label',ed.title);
-      on(ed,'click',()=>{ const i=S.ui.hlColor|0; Picker.open({value:Settings.hlColors[i],anchor:ed,onInput:v=>{ Settings.hlColors[i]=v; Set_.save(); const bt=$$('button',hp)[i]; if(bt) bt.style.background=v; }}); });
-      hp.appendChild(ed);
+      on(ed,'click',()=>{ const i=S.ui.hlColor|0; Picker.open({value:Settings.hlColors[i],anchor:ed,onInput:v=>{ Settings.hlColors[i]=v; Set_.save(); const bt=$$('.hl-wrap button',hp)[i]; if(bt) bt.style.background=v; }}); });
+      /* 색 더하기 · 빼기 — 몇 개든 (많으면 좌우로 밀어 봄) */
+      const ad=el('button','add','＋'); ad.title='형광펜 색 더하기'; ad.setAttribute('aria-label',ad.title);
+      on(ad,'click',()=>{ const v0=Settings.hlColors[S.ui.hlColor|0]||'#FFE25A'; let v=v0;
+        Picker.open({value:v0,anchor:ad,onInput:x=>{ v=x; },onClose:()=>{ Settings.hlColors.push(v); S.ui.hlColor=Settings.hlColors.length-1; Set_.save(); paintHp(); }}); });
+      const rm=el('button','add','−'); rm.title='고른 색 빼기'; rm.setAttribute('aria-label',rm.title); rm.disabled=Settings.hlColors.length<=1;
+      on(rm,'click',()=>{ if(Settings.hlColors.length<=1) return; Settings.hlColors.splice(S.ui.hlColor|0,1); S.ui.hlColor=Math.min(S.ui.hlColor|0,Settings.hlColors.length-1); Set_.save(); paintHp(); });
+      const wrap=el('div','hl-wrap'); while(hp.firstChild) wrap.appendChild(hp.firstChild); hp.appendChild(wrap);
+      const tools=el('div','hl-tools'); tools.appendChild(ed); tools.appendChild(ad); tools.appendChild(rm); hp.appendChild(tools);
+      const onB=$('button.on',wrap); if(onB) setTimeout(()=>{ try{ onB.scrollIntoView({block:'nearest',inline:'nearest'}); }catch(e){} },0);
     };
     paintHp();
     b.appendChild(UI.fld('형광펜 색',hp,{stack:true,hint:'누르면 그 색으로 칠하고, 꾹 누르거나 ✎ 로 색을 바꿔요'}));
