@@ -283,7 +283,7 @@ rain:String.raw`
 const ART_NAMES=[['book','펼친 책'],['moon','달'],['waves','물결'],['stars','별자리'],['cat','고양이'],['rain','비']];
 
 /* 테마 고르기 순서 */
-const THEME_ORDER=['plain','novel','photo','photo2','ooc','log','kakao','memo','engrave','engrave2','pc','halfmoon','spread','frame','dusk'];
+const THEME_ORDER=['plain','novel','photo','photo2','photo3','ooc','log','kakao','memo','engrave','engrave2','pc','halfmoon','spread','frame','dusk'];
 BUILTIN.sort((a,b)=>{ const i=THEME_ORDER.indexOf(a.id), j=THEME_ORDER.indexOf(b.id); return (i<0?99:i)-(j<0?99:j); });
 const BUILTIN_BY={}; BUILTIN.forEach(t=>{ BUILTIN_BY[t.id]=t; });
 const LAYOUTS=[['prose','본문'],['novel','웹소설'],['chat','말풍선'],['memo','메모'],['ooc','스레드'],['log','가로줄']];

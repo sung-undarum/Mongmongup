@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.29-041863f9 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.29-5c74d2df (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.29-041863f9';
+const VERSION='1.13.29-5c74d2df';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -1884,7 +1884,7 @@ rain:String.raw`
 const ART_NAMES=[['book','펼친 책'],['moon','달'],['waves','물결'],['stars','별자리'],['cat','고양이'],['rain','비']];
 
 /* 테마 고르기 순서 */
-const THEME_ORDER=['plain','novel','photo','photo2','ooc','log','kakao','memo','engrave','engrave2','pc','halfmoon','spread','frame','dusk'];
+const THEME_ORDER=['plain','novel','photo','photo2','photo3','ooc','log','kakao','memo','engrave','engrave2','pc','halfmoon','spread','frame','dusk'];
 BUILTIN.sort((a,b)=>{ const i=THEME_ORDER.indexOf(a.id), j=THEME_ORDER.indexOf(b.id); return (i<0?99:i)-(j<0?99:j); });
 const BUILTIN_BY={}; BUILTIN.forEach(t=>{ BUILTIN_BY[t.id]=t; });
 const LAYOUTS=[['prose','본문'],['novel','웹소설'],['chat','말풍선'],['memo','메모'],['ooc','스레드'],['log','가로줄']];
