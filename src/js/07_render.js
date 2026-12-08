@@ -1291,7 +1291,7 @@ function renderDoc(doc,th,opt){
       const Tp=autoTone(doc,th0,pi);
       c2=Object.assign({},ctx,{th:merge(ctx.th,{box:{fill:{color:Tp.box.fill.color}},text:{color:Tp.text.color},dlg:{color:Tp.dlg.color},nar:{color:Tp.nar.color},ovl:{color:Tp.ovl.color}})});
     }
-    pages.push(buildPage(g,c2,pi,groups.length));
+    const pg=buildPage(g,c2,pi,groups.length); pg._hlBg=hlBgOf(c2.th); pages.push(pg);
   });
   return {pages:pages,count:groups.length,ctx:ctx,groups:groups};
 }
@@ -1304,4 +1304,29 @@ function docSpeakers(doc,th){
     seen.push(i.name); out.push(i);
   });
   return out;
+}
+
+/* 형광펜 글자 반전: 어두운 글자에 짙은 형광펜, 밝은 글자에 밝은 형광펜이면 글자를 바탕색으로 (글이 안 보이지 않게).
+   바탕색 = 칠한 글을 감싼 상자(말풍선 등)의 색 → 글상자 · 바탕 · 오버레이 색 → 없으면 글자와 반대 */
+function hlBgOf(th){
+  const ok=c=>typeof c==='string'&&/^#|^rgb/i.test(c);
+  const F=(th.box||{}).fill||{};
+  if(F.on&&ok(F.color)) return F.color;
+  if(th.bg&&th.bg.type!=='photo'&&ok(th.bg.color)) return th.bg.color;
+  if(th.ovl&&th.ovl.on&&ok(th.ovl.color)) return th.ovl.color;
+  return null;
+}
+function hlInk(page){
+  const hs=page.querySelectorAll('.mm-hl'); if(!hs.length||!page.isConnected) return;
+  Array.prototype.forEach.call(hs,function(sp){
+    sp.classList.remove('ink'); sp.style.removeProperty('--hl-ink');
+    const cs=getComputedStyle(sp);
+    if(cs.mixBlendMode&&cs.mixBlendMode!=='normal') return;
+    const tc=parseColor(cs.color), hl=parseColor(cs.getPropertyValue('--hlc').trim()||cs.backgroundColor);
+    let bg=null;
+    for(let n=sp.parentElement;n&&n!==page;n=n.parentElement){ const b=parseColor(getComputedStyle(n).backgroundColor); if(b.a>.6){ bg=toHex(b); break; } }
+    if(!bg) bg=page._hlBg||(lum(toHex(tc))>.4?'#111111':'#ffffff');
+    const eff=mix(bg,toHex(hl),hl.a), t=toHex(tc);
+    if(contrast(t,eff)<2.4&&contrast(bg,eff)>contrast(t,eff)+.3){ sp.style.setProperty('--hl-ink',bg); sp.classList.add('ink'); }
+  });
 }
