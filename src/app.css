@@ -1280,3 +1280,12 @@ svg.gi{fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;strok
 .eye-loupe canvas{display:block;width:110px;height:110px;border-radius:10px;image-rendering:pixelated}
 .eye-loupe i{position:absolute;left:54px;top:54px;width:10px;height:10px;box-shadow:0 0 0 1px #fff;outline:1px solid rgba(0,0,0,.5);outline-offset:1px}
 .eye-loupe b{display:block;text-align:center;font:650 11.5px/1 var(--f-ui,system-ui);padding:5px 0 1px;font-variant-numeric:tabular-nums;color:var(--ink)}
+
+.mkbar .tx.pri{background:var(--accent);color:#fff}
+
+/* 글자 팝업: 형광펜 글자 반전 — 작은 한 줄 */
+.pop-size .pop-mini{justify-content:space-between;padding-top:2px;border-top:1px solid var(--sep-soft)}
+.pop-size .pop-l2{font-size:11.5px;font-weight:600;color:var(--ink-2);white-space:nowrap}
+.tgl.sm{width:30px;height:18px;flex:0 0 30px}
+.tgl.sm i{width:14px;height:14px}
+.tgl.sm.on i{transform:translateX(12px)}

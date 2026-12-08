@@ -356,6 +356,7 @@ function flowPlace(box,page,P,L,W){
 }
 function placeRegion(page,noTwin){
   placeRegion0(page);
+  try{ hlInk(page); }catch(e){}
   if(!noTwin) invTwin(page);
 }
 /* 판화 2(겹치면 반전): 글자를 사진과 ‘차이’로 섞으면, 글자색이 두 계조의 합(A+B)일 때
