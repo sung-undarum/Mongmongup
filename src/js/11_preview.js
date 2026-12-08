@@ -1961,12 +1961,8 @@ function sizePop(anchor,up){
     const r1=el('div','pop-row'); r1.appendChild(el('span','pop-l','글꼴'));
     const fs=UI.select(Fonts.options(),TH().text.font,v=>{ setOv('text.font',v); after(); });
     fs.classList.add('pop-font'); r1.appendChild(fs); p.appendChild(r1);
-    /* 크기 */
-    const r2=el('div','pop-row'); r2.appendChild(el('span','pop-l','크기'));
-    r2.appendChild(UI.slider({min:10,max:80,step:1,value:TH().text.size,unit:'px',
-      onInput:v=>setOv('text.size',v,true),
-      onChange:v=>{ setOv('text.size',v); after(); const b=$('#toolDock .tb[data-pop="size"]'); if(b) b.title='글자 크기 — '+v+'px'; }}));
-    p.appendChild(r2);
+    /* 크기 · 장평 — 하나를 누르면 아래에 슬라이더 */
+    p.appendChild(sizeSxRow(after));
     /* 글자 색: 고르면 본문 · 대사 · 지문 모두 이 색, 자동이면 테마(사진 테마는 사진 따라) */
     const own=((Themes.ov[S.doc.theme]||{}).text||{}).color, cur=TH().text.color;
     const r3=el('div','pop-row'); r3.appendChild(el('span','pop-l','글자 색'));

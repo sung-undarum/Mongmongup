@@ -289,6 +289,7 @@ async function boot(){
   injectRenderCss();
   if(ENV.offscreen){ await loadLibrary(); await Fonts.init(); return; }
   try{ if(localStorage.getItem('mm.dark')==='1'||(localStorage.getItem('mm.dark')==null&&matchMedia('(prefers-color-scheme: dark)').matches)) setDark(true); }catch(e){}
+  try{ UIScale.apply(); }catch(e){}
   if(IS_TOUCH) document.body.classList.add('touch');
   if(ENV.popup) document.body.classList.add('popup');
   await Bridge.init();

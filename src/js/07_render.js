@@ -1150,6 +1150,9 @@ function setVars(page,th){
     v['--note-pad']=box?'.6em .95em':bar?'.12em 0 .12em .85em':'0';
   }
   const T=th.term||{}; v['--term-bar']=T.barBg||'#c4c4cc'; v['--term-barc']=T.barC||'#0b0ba8'; v['--term-frame']=T.frameC||'#e6e6f2';
+  /* 장평: 글 덩어리를 가로로만 늘이고 줄인다 (폭은 그만큼 넓혀 줄바꿈을 맞춘다). 프사 · 사진은 되돌려 둥글게 */
+  const sx=clamp(+t.sx||100,50,150)/100;
+  if(sx!==1){ v['--sx']=sx; page.classList.add('sx'); }
   Object.keys(v).forEach(k=>page.style.setProperty(k,String(v[k])));
 }
 

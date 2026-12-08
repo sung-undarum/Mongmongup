@@ -1289,9 +1289,9 @@ function paneStyle(){
   /* ── 글 ── */
   cat('글');
   sec('text','txt','글자',t=>fontLabel(t.text.font)+' · '+t.text.size+'px · '+(ALIGN_NAMES[t.text.align]||'왼쪽')+(L==='prose'&&indentEm(t)>0?' · 들여쓰기':''),function(b){
+    UI.form([{p:'text.font',l:'글꼴',t:'font'}],ovGet,ovSet,b);
+    b.appendChild(sizeSxRow(()=>stySums()));
     UI.form([
-      {p:'text.font',l:'글꼴',t:'font'},
-      {p:'text.size',l:'크기',t:'slider',min:10,max:80,step:1,u:'px'},
       {p:'text.lh',l:'행간',t:'slider',min:1,max:3,step:.05},
       {p:'text.pgap',l:'문단 간격',t:'slider',min:0,max:3,step:.05,u:'em'},
       {p:'text.align',l:'정렬',t:'seg',opts:[['left','왼쪽'],['center','가운데'],['right','오른쪽'],['justify','양쪽']]},
@@ -1888,6 +1888,23 @@ function paneSettings(){
   gs.body.appendChild(UI.fld('기본 테마',UI.select(Themes.all().map(t=>({v:t.id,l:t.name})),Settings.defaultTheme,v=>{ Set_.set('defaultTheme',v); paneTheme(); })));
   p.appendChild(gs);
 
+
+  /* 백업 */
+  p.appendChild(Backup.pane());
+  /* 화면 설정: 백업 바로 아래 */
+  const gu=UI.grp('화면 설정',{fold:true,key:'app'});
+  gu.body.appendChild(UI.fld('어두운 화면',UI.toggle(document.documentElement.classList.contains('dark'),v=>setDark(v))));
+  const us=UIScale.get();
+  [['fs','메뉴 글자 크기',70,150],['pad','여백',40,180],['btn','단추 크기',70,150]].forEach(function(q){
+    gu.body.appendChild(UI.fld(q[1],UI.slider({min:q[2],max:q[3],step:5,value:us[q[0]],unit:'%',onChange:v=>UIScale.set(q[0],v)})));
+  });
+  gu.body.appendChild(UI.btn('화면 크기 처음대로',()=>{ UIScale.reset(); paneSettings(); },'ghost sm'));
+  gu.body.appendChild(el('div','hint','이 기기에만 저장됩니다 · 먼백업 '+VERSION));
+  p.appendChild(gu);
+  /* 확장앱 */
+  p.appendChild(extPane());
+  /* 확장앱이 배운 사이트 규칙 (확장앱이 있거나 배운 것이 있을 때) */
+  if(ENV.ext||Bridge.on||SiteRules.list().length) p.appendChild(rulesPane());
   /* 글꼴 */
   const gf=UI.grp('글꼴',{fold:true,key:'fonts'});
   gf.body.appendChild(el('p','grp-d','자주 쓰는 글꼴을 미리 넣어 두었습니다. 필요한 글자 조각만 받아 오므로 가볍습니다. 직접 올린 글꼴은 이 기기(와 백업)에 저장됩니다.'));
@@ -1905,18 +1922,6 @@ function paneSettings(){
   fr.appendChild(UI.btn('글꼴 저작권 보기',()=>showLicenses()));
   gf.body.appendChild(fr);
   p.appendChild(gf);
-
-  /* 백업 */
-  p.appendChild(Backup.pane());
-  /* 확장앱 */
-  p.appendChild(extPane());
-  /* 확장앱이 배운 사이트 규칙 (확장앱이 있거나 배운 것이 있을 때) */
-  if(ENV.ext||Bridge.on||SiteRules.list().length) p.appendChild(rulesPane());
-  /* 화면 */
-  const gu=UI.grp('앱 화면',{fold:true,key:'app'});
-  gu.body.appendChild(UI.fld('어두운 화면',UI.toggle(document.documentElement.classList.contains('dark'),v=>setDark(v))));
-  gu.body.appendChild(el('div','hint','먼백업 '+VERSION));
-  p.appendChild(gu);
   $('#railScroll').scrollTop=keep;
 }
 function showLicenses(){
@@ -1935,3 +1940,30 @@ function showLicenses(){
   Modal.open({title:'글꼴 저작권',body:b,buttons:[{t:'닫기',pri:true}]});
 }
 function setDark(v){ document.documentElement.classList.toggle('dark',v); try{ localStorage.setItem('mm.dark',v?'1':'0'); }catch(e){} }
+
+/* 글자 크기 · 장평 한 줄: 둘 중 하나를 누르면 그 아래에 슬라이더가 펼쳐진다 (꾸미기 → 글자 · 옆 도구 ‘글자’ 같은 값) */
+function sizeSxRow(after){
+  const w=el('div','szx');
+  const row=el('div','szx-row'), body=el('div','szx-body');
+  const items=[
+    {k:'size',l:'크기',get:()=>+TH().text.size,f:v=>v+'px',min:10,max:80,step:1,unit:'px',p:'text.size'},
+    {k:'sx',l:'장평',get:()=>+TH().text.sx||100,f:v=>v+'%',min:50,max:150,step:1,unit:'%',p:'text.sx'}
+  ];
+  const paint=function(){
+    row.innerHTML=''; body.innerHTML='';
+    items.forEach(function(it){
+      const b=el('button','szx-b'+(S.ui.szx===it.k?' on':''),'<span>'+it.l+'</span><b>'+it.f(it.get())+'</b>');
+      on(b,'click',()=>{ S.ui.szx=S.ui.szx===it.k?null:it.k; paint(); });
+      row.appendChild(b);
+      if(S.ui.szx===it.k){
+        body.appendChild(UI.slider({min:it.min,max:it.max,step:it.step,value:it.get(),unit:it.unit,
+          onInput:v=>{ setOv(it.p,+v,true); $('b',b).textContent=it.f(+v); },
+          onChange:v=>{ setOv(it.p,+v); $('b',b).textContent=it.f(+v); if(after) after(); }}));
+      }
+    });
+    body.hidden=!S.ui.szx;
+  };
+  paint();
+  w.appendChild(row); w.appendChild(body);
+  return w;
+}
