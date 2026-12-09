@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.39-281e6a53 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.40-5366a66c (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.39-281e6a53';
+const VERSION='1.13.40-5366a66c';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -755,9 +755,11 @@ function segment(text,mode,opt){
     if(!s) return;
     /* 글 속 HTML 태그(<span style="…">)의 따옴표는 대사 따옴표로 보지 않는다 — 길이는 그대로 두고 가려서 찾기 */
     const qs=quoteSpans(s.indexOf('<')<0?s:s.replace(/<\/?[a-zA-Z][^<>]*>/g,m=>m.replace(/["'“”‘’「」『』]/g,'\u0001')),thought); let c=0;
+    /* 대사 문장 속 ' ' 는 속마음이 아니라 대사 그대로 (줄 전체가 ' ' 하나일 때만 속마음) */
+    const lone=qs.length===1&&qs[0][2]==='t'&&!s.slice(0,qs[0][0]).trim()&&!s.slice(qs[0][1]).trim();
     qs.forEach(function(q){
       if(q[0]>c) segs.push({k:base,s:s.slice(c,q[0])});
-      segs.push({k:q[2],s:s.slice(q[0],q[1])}); c=q[1];
+      segs.push({k:q[2]==='t'&&base==='d'&&!lone?'d':q[2],s:s.slice(q[0],q[1])}); c=q[1];
     });
     if(c<s.length) segs.push({k:base,s:s.slice(c)});
   }
