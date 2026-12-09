@@ -1,4 +1,4 @@
-/* 먼백업 — 빌드 1.13.41-1f73f922 */
+/* 먼백업 — 빌드 1.13.42-1e34e90b */
 /* ══════════════════════════════════════════════════════════
    먼백업 — 앱 화면: 연회색 바탕 · 반투명 레일 · 12px 라운드.
    용지(발췌 이미지)는 render.css 가 따로 그린다.
@@ -1298,3 +1298,13 @@ svg.gi{fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;strok
 .mkbar .mk-op .sld{width:100%;justify-content:stretch}
 .mkbar .mk-op .sld-track{max-width:none;margin-left:9px}
 .mkbar .mk-op[hidden]{display:none}
+
+/* 글자 효과 막대 */
+.mkbar .tx.fx{min-width:30px;padding:0 9px;font-size:14px}
+.mkbar .tx.fx.on{background:var(--accent);color:#fff}
+.mkbar .tx.fx b{font-weight:800}
+.mkbar .tx.fx.col{display:inline-flex;align-items:center;gap:6px;font-size:12.5px}
+.mkbar .tx.fx.col i{width:14px;height:14px;border-radius:99px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)}
+.mkbar .tx.fx.col i.none{background:conic-gradient(#f66,#fc4,#6d6,#4cf,#86f,#f6c,#f66)!important}
+.mkbar .tx.fx.cx{font-size:12px;padding:0 9px}
+.mkbar .tx.fx.cx[hidden]{display:none}

@@ -90,6 +90,7 @@ const ICONS={
   del:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
   mask:'<rect x="3" y="8" width="18" height="8" rx="2"/><path d="M7 12h10" stroke-dasharray="2 2"/>',
   hl:'<path d="M14 4l6 6-9 9H5v-6z"/><path d="M4 21h8"/>',
+  fx:'<path d="M7 4h6a3.5 3.5 0 0 1 0 7H7zM7 11h7a3.5 3.5 0 0 1 0 7H7z"/><path d="M4 21h16"/>',
   cut:'<circle cx="6" cy="7" r="2.5"/><circle cx="6" cy="17" r="2.5"/><path d="M8 8.5L20 18M8 15.5L20 6"/>',
   merge:'<path d="M6 4v6a6 6 0 0 0 6 6h6M14 12l4 4-4 4"/>',
   img:'<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 9"/>',
