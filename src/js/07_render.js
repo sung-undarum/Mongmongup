@@ -1101,7 +1101,8 @@ function setVars(page,th){
   /* 메모 꼴: 문단 사이는 pgap · 빈 줄 뒤 pgap×2 (행간 그대로) */
   v['--igap-m']=igOf(2*pg,lead)+'em';
   [['dlg',th.dlg],['nar',th.nar],['tht',th.tht]].forEach(function(p){
-    v['--'+p[0]+'-c']=p[1].color||(p[0]==='tht'?(th.nar.color||t.color):t.color);
+    /* 속마음 색을 따로 안 정했으면 회색 — 밝은 글자(어두운 바탕)면 밝은 회색 */
+    v['--'+p[0]+'-c']=p[1].color||(p[0]==='tht'?thtGrey(th.nar.color||t.color):t.color);
     v['--'+p[0]+'-w']=+p[1].w&&fontVarRange(t.font)?+p[1].w:p[1].bold?700:'inherit';   /* 가변 글꼴이면 굵기 슬라이더(w), 아니면 굵게 켜기 */ v['--'+p[0]+'-i']=p[1].italic?'italic':'normal'; v['--'+p[0]+'-o']=p[1].op==null?1:p[1].op;
   });
   v['--av']=sp.size+'px'; v['--av-r']=sp.shape==='circle'?'50%':sp.shape==='round'?'28%':'6px'; v['--av-gap']=Math.max(4,Math.round((+sp.gap||0)*f*10)/10)+'px';   /* 프사 ↔ 이름 · 대사: 행간을 따라 같은 비율로 (테마 기본 행간 기준) */
@@ -1340,3 +1341,5 @@ function hlInk(page){
     if(ink){ sp.style.setProperty('--hl-ink',ink); sp.classList.add('ink'); }
   });
 }
+
+function thtGrey(c){ let l=0; try{ l=lum(toHex(parseColor(c||'#222'))); }catch(e){} return l>.45?'#b0b0b7':'#8b8b92'; }

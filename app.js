@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.38-0948c070 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.39-281e6a53 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.38-0948c070';
+const VERSION='1.13.39-281e6a53';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -1680,14 +1680,14 @@ const BUILTIN=[
     bg:{type:'solid',color:'#ffffff'},
     text:{font:'pretendard',size:30,lh:1.75,color:'#2b2b30',pgap:.5,blank:.5},
     dlg:{color:'#26262b',quote:'keep'},
-    nar:{color:'#6e6e75'},tht:{color:'#7d7590'},
+    nar:{color:'#6e6e75'},tht:{color:''},
     sp:{avatar:false,name:true,namePos:'inline',sep:'src',srcOnly:true,nameColor:'#8a8a91',nameW:400,group:false}},
   {id:'novel',name:'웹소설',desc:'프로필 · 이름 · 대사',layout:'novel',
     page:{w:1080,h:0,pad:{t:104,r:88,b:112,l:88}},
     bg:{type:'solid',color:'#ffffff'},
     text:{font:'pretendard',size:31,lh:1.72,color:'#2b2b30',pgap:1.0},
     dlg:{color:'#1d1d22',bub:false},
-    nar:{color:'#64646b',italic:true},tht:{color:'#8b7fa6'},
+    nar:{color:'#64646b',italic:true},tht:{color:''},
     sp:{avatar:true,name:true,shape:'circle',size:80,gap:18,nameSize:24,nameGap:8,group:false}},   /* 이어지는 대사: 기본 따로보기 — 미리보기에서 대사를 누르면 모아보기 */
   {id:'kakao',name:'카톡',desc:'말풍선 채팅 화면',layout:'chat',
     page:{w:1080,h:0,pad:{t:0,r:0,b:0,l:0}},
@@ -1797,14 +1797,14 @@ const BUILTIN=[
     title:{show:true,text:'{제목}',font:'chosunmj',size:44,color:'#ffffff',weight:400,pos:'tl',mx:70,my:64},
     sign:{show:true,text:'{캐릭터} | {제작자}',size:18,color:'#2a2f5c',pos:'br',mx:60,my:50,op:.85},
     text:{font:'chosunmj',size:23,lh:2.0,color:'#fbf7fb',align:'justify',pgap:.4},
-    dlg:{color:'#ffffff'},nar:{color:'#fcfafc'},tht:{color:'#ffffff'},
+    dlg:{color:'#ffffff'},nar:{color:'#fcfafc'},tht:{color:''},
     sp:{avatar:false,name:false,namePos:'inline'}},
   {id:'ooc',name:'말풍선',desc:'얼굴 · 이름 · 말풍선',layout:'ooc',
     page:{w:1080,h:0,pad:{t:96,r:80,b:104,l:80}},
     bg:{type:'solid',color:'#ffffff'},
     text:{font:'pretendard',size:30,lh:1.7,color:'#2b2b30',pgap:1.0},
     dlg:{color:'#1d1d22',bub:true,bubBg:'#f2f3f5',bubR:28,bubBw:0,bubBc:'#e6e6ea',bubPx:.9,bubPy:.62},
-    nar:{color:'#606067'},tht:{color:'#8b7fa6'},
+    nar:{color:'#606067'},tht:{color:''},
     sp:{avatar:true,name:true,shape:'circle',size:78,gap:22,nameSize:23,nameGap:10,userRight:true}},
   {id:'log',name:'가로줄',desc:'화자 줄 · 종이',layout:'log',
     page:{w:1080,h:0,pad:{t:96,r:92,b:104,l:92}},
@@ -3895,7 +3895,8 @@ function setVars(page,th){
   /* 메모 꼴: 문단 사이는 pgap · 빈 줄 뒤 pgap×2 (행간 그대로) */
   v['--igap-m']=igOf(2*pg,lead)+'em';
   [['dlg',th.dlg],['nar',th.nar],['tht',th.tht]].forEach(function(p){
-    v['--'+p[0]+'-c']=p[1].color||(p[0]==='tht'?(th.nar.color||t.color):t.color);
+    /* 속마음 색을 따로 안 정했으면 회색 — 밝은 글자(어두운 바탕)면 밝은 회색 */
+    v['--'+p[0]+'-c']=p[1].color||(p[0]==='tht'?thtGrey(th.nar.color||t.color):t.color);
     v['--'+p[0]+'-w']=+p[1].w&&fontVarRange(t.font)?+p[1].w:p[1].bold?700:'inherit';   /* 가변 글꼴이면 굵기 슬라이더(w), 아니면 굵게 켜기 */ v['--'+p[0]+'-i']=p[1].italic?'italic':'normal'; v['--'+p[0]+'-o']=p[1].op==null?1:p[1].op;
   });
   v['--av']=sp.size+'px'; v['--av-r']=sp.shape==='circle'?'50%':sp.shape==='round'?'28%':'6px'; v['--av-gap']=Math.max(4,Math.round((+sp.gap||0)*f*10)/10)+'px';   /* 프사 ↔ 이름 · 대사: 행간을 따라 같은 비율로 (테마 기본 행간 기준) */
@@ -4134,6 +4135,8 @@ function hlInk(page){
     if(ink){ sp.style.setProperty('--hl-ink',ink); sp.classList.add('ink'); }
   });
 }
+
+function thtGrey(c){ let l=0; try{ l=lum(toHex(parseColor(c||'#222'))); }catch(e){} return l>.45?'#b0b0b7':'#8b8b92'; }
 
 /* ============================================================
    EXPORT — 페이지 DOM → SVG foreignObject → canvas → PNG
