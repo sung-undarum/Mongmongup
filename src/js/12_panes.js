@@ -510,10 +510,15 @@ function paneContentList(){
   const selToggle=m=>{ const was=selOn(m); BSel.on=!was; BSel.mode=m; BSel.keys.clear(); BSel.last=null; paneContentList(); };
   if(menu==='who'){
     const sub=el('div','blist-sub'), r=el('div','jrow');
-    r.appendChild(UI.btn('화자 일괄 바꾸기',()=>bulkSpeakers(),'ghost sm'));
+    const r0=el('div','jrow'); r0.appendChild(UI.btn('화자 일괄 바꾸기',()=>bulkSpeakers(),'ghost sm')); sub.appendChild(r0);
+    /* 골라서 화자 지정 · 그 오른쪽에 화자 처리 제거 — 한 줄 */
+    r.style.flexWrap='nowrap';
     r.appendChild(UI.btn(selOn('who')?'고르기 끝':'골라서 화자 지정',()=>selToggle('who'),'sm '+(selOn('who')?'primary':'ghost')));
+    const np=((doc.parse&&doc.parse.plain)||[]).length;
+    const rb=UI.btn(selOn('plain')?'고르기 끝':'화자 처리 제거'+(np?' · '+np:''),()=>selToggle('plain'),'sm '+(selOn('plain')?'primary':'ghost'));
+    rb.title='고른 문단만 이름 · 대사를 가르지 않고 글 그대로(줄글로 간주) — 예: ‘ㅇㅇ: 대사’ 를 화자 없이 그대로'; r.appendChild(rb);
     sub.appendChild(r);
-    sub.appendChild(el('div','hint','화자마다 한꺼번에 바꾸거나, 문단을 골라 화자를 붙입니다'));
+    sub.appendChild(el('div','hint','화자마다 한꺼번에 바꾸거나, 문단을 골라 화자를 붙이거나, 고른 문단만 화자 처리 없이 글 그대로 둡니다'));
     b.appendChild(sub);
   }
   if(menu==='join'){
@@ -579,6 +584,28 @@ function paneContentList(){
     const j1=UI.btn('↵ 줄바꿈으로 합치기',()=>{ const keys=Array.from(BSel.keys); if(keys.length&&joinPicked(keys,'nl')){ BSel.on=false; BSel.keys.clear(); paneContentList(); } },'primary sm'); j1.classList.add('go'); selBar.appendChild(j1);
     selBar.appendChild(UI.btn('␣ 띄어쓰기로 합치기',()=>{ const keys=Array.from(BSel.keys); if(keys.length&&joinPicked(keys,'sp')){ BSel.on=false; BSel.keys.clear(); paneContentList(); } },'ghost sm'));
     const qr=el('div','q'); qr.appendChild(UI.btn('풀기',()=>{ BSel.keys.clear(); selPaint(); },'ghost sm')); selBar.appendChild(qr);
+  }
+  else if(BSel.on&&BSel.mode==='plain'){
+    b.appendChild(el('div','hint blist-tip','화자 처리를 뺄 문단을 눌러 고르세요 — ‘ㅇㅇ: 대사’ 같은 줄이 이름을 가르지 않고 글 그대로 들어갑니다. 이미 뺀 문단(일반)을 고르면 되돌립니다. Shift 로 사이를 한꺼번에.'));
+    selBar=el('div','blist-sel');
+    selBar.appendChild(el('span','n',''));
+    const byK={}; P.blocks.forEach(x=>{ byK[x.key]=x; });
+    const setPlain=function(add){
+      const keys=Array.from(BSel.keys); if(!keys.length) return;
+      const ls=keys.map(k=>byK[k]).filter(x=>x&&x.src&&(add?!x.plain:x.plain)).map(x=>x.src);
+      if(!ls.length){ toast(add?'고른 문단은 이미 화자 처리 없이 들어가 있습니다':'고른 문단 중 화자 처리를 뺀 것이 없습니다'); return; }
+      change(function(d){ d.parse=d.parse||{}; const cur=(d.parse.plain||[]).slice();
+        ls.forEach(l=>{ const i=cur.indexOf(l); if(add&&i<0) cur.push(l); if(!add&&i>=0) cur.splice(i,1); });
+        if(cur.length) d.parse.plain=cur; else delete d.parse.plain; });
+      toast(ls.length+'개 문단을 '+(add?'화자 처리 없이 글 그대로 두었습니다':'다시 화자 처리합니다'));
+      BSel.on=false; BSel.keys.clear(); refreshAll();
+    };
+    const go=UI.btn('화자 처리 제거',()=>setPlain(true),'primary sm'); go.classList.add('go'); selBar.appendChild(go);
+    selBar.appendChild(UI.btn('되돌리기',()=>setPlain(false),'ghost sm'));
+    const qr=el('div','q');
+    qr.appendChild(UI.btn('제거한 것 모두',()=>{ BSel.keys.clear(); P.blocks.forEach(x=>{ if(x.plain) BSel.keys.add(x.key); }); selPaint(); },'ghost sm'));
+    qr.appendChild(UI.btn('풀기',()=>{ BSel.keys.clear(); selPaint(); },'ghost sm'));
+    selBar.appendChild(qr);
   }
   else if(BSel.on){
     b.appendChild(el('div','hint blist-tip','문단을 눌러 고르세요 — Shift 를 누른 채 누르면 사이를 한꺼번에.'));
