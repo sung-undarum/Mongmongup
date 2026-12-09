@@ -1181,7 +1181,7 @@ function textLen(root){
 function applyMarks(page,ctx){
   const marks=ctx.doc.marks||[]; if(!marks.length) return;
   const by={}; marks.forEach(m=>{ (by[m.b]=by[m.b]||[]).push(m); });
-  const order={hl:0,mask:1,del:2};
+  const order={hl:0,mask:1,del:2,fx:3};
   $$('[data-b]',page).forEach(function(n){
     const ms=by[n.getAttribute('data-b')]; if(!ms) return;
     ms.slice().sort((a,b)=>order[a.t]-order[b.t]).forEach(function(m){
@@ -1190,6 +1190,14 @@ function applyMarks(page,ctx){
         sp.setAttribute('data-m',m.id);
         if(m.t==='hl'){ const own=m.c&&parseColor(m.c).a<1; sp.className='mm-hl'+(own?' own':''); sp.style.setProperty('--hlc',withAlpha(m.c||'#ffe25a',own?1:ctx.th.hl.op)); }
         else if(m.t==='mask') sp.className='mm-mask k-'+(m.k||ctx.th.mask.kind);
+        else if(m.t==='fx'){   /* 글자 효과: 굵게 · 기울임 · 취소선 · 밑줄 · 글자색 (고른 곳만) */
+          const f=m.fx||{}, dec=[f.s?'line-through':'',f.u?'underline':''].filter(Boolean).join(' ');
+          sp.className='mm-fx';
+          if(f.b) sp.style.fontWeight='700';
+          if(f.i) sp.style.fontStyle='italic';
+          if(dec){ sp.style.textDecorationLine=dec; sp.style.textDecorationThickness='.07em'; sp.style.textUnderlineOffset='.14em'; }
+          if(f.c){ sp.style.color=f.c; sp.style.webkitTextFillColor=f.c; }
+        }
         else sp.className='mm-del';
         return sp;
       });
