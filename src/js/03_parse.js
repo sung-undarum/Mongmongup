@@ -840,6 +840,9 @@ function parseTextDoc(src,opt,known){
     /* '이름: 대사' 처럼 화자가 분명한데 따옴표가 없으면 그 줄은 대사다 */
     if(explicit&&mode!=='none'&&!segs.some(g=>g.k==='d'||g.k==='t')&&!/^\s*\*[^*]/.test(text)) segs=segs.map(g=>({k:'d',s:g.s}));
     const kind=lineKind(segs,explicit&&!/^\s*\*[^*]/.test(text));
+    /* [1.13.39] 이름표 줄(■ 이름)로만 정해진 화자는 *…* 지문에 붙이지 않는다 — 사용자: 로판에서 지문 긁어오니까 대사 말고 지문까지 화자가 방 char 이름으로 뜬다.
+       이름표는 그 아래 대사 · 따옴표 없는 줄(내 응답의 줄글) · 지문 섞인 대사를 그 사람 말로 놓기 위한 것 — 별표로 감싼 지문은 누구 말도 아니다 */
+    if(!explicit&&who&&kind==='n'&&/^\s*\*[^*]/.test(text)) who='';
     const nb={type:'p',kind:kind,who:who,text:text,segs:segs,gap:gap,explicit:explicit,lead:lead};
     if(gl0) nb.gloss=gl0;
     blocks.push(nb);
