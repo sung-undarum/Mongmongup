@@ -839,6 +839,16 @@ function bgBar(){
     on(fd,'click',()=>{ S.ui.bgOpen=S.ui.bgOpen==='box'?false:'box'; bgBar(); });
     b.appendChild(fd);
   }
+  /* 말풍선 테마: 말풍선 · 지문 바탕 색 (글상자 칩처럼) */
+  const isOoc=th.layout==='ooc', hasBub=isOoc||(th.layout==='novel'&&th.dlg.bub);
+  if(hasBub){
+    const bd=el('button','bgdot'+(S.ui.bgOpen==='bub'?' on':''),'<i></i><span>말풍선</span>');
+    const nb=isOoc&&th.nar.box!==false?(th.nar.boxBg||'#ffffff'):null;
+    $('i',bd).style.background=nb?'linear-gradient(135deg,'+th.dlg.bubBg+' 50%,'+nb+' 50%)':th.dlg.bubBg;
+    bd.title=isOoc?'말풍선 · 지문 바탕 색':'말풍선 색';
+    on(bd,'click',()=>{ S.ui.bgOpen=S.ui.bgOpen==='bub'?false:'bub'; bgBar(); });
+    b.appendChild(bd);
+  }
   /* 비율: 누르면 장 크기 손잡이 · 비율 단추가 뜬다 (다시 누르거나 다른 곳을 누르면 닫힘) */
   const rp=el('button','bgdot pic ratio'+(S.ui.pageEdit?' on':''),'<i>'+ico('ratio')+'</i><span>'+esc(ratioLabel(th))+'</span>');
   rp.title='발췌 이미지 비율 바꾸기';
@@ -909,9 +919,31 @@ function bgBar(){
   /* 아이콘만 있는 켜고 끄기 (켜지면 파란 바탕) */
   function tgi(icon,label,v,fn,title){ const t=el('button','bgdot ico'+(v?' on':''),'<i>'+ico(icon)+'</i>'); t.title=(title||label)+' — '+(v?'켜짐':'꺼짐'); t.setAttribute('aria-label',label); t.setAttribute('role','switch'); t.setAttribute('aria-checked',!!v); on(t,'click',fn); return t; }
   function tgl(label,v,fn,title){ const t=el('button','bgdot tg'+(v?' on':''),'<span class="sw"></span><span>'+label+'</span>'); t.title=title||label; t.setAttribute('role','switch'); t.setAttribute('aria-checked',!!v); on(t,'click',fn); return t; }
-  if((S.ui.bgOpen==='print'&&!isPrint)||(S.ui.bgOpen==='box'&&!hasFill)||(S.ui.bgOpen==='scrtx'&&!th.scr)||(S.ui.bgOpen==='main'&&th.scr)) S.ui.bgOpen=false;   /* 테마를 바꿔 그 칩이 없어졌으면 닫는다 */
+  if((S.ui.bgOpen==='print'&&!isPrint)||(S.ui.bgOpen==='box'&&!hasFill)||(S.ui.bgOpen==='bub'&&!hasBub)||(S.ui.bgOpen==='scrtx'&&!th.scr)||(S.ui.bgOpen==='main'&&th.scr)) S.ui.bgOpen=false;   /* 테마를 바꿔 그 칩이 없어졌으면 닫는다 */
   if(!S.ui.bgOpen) return;
   const pill=el('div','bgpill');
+  if(S.ui.bgOpen==='bub'&&hasBub){
+    const lc0=s=>String(s||'').toLowerCase();
+    const sw=function(dst,list,cur,fn){ list.forEach(function(q){ const c=el('button','bgc'+(lc0(cur)===lc0(q[0])?' on':'')+(q[2]?' '+q[2]:'')); c.title=q[1]; c.setAttribute('aria-label',q[1]); c.style.background=q[0]||'linear-gradient(135deg,'+th.dlg.bubBg+' 50%,#ffffff 50%)'; on(c,'click',()=>{ fn(q[0]); bgBar(); }); dst.appendChild(c); }); };
+    const pk=function(row,label,cur,fn){ const w=el('button','pchip','<i></i><span>'+label+'</span>'); $('i',w).style.background=cur||'transparent'; on(w,'click',()=>Picker.open({value:cur||'#ffffff',alpha:true,anchor:w,onInput:v=>{ $('i',w).style.background=v; fn(v); }})); row.appendChild(w); return w; };
+    const BUB=[['#f2f3f5','연회색'],['#ffffff','흰색'],['#fff4c2','연노랑'],['#e3efff','연파랑'],['#ffe4ec','연분홍'],['#e4f5e8','연초록'],['#ece6ff','연보라'],['#2c2c31','먹색']];
+    pill.appendChild(el('span','lbl','말풍선'));
+    sw(pill,BUB,th.dlg.bubBg,v=>setOv('dlg.bubBg',v));
+    const r1=el('div','bg-row'); pk(r1,'직접 고르기',th.dlg.bubBg,v=>setOv('dlg.bubBg',v,true)); pill.appendChild(r1);
+    if(isOoc){
+      const on_=th.nar.box!==false, r2=el('div','bg-row');
+      r2.appendChild(el('span','lbl','지문 바탕'));
+      r2.appendChild(tgl('켜기',on_,()=>{ setOv('nar.box',!on_); bgBar(); }));
+      pill.appendChild(r2);
+      if(on_){
+        const r3=el('div','bg-row');
+        sw(r3,[['','말풍선 색 따라 자동']].concat(BUB.slice(0,7)),th.nar.boxBg||'',v=>setOv('nar.boxBg',v||undefined));
+        pk(r3,'직접',th.nar.boxBg,v=>setOv('nar.boxBg',v,true));
+        pill.appendChild(r3);
+      }
+    }
+    b.appendChild(pill); return;
+  }
   if(S.ui.bgOpen==='scrtx'){
     const K=th.text.stroke||{}, row=el('div','bg-row');
     const pk=function(label,cur,fn){ const w=el('button','pchip','<i></i><span>'+label+'</span>'); $('i',w).style.background=cur; on(w,'click',()=>Picker.open({value:cur,anchor:w,onInput:v=>{ $('i',w).style.background=v; fn(v); }})); row.appendChild(w); };
