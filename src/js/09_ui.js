@@ -62,11 +62,52 @@ const Modal={
   }
 };
 
+/* 꾸미기 세부 요소 그림표 — 이름(라벨)의 낱말로 고른다(앞의 것이 먼저). 꾸미기 탭에서만 보인다 */
+const FLD_ICO=[
+  [/글꼴/,'<path d="M3.5 19 8.5 5h1l5 14M5.5 14h7"/><path d="M16 11.5c.9-1.2 4.4-1.2 4.4 1.3V19M20.4 15.4c-2.8-.3-4.9.3-4.9 1.9 0 1.6 2.6 2 4.9.3"/>'],
+  [/행간|줄 간격|줄 사이/,'<path d="M10 6h10M10 12h10M10 18h10"/><path d="M5 4v16M3 6.5 5 4l2 2.5M3 17.5 5 20l2-2.5"/>'],
+  [/자간|글자 사이/,'<path d="M9 5v14M15 5v14"/><path d="M2.5 12h4M17.5 12h4M4.5 10l-2 2 2 2M19.5 10l2 2-2 2"/>'],
+  [/문단 (간격|사이)|문단 띄우기|사이 간격|간격/,'<path d="M4 4.5h16M4 8.5h11M4 15.5h16M4 19.5h11"/><path d="M19 10.5v3"/>'],
+  [/들여쓰기|내어쓰기/,'<path d="M4 5h16M11 10h9M11 14h9M4 19h16M4 9.5l3.5 2.5L4 14.5"/>'],
+  [/정렬|맞춤/,'<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>'],
+  [/굵기|굵게/,'<path d="M7 4.5h6a3.6 3.6 0 0 1 0 7.2H7zM7 11.7h7a3.7 3.7 0 0 1 0 7.5H7z"/>'],
+  [/기울임/,'<path d="M10 5h8M6 19h8M14 5l-4 14"/>'],
+  [/밑줄/,'<path d="M7 4v7a5 5 0 0 0 10 0V4M5 20h14"/>'],
+  [/취소선/,'<path d="M4 12h16M16.5 7.5C15.7 6 14.1 5 12 5 9.4 5 7.5 6.4 7.5 8.4M7.5 16.5c.8 1.6 2.6 2.5 4.7 2.5 2.7 0 4.5-1.4 4.5-3.5"/>'],
+  [/크기|글자$/,'<path d="M3 18 8 5.5h1L14 18M5 13.5h7"/><path d="M15.5 18l3-8h1l3 8M16.6 15.4h4.8"/>'],
+  [/진하기|투명|불투명|흐리기/,'<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>'],
+  [/흐림|번짐/,'<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="6.5" stroke-dasharray="2 2.4"/><circle cx="12" cy="12" r="9.5" stroke-dasharray="1.5 3"/>'],
+  [/밝기/,'<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>'],
+  [/대비/,'<circle cx="12" cy="12" r="8.2"/><path d="M12 3.8a8.2 8.2 0 0 1 0 16.4z" fill="currentColor"/>'],
+  [/그라데이션|번지게/,'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 9h16M4 13.5h16M4 17.5h16" stroke-dasharray="2 2"/>'],
+  [/둥글기|모서리|둥근/,'<path d="M4 20v-8a8 8 0 0 1 8-8h8"/>'],
+  [/그림자/,'<rect x="4" y="4" width="12.5" height="12.5" rx="2"/><path d="M20 8.5V20H8.5"/>'],
+  [/테두리|선 두께|선 색|외곽선/,'<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="7.5" y="7.5" width="9" height="9" rx="1" stroke-dasharray="2 2"/>'],
+  [/여백|안쪽|가장자리|둘레/,'<rect x="3" y="3" width="18" height="18" rx="2"/><rect x="8" y="8" width="8" height="8" rx="1"/>'],
+  [/폭|너비|가로/,'<path d="M4 12h16M7 9l-3 3 3 3M17 9l3 3-3 3M3 5v14M21 5v14"/>'],
+  [/높이|세로/,'<path d="M12 4v16M9 7l3-3 3 3M9 17l3 3 3-3M5 3h14M5 21h14"/>'],
+  [/각도|회전|기울기/,'<path d="M4 20h16M4 20 15 7"/><path d="M10.5 20a6.5 6.5 0 0 0-2-4.6"/>'],
+  [/자리|위치/,'<path d="M12 21s-6.5-6.1-6.5-11a6.5 6.5 0 0 1 13 0c0 4.9-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>'],
+  [/말풍선|꼬리/,'<path d="M4.5 5.5h15v10.5H10l-5.5 4z"/>'],
+  [/따옴표|대사/,'<path d="M6 17c-1.2-3.6 0-8 4-10M14 17c-1.2-3.6 0-8 4-10"/>'],
+  [/지문|속마음/,'<path d="M12 5v14M6 8.5l12 7M18 8.5l-12 7"/>'],
+  [/프로필|프사|이름|화자|사람/,'<circle cx="12" cy="8.5" r="3.6"/><path d="M5 20a7 7 0 0 1 14 0"/>'],
+  [/서명|제작자/,'<path d="M3 17c2.5 0 3.5-9 6-9s-1 10 2 10 3-5 5-5 2 3 5 3"/>'],
+  [/제목/,'<path d="M5 5h14M12 5v14M9 19h6"/>'],
+  [/오버레이|덮개/,'<rect x="3" y="3" width="13" height="13" rx="2"/><rect x="8" y="8" width="13" height="13" rx="2" fill="currentColor" fill-opacity=".25"/>'],
+  [/사진|그림/,'<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M3 17l5-4 4 3 3-2 6 4"/>'],
+  [/무늬/,'<circle cx="7" cy="7" r="1.6"/><circle cx="17" cy="7" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="7" cy="17" r="1.6"/><circle cx="17" cy="17" r="1.6"/>'],
+  [/바탕|배경|종류/,'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 15l5-4 4 3 3-2 6 4"/>'],
+  [/시계|시각|날짜|시간/,'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'],
+  [/색/,'<path d="M12 3.5c3 3.6 6 6.9 6 10.2a6 6 0 0 1-12 0c0-3.3 3-6.6 6-10.2z"/>'],
+  [/켜기|넣기|보이기|쓰기$/,'<rect x="3" y="7" width="18" height="10" rx="5"/><circle cx="16" cy="12" r="3"/>']
+];
+function fldIco(label){ const s=String(label||''); for(let i=0;i<FLD_ICO.length;i++) if(FLD_ICO[i][0].test(s)) return FLD_ICO[i][1]; return ''; }
 const UI={
   fld:function(label,ctrl,o){
     o=o||{};
     const f=el('div','fld'+(o.stack?' stack':''));
-    if(label!=null){ const l=el('span','lb'); l.textContent=label; f.appendChild(l); }
+    if(label!=null){ const l=el('span','lb'); l.textContent=label; const ic=fldIco(label); if(ic) l.insertAdjacentHTML('afterbegin','<i class="fi" aria-hidden="true"><svg viewBox="0 0 24 24">'+ic+'</svg></i>'); f.appendChild(l); }
     const v=el('div','v'); if(ctrl) v.appendChild(ctrl); f.appendChild(v);
     if(o.hint){ const h=el('div','hint',o.hint); h.style.cssText='flex-basis:100%;margin-top:2px'; f.style.flexWrap='wrap'; f.appendChild(h); }
     return f;
@@ -111,6 +152,33 @@ const UI={
     on(dec,'click',()=>setV(val-step,true,true)); on(inc,'click',()=>setV(val+step,true,true));
     w.appendChild(tr); if(!o.noSteps) w.appendChild(dec); w.appendChild(num); if(!o.noSteps) w.appendChild(inc);
     if(o.unit) w.appendChild(el('span','sld-u',esc(o.unit)));
+    /* 두 번 누르면(톡톡 · 더블클릭) 기본으로: o.onReset() → o.def → 이 슬라이더가 바꾸는 테마 값을 지워 테마 기본으로 */
+    const reset=function(){
+      drag=null; w.classList.remove('drag');   /* 엄지를 놓을 때 다시 값을 넣지 않게 */
+      if(o.onReset){ const nv=o.onReset(); if(nv!=null&&isFinite(nv)) setV(+nv,false); return; }
+      if(o.def!=null){ setV(+(typeof o.def==='function'?o.def():o.def),true,true); return; }
+      if(typeof Themes==='undefined') return;
+      const got=[]; UI._cap=got;
+      try{ if(o.onInput) o.onInput(val); if(!got.length&&o.onChange) o.onChange(val); }catch(e){}
+      UI._cap=null;
+      if(!got.length) return;
+      got.forEach(g=>Themes.setOv(g[0],g[1],undefined));
+      try{ Hist.commit(); }catch(e){}
+      const nv=typeof TH==='function'?+getPath(TH(),got[0][1]):NaN;
+      if(got.length===1&&isFinite(nv)) setV(nv,false);
+      scheduleRender();
+      setTimeout(function(){ try{ refreshOvNote(); if(S.ui.tab==='style') paneStyle(); else stySums(); if(S.ui.bgOpen) bgBar(); }catch(e){} },0);
+      toast('기본값으로 되돌렸습니다');
+    };
+    let tap0=null, lastTap=0;
+    tr.addEventListener('pointerdown',function(e){ tap0={x:e.clientX,y:e.clientY,t:Date.now()}; },true);
+    tr.addEventListener('pointerup',function(e){
+      if(!tap0) return; const q=tap0; tap0=null;
+      if(Math.abs(e.clientX-q.x)>6||Math.abs(e.clientY-q.y)>6||Date.now()-q.t>350){ lastTap=0; return; }
+      const now=Date.now();
+      if(now-lastTap<380){ lastTap=0; reset(); } else lastTap=now;
+    },true);
+    w.title=w.title||'두 번 누르면 기본값';
     setV(val,false);
     w.set=v=>setV(v,false);
     return w;
@@ -297,10 +365,32 @@ const Crop={
       if(alpha) row2.appendChild(UI.btn('투명 여백 떼기',()=>trimAlpha(),'ghost sm'));
       row2.appendChild(UI.btn('전체',()=>{ rect={x:0,y:0,w:base.width,h:base.height}; if(asp) fitRect(); draw(); },'ghost sm'));
       wrap.appendChild(tools); wrap.appendChild(row2);
-      wrap.appendChild(el('div','crop-hint','틀 안을 끌면 옮기고, 모서리를 끌면 크기를 바꿉니다. 틀 밖을 끌면 사진이 움직이고, 휠 · 두 손가락으로 확대합니다.'));
+      /* 프사: 크기(원본 픽셀 대비 확대율 — 100% = 사진 1픽셀이 프사 1픽셀) · 가로 · 세로 위치(50 = 가운데) */
+      let sl=null;
+      if(o.prof){
+        const box=el('div','crop-sl'), REF=o.maxSide||512;
+        const row=function(label,o2){ const r=el('div','crop-sl-r'); r.appendChild(el('span','lbl',label)); const s=UI.slider(o2); r.appendChild(s); box.appendChild(r); return s; };
+        sl={
+          z:row('크기',{min:5,max:800,step:1,unit:'%',value:100,def:100,onInput:v=>{ const f=REF*100/v/Math.max(rect.w,rect.h); let nw=rect.w*f, nh=rect.h*f;
+            const mw=bx1()-bx0(), mh=by1()-by0(), g=Math.min(1,mw/nw,mh/nh); nw*=g; nh*=g;
+            const cx=rect.x+rect.w/2, cy=rect.y+rect.h/2; rect={x:clamp(cx-nw/2,bx0(),bx1()-nw),y:clamp(cy-nh/2,by0(),by1()-nh),w:nw,h:nh}; seeAll(); draw(); }}),
+          x:row('가로 위치',{min:-50,max:150,step:1,value:50,def:50,onInput:v=>{ rect.x=clamp(base.width/2-v/100*rect.w,bx0(),bx1()-rect.w); seeAll(); draw(); }}),
+          y:row('세로 위치',{min:-50,max:150,step:1,value:50,def:50,onInput:v=>{ rect.y=clamp(base.height/2-v/100*rect.h,by0(),by1()-rect.h); seeAll(); draw(); }})
+        };
+        wrap.appendChild(box);
+      }
+      /* 슬라이더로 틀이 화면 밖으로 나가면 사진 · 틀이 다 보이게 물러선다 */
+      function seeAll(){ const a=toS(rect.x,rect.y); if(a[0]>=4&&a[1]>=4&&a[0]+rect.w*view.k<=W-4&&a[1]+rect.h*view.k<=H-4) return;
+        const x0=Math.min(0,rect.x), y0=Math.min(0,rect.y), x1=Math.max(base.width,rect.x+rect.w), y1=Math.max(base.height,rect.y+rect.h);
+        const k=Math.min((W-40)/(x1-x0),(H-40)/(y1-y0)); view={k:k,x:W/2-(x0+x1)/2*k,y:H/2-(y0+y1)/2*k}; }
+      function slSync(){ if(!sl) return; const REF=o.maxSide||512; sl.z.set(REF*100/Math.max(rect.w,rect.h)); sl.x.set((base.width/2-rect.x)/rect.w*100); sl.y.set((base.height/2-rect.y)/rect.h*100); }
+      wrap.appendChild(el('div','crop-hint','틀 안을 끌면 옮기고, 모서리를 끌면 크기를 바꿉니다. 틀 밖을 끌면 사진이 움직이고, 휠 · 두 손가락으로 확대합니다.'+(alpha?' 투명 배경 사진은 틀을 사진 밖으로 넓혀 그림을 작게 담을 수 있어요.':'')));
       let done=false;
       const m=Modal.open({title:o.title||'사진 자르기',body:wrap,sticky:true,buttons:[{t:'취소'},{t:'이대로 쓰기',pri:true,fn:()=>{ done=true; finish(); }}],onClose:()=>{ if(!done) res(null); }});
       let rect={x:0,y:0,w:base.width,h:base.height}, view={k:1,x:0,y:0}, W=0,H=0, dpr=Math.min(2,window.devicePixelRatio||1);
+      /* 투명 배경 사진은 틀을 사진 밖으로 넓힐 수 있다 — 넓힌 자리는 투명 배경 (프사에서 그림을 작게 담기) */
+      const EXT=alpha?1.5:0;
+      const bx0=()=>-EXT*base.width, by0=()=>-EXT*base.height, bx1=()=>base.width*(1+EXT), by1=()=>base.height*(1+EXT);
       /* 돌리기 · 뒤집기 기록: 지금 사진 = R^rotQ(F^flipQ(원본)) — 다음에 같은 배치로 다시 열 수 있게 */
       let rotQ=0, flipQ=false, started=false;
       function layout(){ const r=st.getBoundingClientRect(); W=r.width; H=r.height; cv.width=W*dpr; cv.height=H*dpr; fitView(); }
@@ -330,6 +420,7 @@ const Crop={
         }
         c.fillStyle='#fff';
         handles().forEach(h=>{ c.beginPath(); c.arc(h[0],h[1],6,0,Math.PI*2); c.fill(); });
+        slSync();
         st.setAttribute('data-crop',[rect.x/base.width,rect.y/base.height,rect.w/base.width,rect.h/base.height].map(v=>v.toFixed(4)).join(','));
         if(o.guide) st.setAttribute('data-guide',o.guide);
       }
@@ -349,13 +440,15 @@ const Crop={
           if(s0.f) flip(true);
           for(let i=0;i<((s0.a|0)%4+4)%4;i++) rotate(1,true);
           const W0=base.width,H0=base.height, cl=(v,a,b)=>Math.max(a,Math.min(b,+v||0));
-          const w=cl(s0.w,.01,1)*W0, h=cl(s0.h,.01,1)*H0;
-          rect={x:cl(s0.x,0,1)*W0,y:cl(s0.y,0,1)*H0,w:w,h:h};
-          rect.x=Math.min(rect.x,W0-rect.w); rect.y=Math.min(rect.y,H0-rect.h);
+          const w=cl(s0.w,.01,1+2*EXT)*W0, h=cl(s0.h,.01,1+2*EXT)*H0;
+          rect={x:cl(s0.x,-EXT,1)*W0,y:cl(s0.y,-EXT,1)*H0,w:w,h:h};
+          rect.x=Math.min(rect.x,W0*(1+EXT)-rect.w); rect.y=Math.min(rect.y,H0*(1+EXT)-rect.h);
           started=true;
         }catch(e){ started=false; rect={x:0,y:0,w:base.width,h:base.height}; }
       }
-      function trimAlpha(){ const b=alphaBounds(base,8); if(b){ rect={x:b.x,y:b.y,w:b.w,h:b.h}; asp=null; $$('button',seg).forEach((x,i)=>x.classList.toggle('on',ratios[i][0]==='free')); draw(); } }
+      function trimAlpha(){ const b=alphaBounds(base,8); if(b){ rect={x:b.x,y:b.y,w:b.w,h:b.h}; asp=null; $$('button',seg).forEach((x,i)=>x.classList.toggle('on',ratios[i][0]==='free'));
+        /* 틀을 바깥으로 넓힐 자리가 보이게 한 발 물러서서 */
+        const k=Math.min((W-40)/(b.w*1.8),(H-40)/(b.h*1.8)); view={k:k,x:W/2-(b.x+b.w/2)*k,y:H/2-(b.y+b.h/2)*k}; draw(); } }
       const pts=new Map(); let act=null;
       on(st,'pointerdown',function(e){
         st.setPointerCapture(e.pointerId);
@@ -374,8 +467,8 @@ const Crop={
         pts.set(e.pointerId,{x:x,y:y});
         if(act.m==='pinch'){ const p=Array.from(pts.values()); if(p.length<2) return; const d=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y); const k=clamp(act.k*d/act.d,.05,20); view.x=act.cx-(act.cx-act.vx)*k/act.k; view.y=act.cy-(act.cy-act.vy)*k/act.k; view.k=k; draw(); return; }
         if(act.m==='pan'){ view.x=act.vx+(x-act.x); view.y=act.vy+(y-act.y); draw(); return; }
-        if(act.m==='mv'){ rect.x=clamp(act.r.x+(x-act.x)/view.k,0,base.width-rect.w); rect.y=clamp(act.r.y+(y-act.y)/view.k,0,base.height-rect.h); draw(); return; }
-        const ix=clamp((x-view.x)/view.k,0,base.width), iy=clamp((y-view.y)/view.k,0,base.height), R=act.r, h=act.h;
+        if(act.m==='mv'){ rect.x=clamp(act.r.x+(x-act.x)/view.k,bx0(),bx1()-rect.w); rect.y=clamp(act.r.y+(y-act.y)/view.k,by0(),by1()-rect.h); draw(); return; }
+        const ix=clamp((x-view.x)/view.k,bx0(),bx1()), iy=clamp((y-view.y)/view.k,by0(),by1()), R=act.r, h=act.h;
         let x0=R.x,y0=R.y,x1=R.x+R.w,y1=R.y+R.h;
         if(/w/.test(h)) x0=Math.min(ix,x1-8); if(/e/.test(h)) x1=Math.max(ix,x0+8);
         if(/n/.test(h)) y0=Math.min(iy,y1-8); if(/s/.test(h)) y1=Math.max(iy,y0+8);
@@ -384,7 +477,7 @@ const Crop={
           if(h==='n'||h==='s') w=hh*asp; else hh=w/asp;
           if(/w/.test(h)) x0=x1-w; else x1=x0+w;
           if(/n/.test(h)) y0=y1-hh; else y1=y0+hh;
-          if(x0<0||y0<0||x1>base.width||y1>base.height) return;
+          if(x0<bx0()||y0<by0()||x1>bx1()||y1>by1()) return;
         }
         rect={x:x0,y:y0,w:x1-x0,h:y1-y0}; draw();
       });
@@ -393,10 +486,12 @@ const Crop={
       on(st,'wheel',function(e){ e.preventDefault(); const r=st.getBoundingClientRect(); const k=view.k*Math.pow(1.0015,-e.deltaY); const cx=e.clientX-r.left, cy=e.clientY-r.top; view.x=cx-(cx-view.x)*k/view.k; view.y=cy-(cy-view.y)*k/view.k; view.k=k; draw(); },{passive:false});
       function finish(){
         const max=o.maxSide||2400;
-        const s=Math.min(1,max/Math.max(rect.w,rect.h));
+        const s=o.prof?max/Math.max(rect.w,rect.h):Math.min(1,max/Math.max(rect.w,rect.h));   /* 프사: 늘 같은 크기로 — 크기 % 가 그대로 */
         const c=document.createElement('canvas'); c.width=Math.max(1,Math.round(rect.w*s)); c.height=Math.max(1,Math.round(rect.h*s));
-        c.getContext('2d').drawImage(base,rect.x,rect.y,rect.w,rect.h,0,0,c.width,c.height);
-        const out=o.trim&&alpha?trimCanvas(c,8):c;
+        c.getContext('2d').drawImage(base,-rect.x*s,-rect.y*s,base.width*s,base.height*s);   /* 틀이 사진 밖까지면 그 자리는 투명 */
+        /* 투명 여백 자동 떼기는 틀을 손대지 않았을 때(사진 전체)만 — 틀로 일부러 담은 여백 · 넓힌 여백은 그대로 */
+        const whole=Math.abs(rect.x)<=.5&&Math.abs(rect.y)<=.5&&Math.abs(rect.w-base.width)<=1&&Math.abs(rect.h-base.height)<=1;
+        const out=o.trim&&alpha&&whole?trimCanvas(c,8):c;
         res({data:canvasOut(out,alpha),w:out.width,h:out.height,alpha:alpha,
           crop:{a:rotQ,f:flipQ,x:+(rect.x/base.width).toFixed(5),y:+(rect.y/base.height).toFixed(5),w:+(rect.w/base.width).toFixed(5),h:+(rect.h/base.height).toFixed(5)}});
       }
@@ -443,17 +538,40 @@ const PhotoPick={
       function finish(id){ done=true; m.close(); res(id); }
       async function useExisting(id){
         if(o.crop==='always'){
-          const r=await Crop.open(Assets.url(id),{aspect:o.aspect,maxSide:o.maxSide,trim:o.trim});
+          const r=await Crop.open(Assets.url(id),{aspect:o.aspect,maxSide:o.maxSide,trim:o.trim,prof:o.prof,guide:o.guide});
           if(!r) return;
-          if(o.onSource) o.onSource(id);      /* 자르기 전 사진(목록의 것) — 프사를 나중에 다시 고칠 때 넓게 */
+          if(o.onSource) o.onSource(id,r.crop||null);      /* 자르기 전 사진(목록의 것) + 이번 배치 — 프사를 나중에 다시 고칠 때 그 자리에서 */
           finish(await Assets.add(r.data,{w:r.w,h:r.h}));
         } else finish(id);
+      }
+      /* 기본 사진: 드라이브 ‘먼백업 기본사진’ 폴더에서 맞춰 온 assets/stock (index.json) */
+      let stockOn=false;
+      async function paintStock(){
+        grid.innerHTML='';
+        const back=el('button','add','<b>‹</b>내 사진'); on(back,'click',()=>{ stockOn=false; paint(); }); grid.appendChild(back);
+        let list=[];
+        try{ list=await (await fetch('assets/stock/index.json',{cache:'no-cache'})).json(); }catch(e){}
+        if(!stockOn) return;
+        if(!list.length){ grid.appendChild(el('p','hint','아직 기본 사진이 없어요')); return; }
+        list.forEach(function(x){
+          const b=el('button'); b.innerHTML='<img alt="" loading="lazy" src="assets/stock/t/'+encodeURIComponent(x.id)+'.jpg">'; b.title=x.name||'';
+          on(b,'click',async function(){
+            busy(true,'사진을 불러오는 중…');
+            let id=null;
+            try{ const data=await readFile(await (await fetch('assets/stock/'+encodeURIComponent(x.id)+'.jpg')).blob()); id=await Assets.add(data,{w:x.w,h:x.h}); }
+            catch(e){ toast('사진을 불러오지 못했습니다','warn'); }
+            finally{ busy(false); }
+            if(id) useExisting(id);
+          });
+          grid.appendChild(b);
+        });
       }
       function paint(){
         grid.innerHTML='';
         const add=el('button','add','<b>＋</b>새로 올리기');
         on(add,'click',upload);
         grid.appendChild(add);
+        if(kind==='photos'){ const sb=el('button','add','<b>'+ico('img',22)+'</b>기본 사진'); on(sb,'click',()=>{ stockOn=true; paintStock(); }); grid.appendChild(sb); }
         Lib[kind].forEach(function(id){
           const u=Assets.url(id); if(!u) return;
           const b=el('button'); b.innerHTML='<img alt="" src="'+u+'">';
@@ -478,7 +596,7 @@ const PhotoPick={
         let w=0,h=0,cropK=null;
         const orig=data;
         if(o.crop!=='never'){
-          const r=await Crop.open(data,{aspect:o.aspect,maxSide:o.maxSide||2400,trim:kind==='stickers'||o.trim,title:kind==='stickers'?'스티커 다듬기':'사진 자르기',guide:o.guide});
+          const r=await Crop.open(data,{aspect:o.aspect,maxSide:o.maxSide||2400,trim:kind==='stickers'||o.trim,title:kind==='stickers'?'스티커 다듬기':'사진 자르기',guide:o.guide,prof:o.prof});
           if(!r) return; data=r.data; w=r.w; h=r.h; cropK=r.crop;
         }else if(kind==='stickers'){
           const im=await loadImage(data); const c=trimCanvas(toCanvas(im,1600),8); data=c.toDataURL('image/png'); w=c.width; h=c.height;
@@ -516,5 +634,42 @@ const PhotoPick={
       }
       paint();
     });
+  }
+};
+
+/* 화면 설정: 메뉴 글자 크기 · 여백 · 단추 크기 (%) — app.css 의 px 값을 그 비율로 바꿔 쓴다.
+   그림(.mm- · .L-)과 텍스트 결과 글(.tx-doc · .tx-src)은 건드리지 않는다. 이 기기에만 저장 */
+const UIScale={
+  key:'mm.ui', orig:new Map(),
+  get:function(){ let o={}; try{ o=JSON.parse(localStorage.getItem(this.key)||'{}')||{}; }catch(e){} return {fs:+o.fs||100,pad:+o.pad||100,btn:+o.btn||100}; },
+  set:function(k,v){ const o=this.get(); o[k]=+v; try{ localStorage.setItem(this.key,JSON.stringify(o)); }catch(e){} this.apply(); },
+  reset:function(){ try{ localStorage.removeItem(this.key); }catch(e){} this.apply(); },
+  sheet:function(){ return Array.prototype.find.call(document.styleSheets,s=>/app\.css/.test(s.href||'')); },
+  apply:function(){
+    const sh=this.sheet(); if(!sh) return;
+    let rules; try{ rules=sh.cssRules; }catch(e){ return; }
+    const o=this.get(), K={fs:o.fs/100,pad:o.pad/100,btn:o.btn/100}, self=this;
+    const SKIP=/\.mm-|\.L-|\.tx-doc|\.tx-src|:root|^html|^body$/, BTN=/button|\.btn|\.chip|\.seg|\.tb\b|\.pill|\.pchip|\.ico\b|\.sec-h|\.bgc\b|\.szx-b/;
+    const PAD=['padding','padding-top','padding-right','padding-bottom','padding-left','margin','margin-top','margin-right','margin-bottom','margin-left','gap','row-gap','column-gap'];
+    const BT=['height','min-height','width','min-width'];
+    const walk=function(list){
+      Array.prototype.forEach.call(list,function(r){
+        if(r.cssRules&&!r.selectorText){ walk(r.cssRules); return; }
+        if(!r.style||!r.selectorText||SKIP.test(r.selectorText)) return;
+        const isB=BTN.test(r.selectorText);
+        const props=[['font-size',K.fs]].concat([['line-height',isB?K.btn:K.fs]],PAD.map(p=>[p,K.pad]),isB?BT.map(p=>[p,K.btn]):[]);
+        let m=self.orig.get(r);
+        props.forEach(function(pk){
+          const p=pk[0];
+          if(!m){ m={}; self.orig.set(r,m); }
+          if(!(p in m)) m[p]=[r.style.getPropertyValue(p),r.style.getPropertyPriority(p)];
+          const ov=m[p][0]; if(!ov||ov.indexOf('px')<0) return;
+          if((p==='width'||p==='min-width')&&/\b(\d{3,})px/.test(ov)) return;   /* 넓은 상자 폭은 그대로 */
+          const nv=pk[1]===1?ov:ov.replace(/(-?\d*\.?\d+)px/g,(x,n)=>(+(n*pk[1]).toFixed(2))+'px');
+          if(r.style.getPropertyValue(p)!==nv) r.style.setProperty(p,nv,m[p][1]);
+        });
+      });
+    };
+    walk(rules);
   }
 };

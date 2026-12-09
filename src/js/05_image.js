@@ -229,7 +229,7 @@ const Photo={
 /* ---------- 흑백 판화: 사진에서 가장 넓은 밝은 면 / 어두운 면 ---------- */
 /* 사진이 보이는 자리(가운데 70%)의 평균색과 밝기 — 사진 배경의 오버레이 · 글자색 자동 */
 function measureTone(im,W,H,o){
-  const cols=40, rows=Math.max(8,Math.round(cols*H/W));
+  const cols=320, rows=Math.max(64,Math.round(cols*H/W));   /* 눈송이 · 조명처럼 작은 밝은 점도 뭉개지지 않게 넉넉히 */
   const c=document.createElement('canvas'); c.width=cols; c.height=rows;
   const x=c.getContext('2d');
   const iw=im.naturalWidth||im.width, ih=im.naturalHeight||im.height, z=o.zoom||1;
@@ -243,7 +243,31 @@ function measureTone(im,W,H,o){
     const i=(yy*cols+xx)*4; r+=d[i]; g+=d[i+1]; b+=d[i+2]; L+=(.2126*d[i]+.7152*d[i+1]+.0722*d[i+2])/255; n++;
   }
   const h=v=>('0'+Math.round(v/n).toString(16)).slice(-2);
-  return {avg:'#'+h(r)+h(g)+h(b),L:L/n};
+  /* 글상자 색 후보 5 (사진 전체의 명도 분포에서):
+     가장 어두운 색 · 가장 밝은 색 = 사분위 범위(IQR) 1.5 배 밖의 튀는 화소를 뺀 양 끝,
+     나머지 셋 = 명도 25% · 50% · 75% 자리. 그 자리 둘레 화소 가운데 가장 많은 색(4비트 묶음의 평균)을 쓴다 — 섞어 탁해지지 않게 */
+  const P=[]; let LA=0;
+  for(let i=0;i<d.length;i+=4){ if(d[i+3]<128) continue; const l=(.2126*d[i]+.7152*d[i+1]+.0722*d[i+2])/255; P.push({l:l,i:i}); LA+=l; }
+  const N=P.length, hx=v=>('0'+Math.round(v).toString(16)).slice(-2);
+  let pal=null;
+  if(N){
+    P.sort((a,b)=>a.l-b.l);
+    const at=q=>P[Math.min(N-1,Math.max(0,Math.round(q*(N-1))))].l;
+    /* 튀는 화소 빼기 — 다만 한쪽에서 0.1% 넘게는 빼지 않는다(눈송이 · 조명 같은 작은 밝은 점은 남게, 낱낱의 잡티만 빠지게) */
+    const q1=at(.25), q3=at(.75), iqr=q3-q1, loF=Math.min(q1-1.5*iqr,at(.001)), hiF=Math.max(q3+1.5*iqr,at(.999));
+    let lo=0, hi=N-1; while(lo<N-1&&P[lo].l<loF) lo++; while(hi>0&&P[hi].l>hiF) hi--;
+    if(hi<lo){ lo=0; hi=N-1; }
+    const win=Math.max(3,Math.round(N*.025));
+    const pick=(a,b)=>{ a=Math.max(lo,a); b=Math.min(hi,b); if(b<a) b=a;
+      const Bk={}; let best=null;
+      for(let j=a;j<=b;j++){ const i=P[j].i, k=(d[i]>>4)<<8|(d[i+1]>>4)<<4|(d[i+2]>>4), q=Bk[k]||(Bk[k]={n:0,r:0,g:0,b:0}); q.n++; q.r+=d[i]; q.g+=d[i+1]; q.b+=d[i+2]; if(!best||q.n>best.n) best=q; }
+      return '#'+hx(best.r/best.n)+hx(best.g/best.n)+hx(best.b/best.n); };
+    const mid=q=>{ const j=lo+Math.round(q*(hi-lo)); return pick(j-(win>>1),j+(win>>1)); };
+    /* 양 끝은 끝자리 0.2% 화소의 평균(거의 같은 밝기라 탁해지지 않는다) */
+    const edge=Math.max(2,Math.round(N*.002)), avgOf=(a,b)=>{ a=Math.max(lo,a); b=Math.min(hi,b); if(b<a) b=a; let R=0,G=0,B2=0,c=0; for(let j=a;j<=b;j++){ const i=P[j].i; R+=d[i]; G+=d[i+1]; B2+=d[i+2]; c++; } return '#'+hx(R/c)+hx(G/c)+hx(B2/c); };
+    pal=[avgOf(lo,lo+edge-1),avgOf(hi-edge+1,hi),mid(.25),mid(.5),mid(.75)];
+  }
+  return {avg:'#'+h(r)+h(g)+h(b),L:L/n,La:N?LA/N:L/n,pal:pal,pv:3};
 }
 Photo.tones={}; Photo.tjobs={};
 Photo.toneKey=function(src,W,H,o){ return hash(src.length+'|'+src.slice(-80))+'|'+W+'x'+H+'|'+[o.ox,o.oy,o.zoom,o.dx,o.dy].join(','); };
@@ -251,9 +275,12 @@ Photo.tone=function(src,W,H,o){
   const k=this.toneKey(src,W,H,o), self=this;
   if(k in this.tones) return this.tones[k];
   if(!this.tjobs[k]) this.tjobs[k]=PhotoDisk.get('t|'+k).then(function(hit){
-      if(hit) return hit;
+      if(hit&&hit.pal&&hit.pv===3) return hit;
       return loadImage(src).then(function(im){ const t=measureTone(im,W,H,o); PhotoDisk.put('t|'+k,t,64); return t; });
-    }).then(function(t){ self.tones[k]=t; delete self.tjobs[k]; if(typeof scheduleRender==='function'&&!ENV.offscreen) scheduleRender(); return t; })
+    }).then(function(t){ self.tones[k]=t; delete self.tjobs[k]; if(typeof scheduleRender==='function'&&!ENV.offscreen) scheduleRender();
+      /* 새 사진의 색을 다 쟀으면 글상자 색 칩도 새로 */
+      if(!ENV.offscreen&&typeof bgBar==='function'&&typeof S!=='undefined'&&S.ui&&S.ui.bgOpen==='box') setTimeout(bgBar,0);
+      return t; })
     .catch(function(){ self.tones[k]=null; delete self.tjobs[k]; return null; });
   return null;
 };
@@ -329,6 +356,7 @@ function flowPlace(box,page,P,L,W){
 }
 function placeRegion(page,noTwin){
   placeRegion0(page);
+  try{ hlInk(page); }catch(e){}
   if(!noTwin) invTwin(page);
 }
 /* 판화 2(겹치면 반전): 글자를 사진과 ‘차이’로 섞으면, 글자색이 두 계조의 합(A+B)일 때

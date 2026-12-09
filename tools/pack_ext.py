@@ -49,4 +49,18 @@ def main():
         put(z, TOP + '/설치 방법.txt', INSTALL.encode('utf-8'))
     print('%s — v%s, %d files, %.1f MB' % (os.path.relpath(out, ROOT), man.get('version'), n, os.path.getsize(out) / 1048576))
 
+def pack_updater():
+    """더블클릭 업데이트 커맨드 묶음 — 맥 .command 는 실행 권한을 달아 넣는다(압축을 풀면 그대로 더블클릭)"""
+    src = os.path.join(ROOT, 'tools', 'updater')
+    out = os.path.join(ROOT, 'dist', 'mongmongup-updater.zip')
+    names = sorted(n for n in os.listdir(src) if not n.startswith('.'))
+    with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        for name in names:
+            zi = zipfile.ZipInfo('mongmongup-updater/' + name, date_time=(2020, 1, 1, 0, 0, 0))
+            zi.compress_type = zipfile.ZIP_DEFLATED
+            zi.external_attr = ((0o100755 if name.endswith('.command') else 0o100644) << 16)
+            with open(os.path.join(src, name), 'rb') as f: z.writestr(zi, f.read())
+    print('%s — %d files' % (os.path.relpath(out, ROOT), len(names)))
+
 main()
+pack_updater()

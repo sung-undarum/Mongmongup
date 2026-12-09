@@ -23,7 +23,7 @@ const Set_={
 /* 예시로 배운 읽는 방법(설정에 남아 기기끼리 같이 간다) — 이미지 발췌 · 텍스트 발췌 둘 다 읽는다 */
 function readRules(){ try{ const L=Settings.parse&&Settings.parse.rules; return Array.isArray(L)?L.filter(r=>r&&r.head):[]; }catch(e){ return []; } }
 /* 글에서 배워 기억해 둔 이름 구분 기호(따옴표 대사가 뒤따른 적이 있는 것) — 다음 글에서도 처음부터 */
-function readSeps(){ try{ const L=Settings.parse&&Settings.parse.seps; return Array.isArray(L)?L.filter(s=>typeof s==='string'&&s&&s.length<=2):[]; }catch(e){ return []; } }
+function readSeps(){ try{ const L=Settings.parse&&Settings.parse.seps; return Array.isArray(L)?L.filter(s=>typeof s==='string'&&s&&s.length<=2&&!/^[\p{Cf}\p{M}\p{Z}⠀ㅤᅟᅠﾠ]+$/u.test(s)):[]; }catch(e){ return []; } }
 function rememberSeps(add){
   const L=readSeps(), n=(add||[]).filter(s=>typeof s==='string'&&s&&s.length<=2&&L.indexOf(s)<0);
   if(!n.length||(typeof ENV!=='undefined'&&ENV.offscreen)) return false;
@@ -62,7 +62,19 @@ const Chars={
   find:function(name){ const k=matchName(name,this.known()); return k?this.map[k.id]:null; },
   hasUser:function(){ return this.list().some(c=>c.role==='user'); },
   save:function(c){ c.t=Date.now(); this.map[c.id]=c; PCache.k=''; return Store.set('char:'+c.id,c); },
-  add:function(o){ const c=Object.assign({id:'c'+uid(6),name:'',aliases:[],avatar:'',color:'',role:'char',ct:Date.now()},o||{}); this.save(c); return c; },
+  add:function(o){
+    o=o||{};
+    /* 이름이 같은 프로필이 이미 있으면 새로 만들지 않고 그 프로필에 (비어 있던 값만 채워) 얹는다 */
+    if(o.name&&!o.force){
+      const k=matchName(o.name,this.known(),true), old=k&&this.map[k.id];
+      if(old){
+        Object.keys(o).forEach(function(f){ if(f==='id'||f==='ct'||f==='name') return; const v=o[f]; if(f==='aliases'){ const al=(old.aliases||[]).slice(); (v||[]).forEach(a=>{ if(a&&norm(a)!==norm(old.name)&&!al.some(x=>norm(x)===norm(a))) al.push(a); }); old.aliases=al; } else if(v!==undefined&&v!==''&&v!==null) old[f]=v; });
+        this.save(old); return old;
+      }
+    }
+    delete o.force;
+    const c=Object.assign({id:'c'+uid(6),name:'',aliases:[],avatar:'',color:'',role:'char',ct:Date.now()},o); this.save(c); return c;
+  },
   remove:function(id){ delete this.map[id]; PCache.k=''; return Store.set('char:'+id,{del:true,t:Date.now()}); }
 };
 

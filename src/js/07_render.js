@@ -9,7 +9,7 @@ function parseFor(doc){
   const seps=readSeps();
   const k0=doc.raw.length+'|'+hash(doc.raw)+'|'+JSON.stringify(p)+'|'+Chars.sig()+'|'+rulesSig(rules), k=k0+'#'+seps.join(' ');
   if(PCache.k===k) return PCache.v;
-  const v=parseDoc(doc.raw,{fmt:p.fmt,mode:p.mode,split:p.lines,thought:p.thought,details:p.details,ooc:p.ooc,md:p.md,brk:p.brk,prose:p.prose,known:known,rules:rules,seps:seps});
+  const v=parseDoc(doc.raw,{fmt:p.fmt,mode:p.mode,split:p.lines,thought:p.thought,details:p.details,ooc:p.ooc,md:p.md,brk:p.brk,prose:p.prose,plain:p.plain,known:known,rules:rules,seps:seps});
   PCache={k:k,v:v};
   /* 이 글로 새로 배운 이름 구분 기호는 기억해 둔다 (다음 읽기부터 — 같은 글은 결과가 같다) */
   if(v&&v.newSeps&&v.newSeps.length&&rememberSeps(v.newSeps)) PCache={k:k0+'#'+readSeps().join(' '),v:v};
@@ -235,11 +235,28 @@ function themePhoto(doc,themeId){
    열쇠: 테마 사진 칸은 '테마/칸'(photoAdj 와 같은 꼴), 가장자리 사진 창은 그 창 id. 없는 장은 모든 장이 같이 쓰는 사진 */
 const PAGE_PH_KEYS=['asset','ox','oy','zoom','dx','dy','filter','fade'];
 function pagePhoto(doc,pi,key){ if(pi==null) return null; const P=(doc.pagePh||{})[pi]; return P&&P[key]?P[key]:null; }
+/* 사진마다 고른 효과(흑백 · 판화): rec.filter 가 있으면 그것, 판화면 그 사진에 고른 두 색(pa 어두운 색 · pb 밝은 색 · pinv 반전) · 계조(pth) */
+const FX0={filter:'none',duoA:'#2a2a2a',duoB:'#b8b8b8',th:48};
+function recFx(base,rec){
+  const f=Object.assign({},base||FX0);
+  if(rec&&rec.filter) f.filter=rec.filter;
+  if(rec&&rec.pa&&/thresh|duo/.test(f.filter||'')){ const iv=!!rec.pinv; f.duoA=iv?rec.pb:rec.pa; f.duoB=iv?rec.pa:rec.pb; if(rec.pth!=null) f.th=+rec.pth; }
+  return f;
+}
 function docPhoto(doc,themeId,slot,pi){
   const adj=((doc.photoAdj||{})[photoAdjKey(themeId,slot)])||{};
   const r=Object.assign({},adj,{asset:themePhoto(doc,themeId)});
   const ov=pagePhoto(doc,pi,photoAdjKey(themeId,slot));
   return ov?Object.assign(r,ov,{own:true}):r;
+}
+/* 새 테마로 만들 때: 이 글에서 그 테마에 넣어 둔 사진 · 자리 · 효과 · 장마다 사진 · 판화 글 자리를 새 테마로도 */
+function copyThemeDoc(d,from,to){
+  if(!d||!from||!to||from===to) return;
+  const cl=v=>v&&typeof v==='object'?JSON.parse(JSON.stringify(v)):v, pre=from+'/';
+  if(d.photoT&&Object.prototype.hasOwnProperty.call(d.photoT,from)) d.photoT[to]=d.photoT[from];
+  if(d.photoAdj) Object.keys(d.photoAdj).forEach(k=>{ if(k.indexOf(pre)===0) d.photoAdj[to+'/'+k.slice(pre.length)]=cl(d.photoAdj[k]); });
+  if(d.pagePh) Object.keys(d.pagePh).forEach(pi=>{ const P=d.pagePh[pi]; if(P) Object.keys(P).forEach(k=>{ if(k.indexOf(pre)===0) P[to+'/'+k.slice(pre.length)]=cl(P[k]); }); });
+  if(d.rgnT&&d.rgnT[from]) d.rgnT[to]=cl(d.rgnT[from]);
 }
 /* 판화 글 자리도 테마마다 */
 function rgnOf(doc,themeId){ return ((doc.rgnT||{})[themeId])||{}; }
@@ -266,24 +283,52 @@ function themeTouched(doc,themeId){
 }
 function bgSource(doc,th,pi){
   const ph=docPhoto(doc,th.id,'bg',pi);
-  const f=Object.assign({},th.bg.photo,ph.filter?{filter:ph.filter}:{});
+  const f=recFx(th.bg.photo,ph);
   const src=ph.asset?Photo.get(ph.asset,f):((th.sampleImg&&Photo.sampleUrl(th.sampleImg,f))||Photo.sampleF(th.sample.a,th.sample.b,f));
   return {ph:ph,f:f,src:src,o:{ox:ph.ox==null?th.bg.photo.ox:ph.ox,oy:ph.oy==null?th.bg.photo.oy:ph.oy,zoom:ph.zoom||th.bg.photo.zoom,dx:+ph.dx||0,dy:+ph.dy||0}};
 }
 /* 사진 배경: 오버레이 색을 ‘자동’으로 두면 사진의 평균색 · 밝기를 보고
    어두운 사진엔 깊은 색 + 밝은 글자, 밝은 사진엔 옅은 색 + 어두운 글자 */
-function autoTone(doc,th){
-  const F=th.box.fill||{}, ovAuto=th.ovl.on&&th.ovl.color==='auto', fAuto=F.on&&F.color==='auto';
-  if(th.bg.type!=='photo'||th.box.auto==='region'||!(ovAuto||fAuto)) return th;
-  const B=bgSource(doc,th), W=th.page.w||1080, H=th.page.h>0?th.page.h:Math.round(W*1.25);
+/* 사진 배경의 글상자 색 후보 6 (사진을 읽은 뒤) */
+function photoPal(doc,th,pi){
+  if(!th||th.bg.type!=='photo') return null;
+  const B=bgSource(doc,th,pi); if(!B.src) return null;
+  const W=th.page.w||1080, H=th.page.h>0?th.page.h:Math.round(W*1.25);
+  const t=Photo.tone(B.src,W,H,B.o); return t&&t.pal||null;
+}
+/* 글자가 글상자 바탕에 묻히지 않게: 직접 고른 글자 색이 아니고 진한 글상자 위에서 대비가 3 아래면 밝은/어두운 글자로 */
+function autoTone(doc,th,pi){
+  const out=autoTone0(doc,th,pi), F=out.box.fill||{};
+  if(((Themes.ov[th.id]||{}).text||{}).color) return out;
+  if(!F.on||+F.op<.5||!/^#[0-9a-f]{6}$/i.test(F.color||'')||!/^#[0-9a-f]{6}$/i.test(out.text.color||'')) return out;
+  const lb=lum(F.color), lt=lum(out.text.color), cr=(Math.max(lb,lt)+.05)/(Math.min(lb,lt)+.05);
+  if(cr>=3) return out;
+  const o=out===th?merge(th,{}):out, dk=lb<.42;
+  o.text.color=dk?'#eef2f4':'#1b1f22'; o.dlg.color=dk?'#ffffff':'#0f1214'; o.nar.color=dk?mix(F.color,'#ffffff',.86):mix(F.color,'#000000',.74);
+  return o;
+}
+function autoTone0(doc,th,pi){
+  const F=th.box.fill||{}, ovAuto=th.ovl.on&&th.ovl.color==='auto', fAuto=F.on&&(F.color==='auto'||F.color==='pal'||/^pal:\d$/.test(F.color||'')), palTx=F.on&&Themes.palText(th);
+  if(th.bg.type!=='photo'||th.box.auto==='region'||!(ovAuto||fAuto||palTx)) return th;
+  const B=bgSource(doc,th,pi), W=th.page.w||1080, H=th.page.h>0?th.page.h:Math.round(W*1.25);
   const t=B.src?Photo.tone(B.src,W,H,B.o):null;
   const avg=t?t.avg:mix(th.sample.a,th.sample.b,.5), L=t?t.L:lum(avg);
   const dark=L<.52;
   const ov=dark?mix(avg,'#000000',.74):mix(avg,'#ffffff',.8);
   const out=merge(th,ovAuto?{ovl:{color:ov}}:{});
-  if(fAuto) out.box.fill.color=dark?mix(avg,'#000000',.8):mix(avg,'#ffffff',.86);
+  /* pal: 사진이 밝으면 사진의 가장 어두운 색, 어두우면 가장 밝은 색 */
+  const slot=/^pal:\d$/.test(F.color||'')?+F.color.slice(4):-1;
+  if(fAuto&&slot>=0) out.box.fill.color=t&&t.pal&&t.pal[slot]?t.pal[slot]:(slot===0||(slot===1?false:slot<3)?mix(avg,'#000000',.7):mix(avg,'#ffffff',.8));
+  else if(fAuto) out.box.fill.color=F.color==='pal'&&t&&t.pal?((t.La!=null?t.La:L)>=.5?t.pal[0]:t.pal[1]):dark?mix(avg,'#000000',.8):mix(avg,'#ffffff',.86);
+  if(((Themes.ov[th.id]||{}).text||{}).color) return out;   /* 글자 색을 직접 골랐으면 그대로 */
   /* 글자는 바로 밑에 깔린 것(진한 글상자 바탕, 아니면 오버레이)에 맞춘다 */
   const under=F.on&&+F.op>=.5?out.box.fill.color:ovAuto?ov:null;
+  /* 사진 색 글상자(사진 배경 3): 글자도 사진 색 — 글상자가 밝으면 사진의 가장 어두운 색, 어두우면 가장 밝은 색 */
+  if((palTx||F.color==='pal'||slot>=0)&&t&&t.pal&&under&&under!=='auto'){
+    const dk=lum(under)<.5, tc=dk?t.pal[1]:t.pal[0];
+    out.text.color=tc; out.dlg.color=tc; out.nar.color=mix(tc,under,.12);
+    return out;
+  }
   if(under&&under!=='auto'){
     const dk=lum(under)<.42;
     out.text.color=dk?'#eef2f4':'#1b1f22';
@@ -322,12 +367,14 @@ function segParts(g,th){
 }
 function lineHtml(b,th){
   const gl=b.gloss?'<span class="mm-gloss">'+inlineHtml(b.gloss,th.md)+'</span>':'';
-  if(!b.segs) return inlineHtml(b.text||'',th.md)+gl;
-  const cls={d:'mm-d',n:'mm-n',t:'mm-t'}, md=th.md;
   const q=c=>c?'<span class="mm-q">'+esc(c)+'</span>':'';
+  /* 구분 방식 ‘앞뒤 문구’: 대사 · 지문 앞뒤에 정한 글을 붙인다 */
+  const af=function(k,h,s){ if(!th.dlg.affix||!String(s).trim()) return h; const o=k==='d'?th.dlg:k==='n'?th.nar:null; return o&&(o.pre||o.post)?q(o.pre)+h+q(o.post):h; };
+  if(!b.segs) return af(b.kind,inlineHtml(b.text||'',th.md),b.text||'')+gl;
+  const cls={d:'mm-d',n:'mm-n',t:'mm-t'}, md=th.md;
   return b.segs.map(function(g){
     const p=segParts(g,th);
-    const h=p?inlineHtml(p[0],md)+q(p[1])+inlineHtml(p[2],md)+q(p[3])+inlineHtml(p[4],md):inlineHtml(g.s,md);
+    const h=af(g.k,p?inlineHtml(p[0],md)+q(p[1])+inlineHtml(p[2],md)+q(p[3])+inlineHtml(p[4],md):inlineHtml(g.s,md),g.s);
     return cls[g.k]?'<span class="'+cls[g.k]+'">'+h+'</span>':h;
   }).join('')+gl;
 }
@@ -391,6 +438,8 @@ function speechBody(into,b,info,ctx,o){
   const inline=sp.namePos==='inline';
   /* ‘글에 쓴 그대로’ 테마는 글에 적힌 이름만 (짐작한 이름은 붙이지 않음) */
   const show=!!(info&&sp.name&&(inline||!o.cont)&&!(sp.srcOnly&&!b.explicit));
+  /* 대사 색상을 이름 색상으로: 대사 색 설정은 건드리지 않고 이 말 덩어리만 이름 색으로 (끄면 원래 색) */
+  if(th.dlg.byName&&info&&sp.name){ const nc=info.color||(sp.nameColor&&sp.nameColor!=='char'?sp.nameColor:'');   /* 프로필에 정한 이름 색 */ if(nc) into.style.setProperty('--dlg-c',nc); }
   if(show&&!inline) into.appendChild(nameEl(info,th,'div','mm-nm'));
   let t;
   if(show&&inline){
@@ -442,7 +491,7 @@ function inlEl(x,ctx,side,bleed,flow){
     w.setAttribute('data-bleed','1');
     if(x.bleed){ w.style.marginLeft=(-bleed.l)+'px'; w.style.marginRight=(-bleed.r)+'px'; }
   }
-  const im=el('img'); im.alt=''; im.src=Assets.url(x.asset);
+  const im=el('img'); im.alt=''; im.src=x.filter&&x.filter!=='none'?Photo.get(x.asset,recFx(FX0,x)):Assets.url(x.asset);
   /* 높이를 정해 두면 글상자 폭을 채운 채 위아래를 잘라 보인다 (h = 높이 ÷ 폭) */
   if(+x.h>0){ im.style.aspectRatio=String(1/(+x.h)); im.style.objectFit='cover'; im.style.objectPosition='50% '+(x.oy==null?50:+x.oy)+'%'; }
   const f=el('div','mm-inl-f'); f.appendChild(im); w.appendChild(f);
@@ -769,8 +818,17 @@ function buildPage(blocks,ctx,pi,total){
     const L=el('div','mm-ly'); L.style.zIndex=0; L.setAttribute('data-slot','bg'); if(!B.ph.asset&&!th.sampleImg) L.setAttribute('data-empty','1');
     const im=photoImg(B.src,B.o);
     im.className='mm-bgimg'; L.appendChild(im); page.appendChild(L);
-    if(th.box.auto==='region'&&P.h>0){
-      region=Photo.region(B.src,P.w,P.h,Object.assign({th:regionTh(B.f)},B.o));
+    /* 스크린: 여백 색 위에 사진 — 가운데 띠(기본) · 가로폭 채우기 · 세로폭 채우기 */
+    if(th.scr){
+      const fit=th.scr.fit||'band', tf=im.style.transform||'';
+      if(fit==='w'){ im.style.height='auto'; im.style.top='50%'; im.style.transform='translateY(-50%) '+tf; }
+      else if(fit==='h'){ im.style.width='auto'; im.style.left='50%'; im.style.transform='translateX(-50%) '+tf; }
+      else { const m=(100-clamp(+th.scr.band||74,20,100))/2; L.style.top=m+'%'; L.style.bottom=m+'%'; }
+      L.style.overflow='hidden';
+    }
+    /* 자동 높이(장 높이 0)면 넓은 면 찾기 · 자리 옮기기는 없지만, 글자색 · 반전 · 글상자 바탕은 똑같이 판화 두 색으로 */
+    if(th.box.auto==='region'){
+      region=P.h>0?Photo.region(B.src,P.w,P.h,Object.assign({th:regionTh(B.f)},B.o)):null;
       const two=/thresh|duo/.test(B.f.filter);
       const dk=two?B.f.duoA:'#1f1f1f', lt=two?B.f.duoB:'#f2f2f2';
       const fillOn=!!(th.box.fill&&th.box.fill.on);
@@ -819,7 +877,7 @@ function buildPage(blocks,ctx,pi,total){
   panels.forEach(function(p){
     const n=el('div','mm-panel'); n.setAttribute('data-panel',p.theme?'slot:'+p.slot:p.id);
     n.style.gridColumn=p.gc; n.style.gridRow=p.gr;
-    const f=Object.assign({},T0.bg.photo,{filter:p.filter||'none'});
+    const f=recFx(T0.bg.photo,Object.assign({},p,{filter:p.filter||'none'}));
     const smp=p.theme&&th.sampleImg;
     const src=p.asset?Photo.get(p.asset,f):((smp&&Photo.sampleUrl(th.sampleImg,f))||Photo.sampleF(th.sample.a,th.sample.b,f));
     if(!p.asset&&!smp) n.setAttribute('data-empty','1');
@@ -863,6 +921,7 @@ function buildPage(blocks,ctx,pi,total){
     if(!bx) return;
     const box=el('div','mm-box'); box.setAttribute('data-box',bi+1);
     const bc=(bi===0&&regionInk)?regionInk:bx.color;
+    if(th.text.stroke&&th.text.stroke.on){ box.style.webkitTextStroke=(2*(+th.text.stroke.w||3))+'px '+(th.text.stroke.c||'#000'); box.style.paintOrder='stroke fill'; }
     if(bc){ box.style.setProperty('--c-text',bc); box.style.color=bc; if(!th.dlg.color) box.style.setProperty('--dlg-c',bc); if(!th.nar.color) box.style.setProperty('--nar-c',bc); if(bi===0&&page._rgnP&&page._rgnP.invert) box.style.setProperty('--tht-c',bc); }
     const ovBox=th.ovl.on&&th.ovl.mode==='box';
     const pad=(bi===0&&canvasFill)?{t:0,r:0,b:0,l:0}:(bx.pad||{t:0,r:0,b:0,l:0}), ins=ovBox?+th.ovl.inset||0:0;
@@ -927,7 +986,7 @@ function buildPage(blocks,ctx,pi,total){
         if(!first&&want.has(k)&&n<max){
           /* 그 문단 앞에 붙은 글 사이 사진이 있으면 사진부터 다음 단으로 */
           let t=ch; while(t.previousElementSibling&&t.previousElementSibling.hasAttribute('data-inl')) t=t.previousElementSibling;
-          t.style.breakBefore='column'; ch.setAttribute('data-colbr','1'); n++;
+          t.style.breakBefore='column'; t.style.marginTop='0'; ch.setAttribute('data-colbr','1'); n++;   /* 끊은 단 첫 줄 위에 문단 간격이 남지 않게 */
         }
         first=false;
       });
@@ -1091,6 +1150,9 @@ function setVars(page,th){
     v['--note-pad']=box?'.6em .95em':bar?'.12em 0 .12em .85em':'0';
   }
   const T=th.term||{}; v['--term-bar']=T.barBg||'#c4c4cc'; v['--term-barc']=T.barC||'#0b0ba8'; v['--term-frame']=T.frameC||'#e6e6f2';
+  /* 장평: 글 덩어리를 가로로만 늘이고 줄인다 (폭은 그만큼 넓혀 줄바꿈을 맞춘다). 프사 · 사진은 되돌려 둥글게 */
+  const sx=clamp(+t.sx||100,50,150)/100;
+  if(sx!==1){ v['--sx']=sx; page.classList.add('sx'); }
   Object.keys(v).forEach(k=>page.style.setProperty(k,String(v[k])));
 }
 
@@ -1125,7 +1187,7 @@ function applyMarks(page,ctx){
       wrapRange(n,m.s,m.e,function(){
         const sp=el('span');
         sp.setAttribute('data-m',m.id);
-        if(m.t==='hl'){ sp.className='mm-hl'; sp.style.setProperty('--hlc',withAlpha(m.c||'#ffe25a',m.c&&parseColor(m.c).a<1?1:ctx.th.hl.op)); }
+        if(m.t==='hl'){ const own=m.c&&parseColor(m.c).a<1; sp.className='mm-hl'+(own?' own':''); sp.style.setProperty('--hlc',withAlpha(m.c||'#ffe25a',own?1:ctx.th.hl.op)); }
         else if(m.t==='mask') sp.className='mm-mask k-'+(m.k||ctx.th.mask.kind);
         else sp.className='mm-del';
         return sp;
@@ -1214,6 +1276,7 @@ function fitTheme(doc,th,opt){
 }
 function renderDoc(doc,th,opt){
   opt=opt||{};
+  const th0=th;
   th=autoTone(doc,th);
   th=fitTheme(doc,th,opt);
   const ctx=makeCtx(doc,th,opt);
@@ -1221,7 +1284,14 @@ function renderDoc(doc,th,opt){
   const pages=[];
   groups.forEach(function(g,i){
     if(opt.only!=null&&opt.only!==i) return;
-    pages.push(buildPage(g,ctx,opt.one?0:i,groups.length));
+    const pi=opt.one?0:i;
+    /* 이 장에만 따로 넣은 배경 사진이 있으면: 글상자 · 글자 · 오버레이 자동 색도 그 사진에서 */
+    let c2=ctx;
+    if(th0.bg&&th0.bg.type==='photo'&&pagePhoto(doc,pi,photoAdjKey(th0.id,'bg'))){
+      const Tp=autoTone(doc,th0,pi);
+      c2=Object.assign({},ctx,{th:merge(ctx.th,{box:{fill:{color:Tp.box.fill.color}},text:{color:Tp.text.color},dlg:{color:Tp.dlg.color},nar:{color:Tp.nar.color},ovl:{color:Tp.ovl.color}})});
+    }
+    const pg=buildPage(g,c2,pi,groups.length); pg._hlBg=hlBgOf(c2.th); pg._hlInk=!(c2.th.hl&&c2.th.hl.ink===false); pages.push(pg);
   });
   return {pages:pages,count:groups.length,ctx:ctx,groups:groups};
 }
@@ -1234,4 +1304,39 @@ function docSpeakers(doc,th){
     seen.push(i.name); out.push(i);
   });
   return out;
+}
+
+/* 형광펜 글자 반전: 어두운 글자에 짙은 형광펜, 밝은 글자에 밝은 형광펜이면 글자를 바탕색으로 (글이 안 보이지 않게).
+   바탕색 = 칠한 글을 감싼 상자(말풍선 등)의 색 → 글상자 · 바탕 · 오버레이 색 → 없으면 글자와 반대 */
+function hlBgOf(th){
+  const ok=c=>typeof c==='string'&&/^#|^rgb/i.test(c);
+  const F=(th.box||{}).fill||{};
+  if(F.on&&ok(F.color)) return F.color;
+  if(th.bg&&th.bg.type!=='photo'&&ok(th.bg.color)) return th.bg.color;
+  if(th.ovl&&th.ovl.on&&ok(th.ovl.color)) return th.ovl.color;
+  return null;
+}
+function hlInk(page){
+  const hs=page.querySelectorAll('.mm-hl'); if(!hs.length||!page.isConnected) return;
+  Array.prototype.forEach.call(hs,function(sp){
+    sp.classList.remove('ink'); sp.style.removeProperty('--hl-ink');
+    if(page._hlInk===false) return;   /* 글자 → 형광펜 글자 반전 끔 */
+    const cs=getComputedStyle(sp);
+    if(cs.mixBlendMode&&cs.mixBlendMode!=='normal') return;
+    const tc=parseColor(cs.color), hl=parseColor(cs.getPropertyValue('--hlc').trim()||cs.backgroundColor);
+    let bg=null;
+    for(let n=sp.parentElement;n&&n!==page;n=n.parentElement){ const b=parseColor(getComputedStyle(n).backgroundColor); if(b.a>.6){ bg=toHex(b); break; } }
+    if(!bg) bg=page._hlBg||(lum(toHex(tc))>.4?'#111111':'#ffffff');
+    const eff=mix(bg,toHex(hl),hl.a), t=toHex(tc), ct=contrast(t,eff), tl=lum(t), hlum=lum(toHex(hl));
+    /* 형광펜 색 자체로 본다(반투명이라 섞이면 덜 어두워 보여도): 어두운 글자 + 어두운 형광펜, 밝은 글자 + 밝은 형광펜 → 반전.
+       반전 색은 바탕색이 더 잘 보이면 바탕색, 아니면(사진 배경 등) 글자와 반대인 검정 · 흰색 */
+    const same=(tl<.3&&hlum<.3)||(tl>.5&&hlum>.5);
+    if(!same&&ct>=2.4) return;
+    /* 같은 쪽(둘 다 어둡거나 밝음)이면 반전 색이 읽힐 만하면(대비 3 이상) 반전 — 한 장 안에서 지문 · 대사가 똑같이 바뀌게 */
+    const okc=x=>{ const c=contrast(x,eff); return c>ct+.15||(same&&c>=3); };
+    let ink=null;
+    if(okc(bg)) ink=bg;
+    else { const o=tl>.4?'#111111':'#ffffff'; if(okc(o)) ink=o; }
+    if(ink){ sp.style.setProperty('--hl-ink',ink); sp.classList.add('ink'); }
+  });
 }

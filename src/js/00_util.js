@@ -52,7 +52,7 @@ const ENV=(function(){
   const ext=typeof chrome!=='undefined'&&chrome.runtime&&chrome.runtime.id&&/^chrome-extension:|^moz-extension:/.test(location.protocol);
   const off=/offscreen\.html$/.test(location.pathname);
   const q=new URLSearchParams(location.search);
-  return { ext:!!ext, offscreen:off, popup:q.get('mode')==='popup', manage:/manage/.test(location.hash)||q.get('mode')==='manage', tx:q.get('tx')==='1'||/[#&]tx\b/.test(location.hash), txq:q.get('txq')==='1', clip:q.get('clip')||((/clip=([\w-]+)/.exec(location.hash)||[])[1])||'' };
+  return { ext:!!ext, offscreen:off, popup:q.get('mode')==='popup'||/[#&]popup\b/.test(location.hash), manage:/manage/.test(location.hash)||q.get('mode')==='manage', tx:q.get('tx')==='1'||/[#&]tx\b/.test(location.hash), txq:q.get('txq')==='1'||/[#&]txq\b/.test(location.hash), clip:q.get('clip')||((/clip=([\w-]+)/.exec(location.hash)||[])[1])||'' };
 })();
 /* where app.js sits — fonts/ and icons/ are found relative to it, also from ext/offscreen.html */
 const BASE=(function(){
@@ -63,6 +63,7 @@ const BASE=(function(){
 const SITE_URL='https://sung-undarum.github.io/Mongmongup/';
 const FONT_REMOTE=SITE_URL;
 const EXT_ZIP='dist/mongmongup-extension.zip';
+const UPD_ZIP='dist/mongmongup-updater.zip';   /* 더블클릭 업데이트 커맨드(맥 .command · 윈도 .bat) */
 /* ---------- toast / busy ---------- */
 let toastT=0;
 function toast(msg,kind){
@@ -129,6 +130,9 @@ const ICONS={
   yt:'<path d="M4 4h16"/><rect x="8" y="7.5" width="8" height="9" rx="1.5"/>',
   ym:'<path d="M3.5 12H8M16 12h4.5"/><rect x="8" y="7.5" width="8" height="9" rx="1.5"/>',
   yb:'<path d="M4 20h16"/><rect x="8" y="7.5" width="8" height="9" rx="1.5"/>',
+  fitBand:'<rect x="3" y="4" width="18" height="16" rx="1.5"/><rect x="3" y="9" width="18" height="6" fill="currentColor" stroke="none"/>',
+  fitW:'<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M6 12h12M9 9l-3 3 3 3M15 9l3 3-3 3"/>',
+  fitH:'<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M12 7v10M9 10l3-3 3 3M9 14l3 3 3-3"/>',
   ratio:'<rect x="4" y="6" width="16" height="12" rx="1.5"/><path d="M15 18v-4h5"/>',
   cols:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16M6.5 8.5h3M6.5 12h3M6.5 15.5h3M14.5 8.5h3M14.5 12h3M14.5 15.5h2"/>',
   reset:'<path d="M4.5 9.5h9a5.5 5.5 0 1 1 0 11H8.5"/><path d="m8.5 5.5-4 4 4 4"/>',

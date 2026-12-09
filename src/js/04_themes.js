@@ -99,6 +99,17 @@ const BUILTIN=[
     text:{font:'kopubbatang',size:27,lh:1.85,color:'#e9f0f2',align:'justify',pgap:.55},
     dlg:{color:'#ffffff'},nar:{color:'#e5ecee'},
     sp:{avatar:false,name:false,namePos:'inline'}},
+  {id:'screen',name:'스크린',desc:'영화 자막 · 사진 가운데',layout:'prose',
+    page:{w:1920,h:803,pad:{t:60,r:120,b:56,l:120}},
+    bg:{type:'photo',color:'#000000',photo:{filter:'none'}},
+    scr:{fit:'band',band:74},
+    sample:{a:'#3f6f7d',b:'#0f2a33'},
+    sampleImg:'assets/samples/photo.jpg',
+    ovl:{on:false,mode:'full',color:'#000000',op:0},
+    box:{w:1500,ah:'center',av:'bottom'},
+    text:{font:'chosungu',size:40,lh:1.5,color:'#ffe14a',align:'center',pgap:.3,stroke:{on:true,c:'#000000',w:3}},
+    dlg:{color:'',quote:'none',bold:true},nar:{color:''},
+    sp:{avatar:false,name:false,namePos:'inline'}},
   {id:'photo2',name:'사진 배경 2',desc:'사진 위 글상자',layout:'prose',
     page:{w:1080,h:1350,pad:{t:120,r:110,b:120,l:110}},
     bg:{type:'photo',color:'#16303a',photo:{filter:'none'}},
@@ -106,6 +117,16 @@ const BUILTIN=[
     sampleImg:'assets/samples/photo.jpg',
     ovl:{on:true,mode:'full',color:'auto',op:.28},
     box:{w:780,ah:'center',av:'middle',pad:{t:64,r:66,b:64,l:66},fill:{on:true,color:'auto',op:.84,radius:4,bw:0,bc:'#000000'}},
+    text:{font:'kopubbatang',size:27,lh:1.85,color:'#e9f0f2',align:'justify',pgap:.55},
+    dlg:{color:'#ffffff'},nar:{color:'#e5ecee'},
+    sp:{avatar:false,name:false,namePos:'inline'}},
+  {id:'photo3',name:'사진 배경 3',desc:'사진 색 글상자',layout:'prose',
+    page:{w:1080,h:1350,pad:{t:120,r:110,b:120,l:110}},
+    bg:{type:'photo',color:'#16303a',photo:{filter:'none'}},
+    sample:{a:'#3f6f7d',b:'#0f2a33'},
+    sampleImg:'assets/samples/photo.jpg',
+    ovl:{on:false,mode:'full',color:'auto',op:.2},
+    box:{w:780,ah:'center',av:'middle',pad:{t:64,r:66,b:64,l:66},fill:{on:true,color:'pal',op:1,radius:4,bw:0,bc:'#000000'}},
     text:{font:'kopubbatang',size:27,lh:1.85,color:'#e9f0f2',align:'justify',pgap:.55},
     dlg:{color:'#ffffff'},nar:{color:'#e5ecee'},
     sp:{avatar:false,name:false,namePos:'inline'}},
@@ -262,7 +283,7 @@ rain:String.raw`
 const ART_NAMES=[['book','펼친 책'],['moon','달'],['waves','물결'],['stars','별자리'],['cat','고양이'],['rain','비']];
 
 /* 테마 고르기 순서 */
-const THEME_ORDER=['plain','novel','photo','photo2','ooc','log','kakao','memo','engrave','engrave2','pc','halfmoon','spread','frame','dusk'];
+const THEME_ORDER=['plain','novel','photo','photo2','photo3','ooc','log','kakao','memo','engrave','engrave2','pc','halfmoon','spread','frame','dusk'];
 BUILTIN.sort((a,b)=>{ const i=THEME_ORDER.indexOf(a.id), j=THEME_ORDER.indexOf(b.id); return (i<0?99:i)-(j<0?99:j); });
 const BUILTIN_BY={}; BUILTIN.forEach(t=>{ BUILTIN_BY[t.id]=t; });
 const LAYOUTS=[['prose','본문'],['novel','웹소설'],['chat','말풍선'],['memo','메모'],['ooc','스레드'],['log','가로줄']];
@@ -277,6 +298,8 @@ const Themes={
   },
   base:function(id){ return BUILTIN_BY[id]||this.user[id]||BUILTIN[0]; },
   exists:function(id){ return !!(BUILTIN_BY[id]||this.user[id]); },
+  /* 사진 색 글상자 테마(사진 배경 3): 자동 글자 색을 사진에서 뽑은 색으로 */
+  palText:function(th){ return !!th&&(th.id==='photo3'||th.palText===true||th.desc==='사진 색 글상자'); },   /* 예전에 만든 사본도(설명이 같다) */
   eff:function(id,extra){ return merge(T0,this.base(id),this.ov[id]||{},extra||{}); },
   hasOv:function(id){ const o=this.ov[id]; return !!(o&&Object.keys(o).length); },
   load:function(items){
@@ -288,6 +311,7 @@ const Themes={
     });
   },
   setOv:function(id,path,val){
+    if(typeof UI!=='undefined'&&UI._cap){ UI._cap.push([id,path]); return; }   /* 슬라이더 ‘기본으로’가 어느 값을 바꾸는지 알아보는 중 */
     const o=this.ov[id]||(this.ov[id]={});
     if(val===undefined) delPath(o,path); else setPath(o,path,clone(val));
     prune(o);
@@ -304,9 +328,12 @@ const Themes={
   saveAs:async function(id,name){
     const t=merge(this.base(id),this.ov[id]||{});
     delete t.builtin;
+    if(this.palText(Object.assign({},t,{id:id}))) t.palText=true;   /* 사진 색 글상자 테마의 사본도 글자 색은 사진 색에서 */
     t.id='u'+uid(6); t.name=name||((t.name||'테마')+' 사본'); t.ct=Date.now(); t.t=Date.now();
     this.user[t.id]=t;
     await Store.set('theme:'+t.id,t);
+    /* 덧씌움도 그대로 옮긴다 — 직접 고른 글자 색 · 자동 여부가 사본에서도 같게 */
+    const o=this.ov[id]; if(o&&Object.keys(o).length){ this.ov[t.id]=JSON.parse(JSON.stringify(o)); this._persistOv(t.id); }
     return t.id;
   },
   bake:async function(id){

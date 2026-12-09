@@ -47,6 +47,7 @@ function stickerInspector(box,st){
   row.appendChild(UI.btn(ico('down')+'뒤로',()=>set(s=>{ s.z=Math.min.apply(null,S.doc.stickers.map(q=>q.z||0))-1; }),'ghost sm'));
   row.appendChild(UI.btn(ico('copy')+'복제',()=>{ const c=clone(st); c.id='s'+uid(5); c.x+=30; c.y+=30; c.z=Date.now(); change(d=>d.stickers.push(c)); S.ui.sel=c.id; refreshInspector(); },'ghost sm'));
   if(S.pages>1) row.appendChild(UI.select(Array.from({length:S.pages},(_,i)=>({v:i,l:(i+1)+'장에 두기'})),st.page|0,v=>{ set(s=>{ s.page=+v; }); gotoPage(+v); }));
+  if(st.fromInl) row.appendChild(UI.btn('자유이동 끄기',()=>{ change(d=>{ d.stickers=d.stickers.filter(q=>q.id!==st.id); d.inl=d.inl||[]; d.inl.push(clone(st.fromInl)); }); S.ui.sel=null; refreshInspector(); toast('글 사이 원래 자리로 되돌렸습니다'); },'ghost sm'));
   row.appendChild(UI.btn(ico('trash')+'지우기',()=>{ change(d=>{ d.stickers=d.stickers.filter(q=>q.id!==st.id); }); S.ui.sel=null; refreshInspector(); },'danger sm'));
   g.body.appendChild(row);
   box.appendChild(g);
@@ -77,7 +78,7 @@ function themeEditor(box){
   const top=el('div','grp'); top.appendChild(ovNote());
   const sv=el('div','row wrap');
   if(!base.builtin) sv.appendChild(UI.btn('이 테마에 저장',async()=>{ await Themes.bake(S.doc.theme); refreshAll(); toast('저장했습니다'); },'primary sm'));
-  sv.appendChild(UI.btn('새 테마로 저장',async()=>{ const n=await Modal.prompt('새 테마 이름',(base.name||'테마')+' 사본'); if(n==null) return; const id=await Themes.saveAs(S.doc.theme,n); change(d=>{ d.theme=id; }); Themes.ov[id]={}; refreshAll(); toast('새 테마를 만들었습니다'); },base.builtin?'primary sm':'ghost sm'));
+  sv.appendChild(UI.btn('새 테마로 저장',async()=>{ const n=await Modal.prompt('새 테마 이름',(base.name||'테마')+' 사본'); if(n==null) return; const id=await Themes.saveAs(S.doc.theme,n); change(d=>{ copyThemeDoc(d,d.theme,id); d.theme=id; }); refreshAll(); toast('새 테마를 만들었습니다'); },base.builtin?'primary sm':'ghost sm'));
   sv.appendChild(UI.btn(S.ui.guide?'가이드 끄기':'가이드 보기',()=>{ S.ui.guide=!S.ui.guide; refreshInspector(); scheduleRender(); },S.ui.guide?'on sm':'ghost sm'));
   top.appendChild(sv);
   top.appendChild(el('p','hint','미리보기의 파란 글상자를 끌어 옮기고, 양옆 손잡이로 폭을 바꿉니다. 가운데로 가까이 가면 붙습니다.')).style.marginTop='8px';

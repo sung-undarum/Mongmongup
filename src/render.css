@@ -273,3 +273,9 @@ img.mm-av{background:none}
 .mm-stk img{position:absolute;display:block}
 .mm-stk-layer{position:absolute;left:0;top:0;width:0;height:0;z-index:6}
 .mm-stk-layer.back{z-index:3}
+
+/* 장평 (text.sx) */
+.mm-page.sx .mm-flow>[data-k],.mm-page.sx .mm-msgs>[data-k]{width:calc(100% / var(--sx));transform:scaleX(var(--sx));transform-origin:0 0}
+.mm-page.sx .mm-flow>[data-k] .mm-av,.mm-page.sx .mm-msgs>[data-k] .mm-av,.mm-page.sx .mm-flow>[data-k] img,.mm-page.sx .mm-msgs>[data-k] img{transform:scaleX(calc(1 / var(--sx)))}
+
+.mm-hl.ink,.mm-hl.ink *{color:var(--hl-ink)!important;-webkit-text-fill-color:var(--hl-ink)}

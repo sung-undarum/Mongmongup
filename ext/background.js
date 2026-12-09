@@ -27,7 +27,7 @@ async function registerScripts() {
     try { if (await chrome.permissions.contains({ origins: [m] })) ok.push(m); } catch (e) { /* bad pattern */ }
   }
   const scripts = [];
-  if (ok.length) scripts.push({ id: 'mm-ai', matches: ok, js: ['ext/tools.js', 'ext/content.js'], runAt: 'document_idle', persistAcrossSessions: true });
+  if (ok.length) scripts.push({ id: 'mm-ai', matches: ok, js: ['ext/tools.js', 'ext/content.js'], runAt: 'document_idle', allFrames: true, persistAcrossSessions: true });   /* 틀 안(웨일 사이드바 등)에 뜬 채팅에도 */
   if (X.siteUrl && !STATIC_BRIDGE.test(X.siteUrl)) {
     try {
       const u = new URL(X.siteUrl);
@@ -52,7 +52,7 @@ async function injectOpenTabs() {
   try { tabs = await chrome.tabs.query({ url: pats }); } catch (e) { return; }
   for (const t of tabs) {
     if (!t.id || t.discarded) continue;
-    try { await chrome.scripting.executeScript({ target: { tabId: t.id }, files: ['ext/tools.js', 'ext/content.js'] }); } catch (e) { /* 막힌 탭 */ }
+    try { await chrome.scripting.executeScript({ target: { tabId: t.id, allFrames: true }, files: ['ext/tools.js', 'ext/content.js'] }); } catch (e) { /* 막힌 탭 */ }
   }
 }
 
@@ -91,8 +91,12 @@ async function saveClip(clip) {
   return id;
 }
 async function openEditor(clip, prof) {
+  const X = await extSettings();
   const id = await saveClip(clip);
-  await chrome.windows.create({ url: chrome.runtime.getURL('index.html?mode=popup&clip=' + id + (prof ? '&prof=' + encodeURIComponent(prof) : '')), type: 'popup', width: 480, height: 860 });
+  /* 편집 창은 사이트를 팝업(모바일 화면)으로 연다 — 사이트만 고친 판은 확장앱을 다시 깔지 않아도 바로 쓰임. 사이트 주소가 없으면 확장 안 편집기 */
+  const url = X.siteUrl ? X.siteUrl.replace(/#.*$/, '') + '#clip=' + id + '&popup' + (prof ? '&prof=' + encodeURIComponent(prof) : '')
+    : chrome.runtime.getURL('index.html?mode=popup&clip=' + id + (prof ? '&prof=' + encodeURIComponent(prof) : ''));
+  await chrome.windows.create({ url, type: 'popup', width: 480, height: 860 });
 }
 /* 텍스트 발췌: 텍스트 발췌기 탭으로 (사이트 주소가 있으면 사이트, 없으면 확장 안 편집기) */
 async function openText(clip) {
@@ -240,12 +244,15 @@ async function handle(msg, sender) {
     /* 텍스트 탭의 편집: 처리 옵션부터 펴 놓은 텍스트 발췌 창 (바로 내보내기 설정을 여기서 정한다) */
     case 'tx-edit': {
       const id = await saveClip(Object.assign({}, msg.clip, { mode: 'text' }));
-      await chrome.windows.create({ url: chrome.runtime.getURL('index.html?tx=1&txq=1&clip=' + id), type: 'popup', width: 1180, height: 880 });
+      const X = await extSettings();
+      const url = X.siteUrl ? X.siteUrl.replace(/#.*$/, '') + '#clip=' + id + '&tx&txq&popup' : chrome.runtime.getURL('index.html?tx=1&txq=1&clip=' + id);
+      await chrome.windows.create({ url, type: 'popup', width: 1180, height: 880 });
       return true;
     }
     case 'save-files': { let i = 0; for (const f of (msg.files || [])) await saveDownload(f, ++i, msg.kind === 'txt' ? 'txt' : 'img'); return { ok: true }; }
     case 'edit': await openEditor(Object.assign({}, msg.clip, msg.theme ? { theme: msg.theme } : {}), msg.prof || ''); return true;
     case 'text': await openText(msg.clip); return true;
+    case 'close-window': { if (sender && sender.tab && sender.tab.windowId != null) { const w = await chrome.windows.get(sender.tab.windowId); if (w && w.type === 'popup') await chrome.windows.remove(sender.tab.windowId); } return true; }
     case 'open-site': await openSite(Object.assign({}, msg.clip, msg.theme ? { theme: msg.theme } : {})); return true;
     /* 라벨의 프로필 줄: 글에서 찾은 화자 · 프사 (고른 ★ 테마 기준) */
     case 'analyze': {
@@ -407,7 +414,17 @@ chrome.runtime.onStartup.addListener(() => { checkUpdate(false).catch(() => {});
 function updAlarm() { try { chrome.alarms.create('mm-upd', { periodInMinutes: 60, delayInMinutes: 1 }); } catch (e) { } }
 chrome.runtime.onInstalled.addListener(updAlarm);
 chrome.runtime.onStartup.addListener(updAlarm);
-try { chrome.alarms.onAlarm.addListener(a => { if (a && a.name === 'mm-upd') checkUpdate(true).catch(() => {}); }); } catch (e) { }
+try { chrome.alarms.onAlarm.addListener(a => { if (a && a.name === 'mm-upd') checkUpdate(true).catch(() => {}); if (a && a.name === 'mm-disk') diskCheck(); }); } catch (e) { }
+/* 업데이트 커맨드로 확장앱 폴더의 파일이 바뀌면(압축 푼 확장) 스스로 다시 불러온다 — 크롬 확장 페이지에서 새로고침을 누르지 않아도 */
+let diskAt = 0;
+async function diskCheck() {
+  if (Date.now() - diskAt < 20000) return; diskAt = Date.now();
+  try { const m = await (await fetch(chrome.runtime.getURL('manifest.json'), { cache: 'no-store' })).json(); if (m && m.version && m.version !== chrome.runtime.getManifest().version) setTimeout(() => chrome.runtime.reload(), 300); } catch (e) { }
+}
+function diskAlarm() { try { chrome.alarms.create('mm-disk', { periodInMinutes: 1 }); } catch (e) { } }
+chrome.runtime.onInstalled.addListener(diskAlarm);
+chrome.runtime.onStartup.addListener(diskAlarm);
+diskAlarm();
 chrome.runtime.onStartup.addListener(() => buildMenus(true));
 chrome.permissions.onAdded.addListener(registerScripts);
 chrome.permissions.onRemoved.addListener(registerScripts);

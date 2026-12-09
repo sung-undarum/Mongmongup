@@ -158,7 +158,8 @@ function segment(text,mode,opt){
   const segs=[];
   function pushPlain(s,base){
     if(!s) return;
-    const qs=quoteSpans(s,thought); let c=0;
+    /* 글 속 HTML 태그(<span style="…">)의 따옴표는 대사 따옴표로 보지 않는다 — 길이는 그대로 두고 가려서 찾기 */
+    const qs=quoteSpans(s.indexOf('<')<0?s:s.replace(/<\/?[a-zA-Z][^<>]*>/g,m=>m.replace(/["'“”‘’「」『』]/g,'\u0001')),thought); let c=0;
     qs.forEach(function(q){
       if(q[0]>c) segs.push({k:base,s:s.slice(c,q[0])});
       segs.push({k:q[2],s:s.slice(q[0],q[1])}); c=q[1];
@@ -210,6 +211,22 @@ const SYM_SEP_RE=/^\s*([가-힣A-Za-z][^\s"“”'‘’「」『』()\[\]<>#*]{
 const SYM_SEP_NOQ=/^\s*([가-힣A-Za-z][^\s"“”'‘’「」『』()\[\]<>#*]{0,13}?(?:\s[가-힣A-Za-z][^\s"“”'‘’「」『』()\[\]<>#*]{0,9}?)?)\s*([^\p{L}\p{N}\s"“”'‘’「」『』«»()\[\]{}<>（）【】*#@_.,，。、!?！？…~\-–—])\uFE0F?\s*(\S[\s\S]*)$/u;
 /* 막대 모양 글자는 모두 | 로 본다 (그리스 Ι · 세로줄 · 한글 ㅣ 등) */
 const BAR_LIKE=/^[|｜Ιǀ│┃∣¦ㅣ]$/;
+/* 눈에 안 보이는 글자(폭 없는 빈칸 · 이음표 · 방향 표시 · 결합 부호)는 이름 구분 기호가 아니다 —
+   붙여 온 글의 문단 첫 글자 뒤에 끼어 있으면 모든 문단 첫 글자를 화자로 읽던 것 */
+const INVIS_SEP=/^[\p{Cf}\p{M}\p{Z}⠀ㅤᅟᅠﾠ]+$/u;
+/* 빈 칸처럼 보이는 글자(점자 빈칸 · 한글 채움 글자)가 낱말 한가운데 끼어 있으면 걷는다 — 줄 하나를 비우는 데 쓴 것은 남긴다 */
+const BLANK_IN=/(?<=\S)[⠀ㅤᅟᅠﾠ]+(?=\S)/gu;
+const visSep=s=>!!s&&!INVIS_SEP.test(s);
+/* 한 낱말이 가운데서 끊긴 꼴: 한 글자 이름 + 문장부호 + 바로 한글(빈칸 없이) — 녹?스의 · 하·루 . 화자 구분으로 읽지 않는다 */
+function glued(line,nm,sep){
+  nm=String(nm||'').trim(); if(nm.length!==1||!/[가-힣]/.test(nm)||sep===':'||sep==='：'||BAR_LIKE.test(sep)) return false;   /* 쌍점 · 막대는 이름 구분 그대로 */
+  if(!/^\p{P}+$/u.test(sep)) return false;   /* 기호(♡ ▷ ★ …)는 붙어 있어도 이름 구분 — 문장부호(? . , … · 등)만 끊긴 낱말로 본다 */
+  const t=String(line||'').replace(/^[\s*]+/,'');
+  return t.indexOf(nm+sep)===0&&/^\uFE0F?[가-힣]/.test(t.slice(nm.length+sep.length));
+}
+const sepOk=(line,nm,sep)=>visSep(sep)&&!glued(line,nm,sep);
+/* 글을 읽기 전에 걷는 보이지 않는 글자 (이모지를 잇는 ZWJ 는 남긴다) */
+const INVIS_RE=/[\u00ad\u034f\u180e\u200b\u200c\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]|\u200d(?!\p{Extended_Pictographic}|[\u2640\u2642\u2695\u2696\u2708\u2764])/gu;
 function okName(nm){
   nm=String(nm||'').trim();
   return nm.length>=1&&nm.length<=14&&nm.split(/\s+/).length<=2&&!NOT_A_NAME.test(nm)&&!/^https?$/i.test(nm)&&!/^\d+$/.test(nm);
@@ -224,20 +241,20 @@ function learnSeps(lines,known,keep){
   known=Array.isArray(known)?known:[];
   lines.forEach(function(L){
     const m=SEP_RE.exec(L);
-    if(m&&okName(m[1])){
+    if(m&&okName(m[1])&&!glued(L,m[1],m[2])){
       const nm=m[1].trim(), s=st[m[2]]||(st[m[2]]={n:0,q:0,names:{},known:0});
       s.n++; if(/^[“"「『‘'«]/.test(m[3])) s.q++; s.names[nm]=(s.names[nm]||0)+1; if(known.length&&matchName(nm,known,true)) s.known++;
       return;
     }
     /* 이름 ⸾ 대사 — 목록 밖 특수 기호도 센다(따옴표가 있든 없든) */
     const y=SYM_SEP_NOQ.exec(L);
-    if(y&&okName(y[1])&&!/[다요]$/.test(y[1].trim())){
+    if(y&&okName(y[1])&&sepOk(L,y[1],y[2])&&!/[다요]$/.test(y[1].trim())){
       const nm=y[1].trim(), s=sym[y[2]]||(sym[y[2]]={n:0,q:0,names:{},known:0});
       s.n++; if(/^[“"「『‘'«]/.test(y[3])) s.q++; s.names[nm]=(s.names[nm]||0)+1; if(known.length&&matchName(nm,known,true)) s.known++;
     }
   });
   const ok=new Set([':','：']);
-  const kept=new Set((keep||[]).filter(s=>typeof s==='string'&&s)), fresh=[];
+  const kept=new Set((keep||[]).filter(s=>typeof s==='string'&&visSep(s))), fresh=[];
   kept.forEach(s=>ok.add(s));
   const rep=s=>{ const c=Object.keys(s.names).map(k=>s.names[k]); return s.n>=2&&(c.some(x=>x>=2)||c.length>=2); };
   /* 목록 밖 기호: 따옴표 대사가 뒤따랐거나 · 같은 글에서 거듭 쓰거나(이름 반복 · 이름 여럿) · 등록된 이름이 쓰면 인정.
@@ -280,7 +297,7 @@ function speakerOf0(line,known,seps){
   if(m&&!NOT_A_NAME.test(m[1].trim())&&(m[2]||m[3]||/^[“"「『‘'«]/.test(m[4])||(known&&known.length&&matchName(m[1].trim(),known,true)))) return {who:m[1].trim(),rest:m[4]};
   m=SEP_RE.exec(line);
   const sp=seps||learnSeps([]);
-  if(m&&okName(m[1])&&sp.has(m[2])){
+  if(m&&okName(m[1])&&sp.has(m[2])&&!glued(line,m[1],m[2])){
     /* 따옴표 없이 막대 하나뿐인 줄(이 글에서 배운 막대가 아님): 한 낱말 이름(또는 등록된 프로필)이고 ‘~다 · ~요’ 로 끝나지 않을 때만 — 지문 속 | 를 이름으로 읽지 않게 */
     const nm=m[1].trim(), weak=sp.weak&&sp.weak.has(m[2])&&!/^[“"「『‘'«]/.test(m[3]);
     if(!weak||((!/\s/.test(nm)||(known&&known.length&&matchName(nm,known,true)))&&!/[다요]$/.test(nm))) return {who:nm,rest:m[3]};
@@ -290,10 +307,10 @@ function speakerOf0(line,known,seps){
   if(m&&okName(m[1])) return {who:m[1].trim(),rest:m[2]};
   /* 이름 ⸾ "대사" — 이름과 대사 사이의 특수 기호 */
   m=SYM_SEP_RE.exec(line);
-  if(m&&okName(m[1])&&!/[다요]$/.test(m[1].trim())) return {who:m[1].trim(),rest:m[3]};
+  if(m&&okName(m[1])&&sepOk(line,m[1],m[2])&&!/[다요]$/.test(m[1].trim())) return {who:m[1].trim(),rest:m[3]};
   /* 이름 ⸾ 대사(따옴표 없음) — 그 기호를 이 글에서 거듭 썼거나 · 등록된 이름이 썼거나 · 전에 배워 기억해 둔 것일 때(learnSeps 가 seps 에 넣는다) */
   m=/^\s*\**\s*([가-힣A-Za-z][^\s"“”'‘’「」『』()\[\]<>#*]{0,13}?(?:\s[가-힣A-Za-z][^\s"“”'‘’「」『』()\[\]<>#*]{0,9}?)?)\s*\**\s*([^\p{L}\p{N}\s"“”'‘’「」『』«»()\[\]{}<>（）【】*#@_.,，。、!?！？…])\uFE0F?\s*\**\s*(\S[\s\S]*)$/u.exec(line);
-  if(m&&sp.has(m[2])&&!(sp.weak&&sp.weak.has(m[2]))&&m[2]!==':'&&m[2]!=='：'&&okName(m[1])&&!/[다요]$/.test(m[1].trim())) return {who:m[1].trim(),rest:m[3]};
+  if(m&&sepOk(line,m[1],m[2])&&sp.has(m[2])&&!(sp.weak&&sp.weak.has(m[2]))&&m[2]!==':'&&m[2]!=='：'&&okName(m[1])&&!/[다요]$/.test(m[1].trim())) return {who:m[1].trim(),rest:m[3]};
   /* [이름] 대사 */
   m=/^\s*[\[【]\s*([^\]】\n]{1,14}?)\s*[\]】]\s*(\S[\s\S]*)$/.exec(line);
   if(m&&!NOT_A_NAME.test(m[1])&&!/ooc/i.test(m[1])) return {who:m[1].trim(),rest:m[2]};
@@ -303,7 +320,7 @@ function speakerOf0(line,known,seps){
     if(m&&matchName(m[1],known)) return {who:m[1],rest:m[2]};
     /* 등록된 프로필 이름 바로 뒤 기호 하나(무엇이든) — 따옴표가 없어도 대사 구분:  니힐 ⸾ 대사 · 니힐 ▷ 대사 · **니힐** ♡ 대사 */
     m=/^\s*\**\s*([^\s"“”'‘’「」『』()\[\]<>#*]{1,14}(?:\s[^\s"“”'‘’「」『』()\[\]<>#*]{1,8})?)\s*\**\s*([^\p{L}\p{N}\s"“”'‘’「」『』«»()\[\]{}<>（）【】*#@_.,，。、!?！？…]{1,2})\uFE0F?\s*\**\s*(\S[\s\S]*)$/u.exec(line);
-    if(m&&matchName(m[1],known,true)) return {who:m[1].trim(),rest:m[3]};
+    if(m&&sepOk(line,m[1],m[2])&&matchName(m[1],known,true)) return {who:m[1].trim(),rest:m[3]};
   }
   return null;
 }
@@ -311,7 +328,8 @@ function speakerOf0(line,known,seps){
 function scriptMix(t){
   t=String(t||'').replace(/<[^>]+>/g,'');
   const ko=(t.match(/[가-힣]/g)||[]).length;
-  const fo=(t.match(/[A-Za-zÀ-ÖØ-öø-ÿĀ-ž\u0400-\u04FF\u3040-\u30FF\u4E00-\u9FFF]/g)||[]).length;
+  /* 외국어 = 한글이 아닌 모든 글자 (라틴 · 그리스 · 키릴 · 히브리 · 아랍 · 가나 · 한자 · 태국 …) */
+  const fo=(t.match(/(?![\p{Script=Hangul}])\p{L}/gu)||[]).length;
   return {ko:ko,fo:fo,foreign:fo>=3&&ko/(ko+fo)<.15,korean:ko>=2&&ko/(ko+fo)>.5};
 }
 /* 괄호 · 따옴표로 감싼 해석 줄 — 이 꼴이면 짧은 외국어(嗯…… · Hm.) · 짧은 해석(응……)도 뜻풀이로 본다 */
@@ -456,16 +474,19 @@ function labelOf(line,known){
   if(m&&known&&matchName(m[1],known,true)) return m[1].trim();
   return '';
 }
-const norm=s=>String(s||'').replace(/\s+/g,'').toLowerCase();
-/* known: [{id,name,aliases}] -> char or null.  exact=true needs the whole string */
+/* 이름 비교 열쇠: 유니코드 꼴(NFC — 자모가 풀려 온 한글) · 눈에 안 보이는 글자 · 빈칸 · 대소문자를 무시 */
+const norm=s=>{ s=String(s||''); try{ s=s.normalize('NFC'); }catch(e){} return s.replace(/[\u200b-\u200f\u2060\ufeff\u00ad]/g,'').replace(/\s+/g,'').toLowerCase(); };
+/* 프로필 찾기 열쇠: 위에 더해 이름을 감싼 꾸밈(**이름** · [이름] · 「이름」 · 이름: · 이름 |)도 뗀다 */
+const nameKey=s=>norm(s).replace(/^[*_~\[(（「『【〔<《"'“‘■]+/,'').replace(/[*_~\])）」』】〕>》"'”’:：|｜]+$/,'');
 function matchName(s,known,exact){
-  const k=norm(s); if(!k) return null;
-  for(let i=0;i<known.length;i++){
-    const c=known[i], names=[c.name].concat(c.aliases||[]).map(norm).filter(Boolean);
-    for(let j=0;j<names.length;j++){
-      if(k===names[j]) return c;
-      if(!exact&&names[j].length>=2&&k.indexOf(names[j])===0&&k.length-names[j].length<=2) return c;   /* 성지후님, 정현이 */
-    }
+  const k=nameKey(s); if(!k) return null;
+  const all=known.map(c=>[c,[c.name].concat(c.aliases||[]).map(nameKey).filter(Boolean)]);
+  /* 같은 이름(다른 이름 포함)이 있으면 언제나 그 프로필 — 앞쪽 프로필의 ‘~님 · ~이’ 꼴 짐작보다 먼저 */
+  for(let i=0;i<all.length;i++) if(all[i][1].indexOf(k)>=0) return all[i][0];
+  if(exact) return null;
+  for(let i=0;i<all.length;i++){
+    const names=all[i][1];
+    for(let j=0;j<names.length;j++) if(names[j].length>=2&&k.indexOf(names[j])===0&&k.length-names[j].length<=2) return all[i][0];   /* 성지후님, 정현이 */
   }
   return null;
 }
@@ -565,7 +586,10 @@ function hasLab(s){ return LB_ANY.some(r=>r.test(s)); }
 function isTimeish(s){ return /\d{1,2}\s*[:：]\s*\d{2}/.test(s)||/(오전|오후|AM|PM)\s*\d/i.test(s); }
 function isDateish(s){ return /\d{1,2}\s*[\/.\-]\s*\d{1,2}/.test(s)||/\d{1,2}\s*월\s*\d{1,2}/.test(s)||/\d{4}\s*[.\-\/]\s*\d{1,2}/.test(s)||/\d{1,2}\s*월/.test(s); }
 function isWhenish(s){ return isTimeish(s)||isDateish(s); }
-function headInner(L){ const m=/^\s*<\s*([^<>]*?)\s*>\s*$/.exec(String(L==null?'':L)); return m?m[1]:null; }
+/* 머리줄 <이름 / 시간 …> — 글 속 HTML 태그(<span style="…"> 등)는 머리줄이 아님 (줄이 갈려 줄 간격이 튀었다) */
+const HTML_TAG_RE=/^\/?\s*([a-zA-Z][\w-]*)(\s+[\w:-]+(\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+))?)*\s*\/?$/;
+const HTML_TAG_OK=/^(b|strong|i|em|u|s|del|strike|small|big|sub|sup|mark|br|span|font|ruby|rt|rp|div|p|a|img|hr|h[1-6]|ul|ol|li|table|tr|td|th|tbody|thead|blockquote|pre|code|details|summary|section|article|header|footer|figure|figcaption|center|q|abbr|cite|label|wbr|ins)$/i;
+function headInner(L){ const m=/^\s*<\s*([^<>]*?)\s*>\s*$/.exec(String(L==null?'':L)); if(!m) return null; const t=HTML_TAG_RE.exec(m[1]); if(t&&HTML_TAG_OK.test(t[1])) return null; return m[1]; }
 function headFields(inner){
   const raw=String(inner==null?'':inner).split('/'), out=[raw[0]];
   for(let i=1;i<raw.length;i++){
@@ -705,7 +729,7 @@ function parseProse(raw,opt){
 }
 function parseDoc(raw,opt){
   opt=opt||{};
-  raw=String(raw||'').replace(/\r\n?/g,'\n').replace(/ /g,' ');
+  raw=String(raw||'').replace(/\r\n?/g,'\n').replace(/ /g,' ').replace(INVIS_RE,'').replace(BLANK_IN,'');
   if(opt.prose) return parseProse(raw,opt);   /* 줄글로 간주 */
   if(opt.fmt!=='html') raw=splitHeads(raw);
   let fmt=opt.fmt&&opt.fmt!=='auto'?opt.fmt:detectFmt(raw);
@@ -729,6 +753,12 @@ function parseTextDoc(src,opt,known){
   const lines=src.split('\n');
   const seps=learnSeps(lines,known,opt.seps);
   const blocks=[];
+  /* 화자 처리 제거(문단별 줄글 간주): 고른 줄은 이름 · 따옴표를 가르지 않고 글 그대로 한 문단.
+     어느 줄에서 나온 문단인지(src) 적어 두어 고를 때 그 줄을 기억한다 */
+  const plainSet=new Set((opt.plain||[]).map(x=>String(x).trim()));
+  let curL='';
+  const push0=blocks.push;
+  blocks.push=function(b){ if(b&&b.src==null) b.src=curL; return push0.call(this,b); };
   let gap=false,label='',once='',onceN='',onceL='';
   /* 예시로 배운 읽는 방법: rWho = 이름 줄 다음 대사가 이어지는 동안의 화자, rLast = 그 꼴로 읽은 마지막 대사(뒤 해석 줄을 붙일 자리) */
   const rules=(opt.rules||[]).filter(r=>r&&r.head);
@@ -737,7 +767,12 @@ function parseTextDoc(src,opt,known){
   for(let i=0;i<lines.length;i++){
     const L=lines[i];
     if(!L.trim()){ gap=blocks.length>0; rWho=''; continue; }
-    const tL=L.trim();
+    const tL=L.trim(); curL=tL;
+    if(plainSet.size&&plainSet.has(tL)){
+      const t=tL.replace(/\*+/g,'').trim();
+      if(t) blocks.push({type:'p',kind:'x',who:'',text:t,segs:[{k:'x',s:t}],gap:gap,explicit:true,lead:'',plain:true});
+      gap=false; label=''; once=''; onceN=''; rWho=''; rLast=null; continue;
+    }
     /* HTML 덩어리 */
     if(BLOCK_TAGS.test(tL)){
       let buf=[L],depth=tagDepth(L),j=i;
@@ -817,7 +852,7 @@ function parseTextDoc(src,opt,known){
     out=[];
     blocks.forEach(function(b){
       const L=out[out.length-1];
-      if(L&&b.type==='p'&&L.type==='p'&&!b.gap&&!b.explicit&&(b.who===L.who)){
+      if(L&&b.type==='p'&&L.type==='p'&&!b.gap&&!b.explicit&&!L.plain&&(b.who===L.who)){
         L.text+='\n'+b.text; L.segs=L.segs.concat([{k:L.segs.length?L.segs[L.segs.length-1].k:'n',s:'\n'}],b.segs);
         if(L.kind!==b.kind) L.kind=L.kind==='d'||b.kind==='d'?'d':L.kind;
         return;
