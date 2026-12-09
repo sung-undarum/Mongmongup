@@ -753,6 +753,12 @@ function parseTextDoc(src,opt,known){
   const lines=src.split('\n');
   const seps=learnSeps(lines,known,opt.seps);
   const blocks=[];
+  /* 화자 처리 제거(문단별 줄글 간주): 고른 줄은 이름 · 따옴표를 가르지 않고 글 그대로 한 문단.
+     어느 줄에서 나온 문단인지(src) 적어 두어 고를 때 그 줄을 기억한다 */
+  const plainSet=new Set((opt.plain||[]).map(x=>String(x).trim()));
+  let curL='';
+  const push0=blocks.push;
+  blocks.push=function(b){ if(b&&b.src==null) b.src=curL; return push0.call(this,b); };
   let gap=false,label='',once='',onceN='',onceL='';
   /* 예시로 배운 읽는 방법: rWho = 이름 줄 다음 대사가 이어지는 동안의 화자, rLast = 그 꼴로 읽은 마지막 대사(뒤 해석 줄을 붙일 자리) */
   const rules=(opt.rules||[]).filter(r=>r&&r.head);
@@ -761,7 +767,12 @@ function parseTextDoc(src,opt,known){
   for(let i=0;i<lines.length;i++){
     const L=lines[i];
     if(!L.trim()){ gap=blocks.length>0; rWho=''; continue; }
-    const tL=L.trim();
+    const tL=L.trim(); curL=tL;
+    if(plainSet.size&&plainSet.has(tL)){
+      const t=tL.replace(/\*+/g,'').trim();
+      if(t) blocks.push({type:'p',kind:'x',who:'',text:t,segs:[{k:'x',s:t}],gap:gap,explicit:true,lead:'',plain:true});
+      gap=false; label=''; once=''; onceN=''; rWho=''; rLast=null; continue;
+    }
     /* HTML 덩어리 */
     if(BLOCK_TAGS.test(tL)){
       let buf=[L],depth=tagDepth(L),j=i;
@@ -841,7 +852,7 @@ function parseTextDoc(src,opt,known){
     out=[];
     blocks.forEach(function(b){
       const L=out[out.length-1];
-      if(L&&b.type==='p'&&L.type==='p'&&!b.gap&&!b.explicit&&(b.who===L.who)){
+      if(L&&b.type==='p'&&L.type==='p'&&!b.gap&&!b.explicit&&!L.plain&&(b.who===L.who)){
         L.text+='\n'+b.text; L.segs=L.segs.concat([{k:L.segs.length?L.segs[L.segs.length-1].k:'n',s:'\n'}],b.segs);
         if(L.kind!==b.kind) L.kind=L.kind==='d'||b.kind==='d'?'d':L.kind;
         return;

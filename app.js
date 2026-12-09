@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.37-5f37b0aa (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.38-0948c070 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.37-5f37b0aa';
+const VERSION='1.13.38-0948c070';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -1348,6 +1348,12 @@ function parseTextDoc(src,opt,known){
   const lines=src.split('\n');
   const seps=learnSeps(lines,known,opt.seps);
   const blocks=[];
+  /* 화자 처리 제거(문단별 줄글 간주): 고른 줄은 이름 · 따옴표를 가르지 않고 글 그대로 한 문단.
+     어느 줄에서 나온 문단인지(src) 적어 두어 고를 때 그 줄을 기억한다 */
+  const plainSet=new Set((opt.plain||[]).map(x=>String(x).trim()));
+  let curL='';
+  const push0=blocks.push;
+  blocks.push=function(b){ if(b&&b.src==null) b.src=curL; return push0.call(this,b); };
   let gap=false,label='',once='',onceN='',onceL='';
   /* 예시로 배운 읽는 방법: rWho = 이름 줄 다음 대사가 이어지는 동안의 화자, rLast = 그 꼴로 읽은 마지막 대사(뒤 해석 줄을 붙일 자리) */
   const rules=(opt.rules||[]).filter(r=>r&&r.head);
@@ -1356,7 +1362,12 @@ function parseTextDoc(src,opt,known){
   for(let i=0;i<lines.length;i++){
     const L=lines[i];
     if(!L.trim()){ gap=blocks.length>0; rWho=''; continue; }
-    const tL=L.trim();
+    const tL=L.trim(); curL=tL;
+    if(plainSet.size&&plainSet.has(tL)){
+      const t=tL.replace(/\*+/g,'').trim();
+      if(t) blocks.push({type:'p',kind:'x',who:'',text:t,segs:[{k:'x',s:t}],gap:gap,explicit:true,lead:'',plain:true});
+      gap=false; label=''; once=''; onceN=''; rWho=''; rLast=null; continue;
+    }
     /* HTML 덩어리 */
     if(BLOCK_TAGS.test(tL)){
       let buf=[L],depth=tagDepth(L),j=i;
@@ -1436,7 +1447,7 @@ function parseTextDoc(src,opt,known){
     out=[];
     blocks.forEach(function(b){
       const L=out[out.length-1];
-      if(L&&b.type==='p'&&L.type==='p'&&!b.gap&&!b.explicit&&(b.who===L.who)){
+      if(L&&b.type==='p'&&L.type==='p'&&!b.gap&&!b.explicit&&!L.plain&&(b.who===L.who)){
         L.text+='\n'+b.text; L.segs=L.segs.concat([{k:L.segs.length?L.segs[L.segs.length-1].k:'n',s:'\n'}],b.segs);
         if(L.kind!==b.kind) L.kind=L.kind==='d'||b.kind==='d'?'d':L.kind;
         return;
@@ -2792,7 +2803,7 @@ function parseFor(doc){
   const seps=readSeps();
   const k0=doc.raw.length+'|'+hash(doc.raw)+'|'+JSON.stringify(p)+'|'+Chars.sig()+'|'+rulesSig(rules), k=k0+'#'+seps.join(' ');
   if(PCache.k===k) return PCache.v;
-  const v=parseDoc(doc.raw,{fmt:p.fmt,mode:p.mode,split:p.lines,thought:p.thought,details:p.details,ooc:p.ooc,md:p.md,brk:p.brk,prose:p.prose,known:known,rules:rules,seps:seps});
+  const v=parseDoc(doc.raw,{fmt:p.fmt,mode:p.mode,split:p.lines,thought:p.thought,details:p.details,ooc:p.ooc,md:p.md,brk:p.brk,prose:p.prose,plain:p.plain,known:known,rules:rules,seps:seps});
   PCache={k:k,v:v};
   /* 이 글로 새로 배운 이름 구분 기호는 기억해 둔다 (다음 읽기부터 — 같은 글은 결과가 같다) */
   if(v&&v.newSeps&&v.newSeps.length&&rememberSeps(v.newSeps)) PCache={k:k0+'#'+readSeps().join(' '),v:v};
@@ -7885,10 +7896,15 @@ function paneContentList(){
   const selToggle=m=>{ const was=selOn(m); BSel.on=!was; BSel.mode=m; BSel.keys.clear(); BSel.last=null; paneContentList(); };
   if(menu==='who'){
     const sub=el('div','blist-sub'), r=el('div','jrow');
-    r.appendChild(UI.btn('화자 일괄 바꾸기',()=>bulkSpeakers(),'ghost sm'));
+    const r0=el('div','jrow'); r0.appendChild(UI.btn('화자 일괄 바꾸기',()=>bulkSpeakers(),'ghost sm')); sub.appendChild(r0);
+    /* 골라서 화자 지정 · 그 오른쪽에 화자 처리 제거 — 한 줄 */
+    r.style.flexWrap='nowrap';
     r.appendChild(UI.btn(selOn('who')?'고르기 끝':'골라서 화자 지정',()=>selToggle('who'),'sm '+(selOn('who')?'primary':'ghost')));
+    const np=((doc.parse&&doc.parse.plain)||[]).length;
+    const rb=UI.btn(selOn('plain')?'고르기 끝':'화자 처리 제거'+(np?' · '+np:''),()=>selToggle('plain'),'sm '+(selOn('plain')?'primary':'ghost'));
+    rb.title='고른 문단만 이름 · 대사를 가르지 않고 글 그대로(줄글로 간주) — 예: ‘ㅇㅇ: 대사’ 를 화자 없이 그대로'; r.appendChild(rb);
     sub.appendChild(r);
-    sub.appendChild(el('div','hint','화자마다 한꺼번에 바꾸거나, 문단을 골라 화자를 붙입니다'));
+    sub.appendChild(el('div','hint','화자마다 한꺼번에 바꾸거나, 문단을 골라 화자를 붙이거나, 고른 문단만 화자 처리 없이 글 그대로 둡니다'));
     b.appendChild(sub);
   }
   if(menu==='join'){
@@ -7954,6 +7970,28 @@ function paneContentList(){
     const j1=UI.btn('↵ 줄바꿈으로 합치기',()=>{ const keys=Array.from(BSel.keys); if(keys.length&&joinPicked(keys,'nl')){ BSel.on=false; BSel.keys.clear(); paneContentList(); } },'primary sm'); j1.classList.add('go'); selBar.appendChild(j1);
     selBar.appendChild(UI.btn('␣ 띄어쓰기로 합치기',()=>{ const keys=Array.from(BSel.keys); if(keys.length&&joinPicked(keys,'sp')){ BSel.on=false; BSel.keys.clear(); paneContentList(); } },'ghost sm'));
     const qr=el('div','q'); qr.appendChild(UI.btn('풀기',()=>{ BSel.keys.clear(); selPaint(); },'ghost sm')); selBar.appendChild(qr);
+  }
+  else if(BSel.on&&BSel.mode==='plain'){
+    b.appendChild(el('div','hint blist-tip','화자 처리를 뺄 문단을 눌러 고르세요 — ‘ㅇㅇ: 대사’ 같은 줄이 이름을 가르지 않고 글 그대로 들어갑니다. 이미 뺀 문단(일반)을 고르면 되돌립니다. Shift 로 사이를 한꺼번에.'));
+    selBar=el('div','blist-sel');
+    selBar.appendChild(el('span','n',''));
+    const byK={}; P.blocks.forEach(x=>{ byK[x.key]=x; });
+    const setPlain=function(add){
+      const keys=Array.from(BSel.keys); if(!keys.length) return;
+      const ls=keys.map(k=>byK[k]).filter(x=>x&&x.src&&(add?!x.plain:x.plain)).map(x=>x.src);
+      if(!ls.length){ toast(add?'고른 문단은 이미 화자 처리 없이 들어가 있습니다':'고른 문단 중 화자 처리를 뺀 것이 없습니다'); return; }
+      change(function(d){ d.parse=d.parse||{}; const cur=(d.parse.plain||[]).slice();
+        ls.forEach(l=>{ const i=cur.indexOf(l); if(add&&i<0) cur.push(l); if(!add&&i>=0) cur.splice(i,1); });
+        if(cur.length) d.parse.plain=cur; else delete d.parse.plain; });
+      toast(ls.length+'개 문단을 '+(add?'화자 처리 없이 글 그대로 두었습니다':'다시 화자 처리합니다'));
+      BSel.on=false; BSel.keys.clear(); refreshAll();
+    };
+    const go=UI.btn('화자 처리 제거',()=>setPlain(true),'primary sm'); go.classList.add('go'); selBar.appendChild(go);
+    selBar.appendChild(UI.btn('되돌리기',()=>setPlain(false),'ghost sm'));
+    const qr=el('div','q');
+    qr.appendChild(UI.btn('제거한 것 모두',()=>{ BSel.keys.clear(); P.blocks.forEach(x=>{ if(x.plain) BSel.keys.add(x.key); }); selPaint(); },'ghost sm'));
+    qr.appendChild(UI.btn('풀기',()=>{ BSel.keys.clear(); selPaint(); },'ghost sm'));
+    selBar.appendChild(qr);
   }
   else if(BSel.on){
     b.appendChild(el('div','hint blist-tip','문단을 눌러 고르세요 — Shift 를 누른 채 누르면 사이를 한꺼번에.'));
