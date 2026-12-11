@@ -342,7 +342,10 @@ function placeManual(page){
   const host=box.offsetParent||page, co=offIn(host,page);
   if(+M.w) box.style.width=clamp(Math.round(M.w*P.w),120,P.w)+'px';
   const bw=box.offsetWidth, bh=box.offsetHeight;
-  const L=clamp((+M.x||0)*P.w,0,Math.max(0,P.w-bw)), T=clamp((+M.y||0)*P.h,0,Math.max(0,P.h-bh));
+  /* 높이가 글에 맞던 장에서 옮긴 자리는 가로(x · 폭)만 있다 — 없는 쪽은 테마가 정한 자리 그대로 (예전엔 0 으로 읽혀 위로 붙었다) */
+  const pr=page.getBoundingClientRect(), br=box.getBoundingClientRect(), k=(pr.width/(page.offsetWidth||P.w))||1;
+  const cx=(br.left-pr.left)/k, cy=(br.top-pr.top)/k;
+  const L=clamp(M.x!=null?(+M.x||0)*P.w:cx,0,Math.max(0,P.w-bw)), T=clamp(M.y!=null?(+M.y||0)*P.h:cy,0,Math.max(0,P.h-bh));
   box.style.right='auto'; box.style.bottom='auto'; box.style.transform='none';
   box.style.left=(L-co.x)+'px'; box.style.top=(T-co.y)+'px';
 }
