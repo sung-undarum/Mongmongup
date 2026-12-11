@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.42-909c5097 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.43-b511e1c5 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.42-909c5097';
+const VERSION='1.13.43-b511e1c5';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -2325,7 +2325,10 @@ function placeManual(page){
   const host=box.offsetParent||page, co=offIn(host,page);
   if(+M.w) box.style.width=clamp(Math.round(M.w*P.w),120,P.w)+'px';
   const bw=box.offsetWidth, bh=box.offsetHeight;
-  const L=clamp((+M.x||0)*P.w,0,Math.max(0,P.w-bw)), T=clamp((+M.y||0)*P.h,0,Math.max(0,P.h-bh));
+  /* 높이가 글에 맞던 장에서 옮긴 자리는 가로(x · 폭)만 있다 — 없는 쪽은 테마가 정한 자리 그대로 (예전엔 0 으로 읽혀 위로 붙었다) */
+  const pr=page.getBoundingClientRect(), br=box.getBoundingClientRect(), k=(pr.width/(page.offsetWidth||P.w))||1;
+  const cx=(br.left-pr.left)/k, cy=(br.top-pr.top)/k;
+  const L=clamp(M.x!=null?(+M.x||0)*P.w:cx,0,Math.max(0,P.w-bw)), T=clamp(M.y!=null?(+M.y||0)*P.h:cy,0,Math.max(0,P.h-bh));
   box.style.right='auto'; box.style.bottom='auto'; box.style.transform='none';
   box.style.left=(L-co.x)+'px'; box.style.top=(T-co.y)+'px';
 }
