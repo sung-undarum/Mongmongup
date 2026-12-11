@@ -1945,6 +1945,38 @@ function wireStage(){
     e.preventDefault();
     S.ui.zoom=clamp((S.ui.zoom||Preview.scale||1)*Math.pow(1.0018,-e.deltaY),.1,3); Preview.fit(); Preview.overlays();
   },{passive:false});
+  /* 두 손가락 확대·축소 — 아무 도구도 켜져 있지 않을 때만 (손가락 사이 점을 중심으로) */
+  (function(){
+    let pz=null, raf=0, last=null;
+    const idle=()=>Preview.page&&!S.ui.mark&&!S.ui.sel&&!S.ui.split&&!S.ui.pageEdit&&!S.ui.rgn&&!S.ui.addPhoto&&!Preview.drag&&!Preview.pm&&!(typeof BSel!=='undefined'&&BSel.on)&&!document.querySelector('.eye-loupe');
+    const pt=t=>({d:Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY),x:(t[0].clientX+t[1].clientX)/2,y:(t[0].clientY+t[1].clientY)/2});
+    const apply=()=>{ raf=0; if(!pz||!last) return;
+      const host=$('#pageHost'), r0=host.getBoundingClientRect(), s0=Preview.scale||1;
+      const cx=(last.x-r0.left)/s0, cy=(last.y-r0.top)/s0;
+      S.ui.zoom=clamp(pz.z*last.d/pz.d,.1,3); Preview.fit();
+      const r1=host.getBoundingClientRect(), s1=Preview.scale||1;
+      vp.scrollLeft+=r1.left+cx*s1-last.x; vp.scrollTop+=r1.top+cy*s1-last.y;
+      /* 두 손가락을 함께 끌면 화면도 따라 움직인다 */
+      if(pz.px!=null){ vp.scrollLeft-=last.x-pz.px; vp.scrollTop-=last.y-pz.py; }
+      pz.px=last.x; pz.py=last.y;
+      Preview.overlays();
+    };
+    on(vp,'touchstart',e=>{
+      if(e.touches.length!==2){ if(e.touches.length>2) pz=null; return; }
+      if(!idle()) return;
+      const p=pt(e.touches); if(p.d<8) return;
+      pz={d:p.d,z:S.ui.zoom||Preview.scale||1,px:null,py:null}; last=null;
+      if(e.cancelable) e.preventDefault();
+    },{passive:false});
+    on(vp,'touchmove',e=>{
+      if(!pz) return;
+      if(e.touches.length!==2){ pz=null; return; }
+      if(e.cancelable) e.preventDefault();
+      last=pt(e.touches); if(!raf) raf=requestAnimationFrame(apply);
+    },{passive:false});
+    const end=e=>{ if(pz&&e.touches.length<2){ if(raf){ cancelAnimationFrame(raf); apply(); } pz=null; last=null; } };
+    on(vp,'touchend',end); on(vp,'touchcancel',end);
+  })();
   /* 고치는 막대 · 손잡이는 다른 곳을 누르면 닫힌다 (장은 다시 그리지 않음 — 두 번 누르기가 이어지게) */
   on(document,'pointerdown',function(e){
     const t=e.target;
