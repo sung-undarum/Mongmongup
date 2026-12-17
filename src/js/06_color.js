@@ -111,7 +111,7 @@ const Picker={
   build:function(){
     if(this.el) return this.el;
     const p=el('div','cpick'); p.hidden=true;
-    p.innerHTML='<div class="cp-sv"><div class="cp-dot"></div></div>'+
+    p.innerHTML='<div class="cp-top" hidden></div><div class="cp-sv"><div class="cp-dot"></div></div>'+
       '<div class="cp-bar cp-hue"><div class="cp-dot"></div></div>'+
       '<div class="cp-bar cp-alpha"><i></i><div class="cp-dot"></div></div>'+
       '<div class="cp-row"><span class="cp-prev"><i></i></span><input class="cp-hex" spellcheck="false" maxlength="9" inputmode="text">'+
@@ -162,13 +162,13 @@ const Picker={
     on(document,'keydown',e=>{ if(e.key==='Escape'&&!p.hidden) self.close(); });
     return p;
   },
-  /* opts: {value, alpha, onInput(hex), anchor, extra:[colors]} */
+  /* opts: {value, alpha, onInput(hex), anchor, extra:[colors], top:{label, colors:[..]|()=>Promise}} */
   open:function(opts){
     const p=this.build();
     const c=parseColor(opts.value||'#000000');
     this.st=Object.assign(rgbToHsv(c.r,c.g,c.b),{a:opts.alpha?c.a:1,alpha:!!opts.alpha,fn:opts.onInput,anchor:opts.anchor,start:opts.value,onClose:opts.onClose||null});   /* onClose: 닫을 때 (골라 닫은 색으로 칠하기 등) */
     $('.cp-alpha',p).hidden=!opts.alpha;
-    const sw=$('.cp-sw',p); sw.innerHTML='';
+    let sw=$('.cp-sw',p); sw.innerHTML='';
     const self=this;
     function row(lbl,list){
       if(!list||!list.length) return;
@@ -181,6 +181,14 @@ const Picker={
       });
       sw.appendChild(g);
     }
+    /* 맨 위 추천 한 줄 (프사 색 등) — 늦게 와도 그 자리에 */
+    const tp=$('.cp-top',p); tp.innerHTML=''; tp.hidden=true;
+    if(opts.top){ const tk=this.topTk=(this.topTk||0)+1;
+      Promise.resolve(typeof opts.top.colors==='function'?opts.top.colors():opts.top.colors).then(function(L){
+        if(tk!==self.topTk||!L||!L.length) return;
+        const keep=sw; tp.hidden=false; sw=tp; row(opts.top.label||'추천',L.slice(0,10)); sw=keep;
+        $('.cp-lbl',tp).style.marginTop='0'; if(!p.hidden) self.place(opts.anchor);
+      }).catch(function(){}); }
     const ex=(opts.extra||[]).filter((v,i,a)=>v&&a.indexOf(v)===i);
     row('지금 테마',ex);
     row('최근',this.recent);
@@ -220,3 +228,23 @@ const Picker={
   }
 };
 try{ Picker.recent=JSON.parse(localStorage.getItem('mm.recentColors')||'[]'); }catch(e){}
+
+/* 그림의 많이 나온 색: 투명 픽셀은 빼고, 비슷한 색(관용도)은 한 무리로 — 많은 차례 */
+async function imagePalette(url,n){
+  if(!url) return [];
+  const im=await loadImage(url), S=64, k=Math.min(1,S/Math.max(im.naturalWidth||S,im.naturalHeight||S));
+  const w=Math.max(1,Math.round((im.naturalWidth||S)*k)), h=Math.max(1,Math.round((im.naturalHeight||S)*k));
+  const c=document.createElement('canvas'); c.width=w; c.height=h; const x=c.getContext('2d',{willReadFrequently:true}); x.imageSmoothingEnabled=false; x.drawImage(im,0,0,w,h);   /* 줄일 때 섞인 경계색이 끼지 않게 */
+  const d=x.getImageData(0,0,w,h).data, B={};
+  let tot=0;
+  for(let i=0;i<d.length;i+=4){ if(d[i+3]<160) continue; tot++;
+    const key=(d[i]>>3)+','+(d[i+1]>>3)+','+(d[i+2]>>3), b=B[key]||(B[key]={n:0,r:0,g:0,b:0}); b.n++; b.r+=d[i]; b.g+=d[i+1]; b.b+=d[i+2]; }
+  const T=15*15, C=[];   /* 관용도: 밝기 가중 거리 15 안쪽만 한 무리 */
+  Object.keys(B).map(q=>B[q]).sort((a,b)=>b.n-a.n).forEach(function(b){
+    const r=b.r/b.n, g=b.g/b.n, bl=b.b/b.n;
+    const m=C.find(o=>{ const dr=o.r/o.n-r, dg=o.g/o.n-g, db=o.b/o.n-bl; return dr*dr*.3+dg*dg*.59+db*db*.11<T; });
+    if(m){ m.n+=b.n; m.r+=b.r; m.g+=b.g; m.b+=b.b; } else C.push({n:b.n,r:b.r,g:b.g,b:b.b});
+  });
+  const hx=v=>('0'+Math.round(v).toString(16)).slice(-2);
+  return C.sort((a,b)=>b.n-a.n).filter(o=>o.n>=Math.max(2,tot*.01)).slice(0,n||10).map(o=>('#'+hx(o.r/o.n)+hx(o.g/o.n)+hx(o.b/o.n)).toUpperCase());
+}

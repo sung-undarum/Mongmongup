@@ -183,6 +183,8 @@ function carryLook(d,prev){
 function docFromClip(c,prev,keep){
   const d=carryLook(newDoc(c.text||''),prev);
   d.title=safeName(c.title||'');
+  /* 넘겨준 방(앱 · 확장): 프사 방 연결(avFor)이 이 글에서 쓸 프사를 고른다 */
+  if(c.room&&typeof c.room==='object'){ const t=v=>String(v||'').slice(0,300); const rm={url:t(c.room.url),chat:t(c.room.chat),room:t(c.room.room)}; if(rm.url||rm.chat||rm.room) d.room=rm; }
   /* 테마를 정해 보낸 발췌는 그 테마 그대로 — 새 글이라도 기본 테마로 바꾸지 않는다 */
   if(c.theme&&Themes.exists(c.theme)){ d.theme=c.theme; d.themeSet=true; }
   clipPics(d,c,keep);
@@ -544,6 +546,9 @@ window.MM={
         if(s.av){ try{ av=await this.thumb(s.av,40); }catch(e){ av=''; } }
         out.chips.push({name:s.name,color:s.color,av:av,missing:!!s.missing,me:!!s.me,ini:initials(s.name)});
       }
+      /* 라벨의 프로필 목록(폴더별): 이름 · 색 · 폴더 — 프사는 빼서 가볍게 */
+      out.folders=charFolders();
+      out.profs=Chars.list().filter(c=>c.name).map(c=>({name:c.name,folder:c.folder||'',color:c.color||tintFor(c.name),ini:initials(c.name),fav:!!c.fav}));
     }
     return out;
   },

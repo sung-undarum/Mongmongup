@@ -3,11 +3,33 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script>
+/* 앱 안 브라우저(X · 카카오톡 · 인스타 등): 저장이 안 되고, 띄운 사진(기본 사진 · 아이콘)이 앱 캐시로 갤러리에 남는다.
+   사진을 하나도 불러오기 전에 크롬(기본 브라우저)으로 넘기고, 이 창에는 안내만 */
+(function(){
+  var ua=navigator.userAgent||'', L=location;
+  if(!/TwitterAndroid|Twitter for i|KAKAOTALK|Instagram|FBAN|FBAV|FB_IAB|Line\/|NAVER\(inapp|DaumApps|everytimeApp|BAND\/|Threads|Barcelona|TikTok|musical_ly|Snapchat/i.test(ua)) return;
+  if(/[?&]inapp=1/.test(L.search)) return;
+  var url=L.href, android=/Android/i.test(ua), go='';
+  if(/KAKAOTALK/i.test(ua)) go='kakaotalk://web/openExternal?url='+encodeURIComponent(url);
+  else if(android) go='intent://'+url.replace(/^https?:\/\//,'')+'#Intent;scheme='+L.protocol.replace(':','')+';action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;end';
+  var here=url+(L.search?'&':'?')+'inapp=1';
+  /* 나머지 문서는 <plaintext> 로 읽혀 사진 · 글꼴 · 스크립트를 하나도 불러오지 않는다 */
+  document.write('<style>body{margin:0;font:15px/1.6 -apple-system,system-ui,sans-serif;background:#f4f4f5;color:#1d1d1f;display:flex;min-height:100vh;align-items:center;justify-content:center}'+
+    'main{max-width:340px;padding:28px 22px;text-align:center}h1{font-size:19px;margin:0 0 10px}p{margin:0 0 18px;color:#555}'+
+    'a{display:block;padding:13px;border-radius:12px;text-decoration:none;font-weight:600;margin-bottom:10px}.p{background:#0071e3;color:#fff}.s{color:#0071e3;font-weight:500;font-size:14px}</style><main>'+
+    '<h1>브라우저에서 열어 주세요</h1>'+
+    '<p>앱 안의 브라우저에서는 이미지 저장이 안 되고, 화면에 뜬 사진이 휴대폰 갤러리에 남을 수 있어요.'+(go?'':'<br>오른쪽 위 메뉴(⋯)에서 <b>다른 브라우저로 열기</b>를 눌러 주세요.')+'</p>'+
+    (go?'<a class="p" href="'+go.replace(/"/g,'&quot;')+'">브라우저에서 열기</a>':'')+
+    '<a class="s" href="'+here.replace(/"/g,'&quot;')+'">그래도 여기서 쓰기</a></main><plaintext hidden style="display:none">');
+  if(go) setTimeout(function(){ L.href=go; },60);
+})();
+</script>
 <title>먼백업 · 발췌 이미지 메이커</title>
 <meta name="description" content="AI 채팅 발췌를 붙여넣으면 바로 발췌 이미지로 만들어 주는 편집기.">
 <meta name="theme-color" content="#ececed">
 <link rel="icon" href="icons/icon-48.png" type="image/png">
-<link rel="stylesheet" href="app.css?v=1.13.39-b705e255">
+<link rel="stylesheet" href="app.css?v=1.13.52-ce6b37d9">
 </head>
 <body>
 <header class="topbar">
@@ -116,6 +138,6 @@
 </main>
 
 <div id="modals"></div>
-<script src="app.js?v=1.13.39-b705e255"></script>
+<script src="app.js?v=1.13.52-ce6b37d9"></script>
 </body>
 </html>

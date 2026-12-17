@@ -131,7 +131,7 @@ function whoInfo(name,ctx){
   /* 색을 따로 안 정한 캐릭터는 차분한 회색 (바탕이 어두우면 밝은 회색) — 예전에 자동으로 붙던 색도 '안 정함'으로 본다 */
   const auto=!c||!c.color||TINTS.indexOf(c.color)>=0;
   const info={name:disp,raw:name,char:c,auto:auto,color:auto?(ctx.th.sp.autoTint?freshTint(ctx,c?c.name:name):neutralInk(ctx.th)):c.color,
-    av:c&&c.avatar?Assets.url(c.avatar):''};
+    av:(()=>{ const a=c?avFor(c,ctx.doc):''; return a?Assets.url(a)||'':''; })()};
   info.missing=!info.av;
   info.hideAv=(ctx.doc.noAv||[]).indexOf(info.name)>=0||!!(c&&(ctx.doc.noAv||[]).indexOf(c.name)>=0);
   info.me=!!((c&&c.role==='user')||(ctx.doc.chatMe&&norm(ctx.doc.chatMe)===norm(name))||
@@ -1101,7 +1101,8 @@ function setVars(page,th){
   /* 메모 꼴: 문단 사이는 pgap · 빈 줄 뒤 pgap×2 (행간 그대로) */
   v['--igap-m']=igOf(2*pg,lead)+'em';
   [['dlg',th.dlg],['nar',th.nar],['tht',th.tht]].forEach(function(p){
-    v['--'+p[0]+'-c']=p[1].color||(p[0]==='tht'?(th.nar.color||t.color):t.color);
+    /* 속마음 색을 따로 안 정했으면 회색 — 밝은 글자(어두운 바탕)면 밝은 회색 */
+    v['--'+p[0]+'-c']=p[1].color||(p[0]==='tht'?thtGrey(th.nar.color||t.color):t.color);
     v['--'+p[0]+'-w']=+p[1].w&&fontVarRange(t.font)?+p[1].w:p[1].bold?700:'inherit';   /* 가변 글꼴이면 굵기 슬라이더(w), 아니면 굵게 켜기 */ v['--'+p[0]+'-i']=p[1].italic?'italic':'normal'; v['--'+p[0]+'-o']=p[1].op==null?1:p[1].op;
   });
   v['--av']=sp.size+'px'; v['--av-r']=sp.shape==='circle'?'50%':sp.shape==='round'?'28%':'6px'; v['--av-gap']=Math.max(4,Math.round((+sp.gap||0)*f*10)/10)+'px';   /* 프사 ↔ 이름 · 대사: 행간을 따라 같은 비율로 (테마 기본 행간 기준) */
@@ -1180,7 +1181,7 @@ function textLen(root){
 function applyMarks(page,ctx){
   const marks=ctx.doc.marks||[]; if(!marks.length) return;
   const by={}; marks.forEach(m=>{ (by[m.b]=by[m.b]||[]).push(m); });
-  const order={hl:0,mask:1,del:2};
+  const order={hl:0,mask:1,del:2,fx:3};
   $$('[data-b]',page).forEach(function(n){
     const ms=by[n.getAttribute('data-b')]; if(!ms) return;
     ms.slice().sort((a,b)=>order[a.t]-order[b.t]).forEach(function(m){
@@ -1189,6 +1190,14 @@ function applyMarks(page,ctx){
         sp.setAttribute('data-m',m.id);
         if(m.t==='hl'){ const own=m.c&&parseColor(m.c).a<1; sp.className='mm-hl'+(own?' own':''); sp.style.setProperty('--hlc',withAlpha(m.c||'#ffe25a',own?1:ctx.th.hl.op)); }
         else if(m.t==='mask') sp.className='mm-mask k-'+(m.k||ctx.th.mask.kind);
+        else if(m.t==='fx'){   /* 글자 효과: 굵게 · 기울임 · 취소선 · 밑줄 · 글자색 (고른 곳만) */
+          const f=m.fx||{}, dec=[f.s?'line-through':'',f.u?'underline':''].filter(Boolean).join(' ');
+          sp.className='mm-fx';
+          if(f.b) sp.style.fontWeight='700';
+          if(f.i) sp.style.fontStyle='italic';
+          if(dec){ sp.style.textDecorationLine=dec; sp.style.textDecorationThickness='.07em'; sp.style.textUnderlineOffset='.14em'; }
+          if(f.c){ sp.style.color=f.c; sp.style.webkitTextFillColor=f.c; }
+        }
         else sp.className='mm-del';
         return sp;
       });
@@ -1340,3 +1349,5 @@ function hlInk(page){
     if(ink){ sp.style.setProperty('--hl-ink',ink); sp.classList.add('ink'); }
   });
 }
+
+function thtGrey(c){ let l=0; try{ l=lum(toHex(parseColor(c||'#222'))); }catch(e){} return l>.45?'#b0b0b7':'#8b8b92'; }

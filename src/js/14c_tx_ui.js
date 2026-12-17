@@ -30,11 +30,15 @@ function txSums(){ if(TX.tab==='clean'||TX.tab==='name'||TX.tab==='epub') txPane
 function txGrips(){
   const root=document.documentElement;
   try{ [['mm.txRail','--tx-rail'],['mm.txDocW','--tx-doc-w'],['mm.txH','--tx-h']].forEach(k=>{ const v=+localStorage.getItem(k[0]); if(v) root.style.setProperty(k[1],v+'px'); }); }catch(e){}
-  const grip=function(n,ax,base,cssVar,key,lo,hi,sign){
+  const grip=function(n,ax,base,cssVar,key,lo,hi,sign,box){
     if(!n) return;
     let st=null;
-    on(n,'pointerdown',function(e){ e.preventDefault(); e.stopPropagation(); n.setPointerCapture(e.pointerId); n.classList.add('drag'); n._mv=false; st={p:ax==='x'?e.clientX:e.clientY,b:base()}; st.v=st.b; });
-    on(n,'pointermove',function(e){ if(!st) return; const d=(ax==='x'?e.clientX:e.clientY)-st.p; if(Math.abs(d)>4) n._mv=true; st.v=clamp(st.b+d*(sign||1),lo(),hi()); root.style.setProperty(cssVar,Math.round(st.v)+'px'); });
+    on(n,'pointerdown',function(e){ e.preventDefault(); e.stopPropagation(); n.setPointerCapture(e.pointerId); n.classList.add('drag'); n._mv=false; st={p:ax==='x'?e.clientX:e.clientY,b:base()}; st.v=st.b;
+      /* 폰의 아래 손잡이는 화면 맨 아래에 붙어 있다(sticky) — 결과가 화면보다 길면 끈 만큼만 줄여서는 손잡이가 그대로라 안 움직이는 것 같다.
+         손가락이 있는 자리가 곧 결과의 끝이 되게(손잡이가 손가락을 따라오게) */
+      if(box){ st.hb=n.getBoundingClientRect().bottom-e.clientY; } });
+    on(n,'pointermove',function(e){ if(!st) return; const d=(ax==='x'?e.clientX:e.clientY)-st.p; if(Math.abs(d)>4) n._mv=true;
+      st.v=clamp(box?e.clientY+st.hb-box().top:st.b+d*(sign||1),lo(),hi()); root.style.setProperty(cssVar,Math.round(st.v)+'px'); });
     const up=function(){ if(!st) return; n.classList.remove('drag'); try{ localStorage.setItem(key,Math.round(st.v)); }catch(e){} st=null; };
     on(n,'pointerup',up); on(n,'pointercancel',up);
     on(n,'dblclick',function(){ root.style.removeProperty(cssVar); try{ localStorage.removeItem(key); }catch(e){} });
@@ -42,7 +46,7 @@ function txGrips(){
   grip($('#txRszX'),'x',()=>$('#txRail').getBoundingClientRect().width,'--tx-rail','mm.txRail',()=>240,()=>Math.max(260,Math.min(680,innerWidth-360)));
   /* 결과 폭: 가운데 정렬이라 손잡이를 끈 만큼의 두 배로 */
   grip($('#txWGrip'),'x',()=>$('#txCard').getBoundingClientRect().width,'--tx-doc-w','mm.txDocW',()=>320,()=>Math.max(340,$('#txView').clientWidth-24),2);
-  grip($('#txRszY'),'y',()=>$('#txStage').getBoundingClientRect().height,'--tx-h','mm.txH',()=>260,()=>Math.max(280,innerHeight*1.8));
+  grip($('#txRszY'),'y',()=>$('#txStage').getBoundingClientRect().height,'--tx-h','mm.txH',()=>260,()=>Math.max(280,innerHeight*1.8),1,()=>$('#txStage').getBoundingClientRect());
   /* 폰: 손잡이를 (끌지 않고) 누르면 아래 설정으로 — 결과가 스크롤을 다 먹어 화면에 갇혀도 빠져나오게. 설정을 보고 있으면 다시 위로 */
   on($('#txRszY'),'click',function(){
     const n=$('#txRszY'); if(n._mv||innerWidth>860) return;
