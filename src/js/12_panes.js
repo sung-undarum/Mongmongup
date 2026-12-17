@@ -1817,7 +1817,7 @@ async function linkNames(t,names){
   t.aliases=al; await Chars.save(t); return t;
 }
 /* ---------- 설정 ---------- */
-let charOpen=null, charQ='', charFold='', charPick=null;   /* charFold: '' 전체 · NOF 폴더 없음 · 폴더 이름 / charPick: 골라서 옮길 프로필 id */
+let charOpen=null, charQ='', charFold='', charPick=null, charPickTo=null;   /* charFold: '' 전체 · NOF 폴더 없음 · 폴더 이름 / charPick: 골라서 옮길 프로필 id */
 /* 프로필 폴더: 폴더 이름 목록은 설정에(빈 폴더도 남게), 프로필마다 c.folder */
 const NOF='\u0001', NEWF='\u0002';
 function charFolders(){ const L=(Settings.charFolders||[]).slice(); Chars.list().forEach(c=>{ if(c.folder&&L.indexOf(c.folder)<0) L.push(c.folder); }); return L; }
@@ -1853,7 +1853,7 @@ function paneSettings(){
       chip(NOF,'폴더 없음',Chars.list().filter(c=>!c.folder).length);
     }
     const nf=el('button','cf add','＋ 폴더'); nf.title='새 폴더 만들기';
-    on(nf,'click',async()=>{ const n=await newCharFolder(); if(n){ charFold=n; paneSettings(); } });
+    on(nf,'click',async()=>{ const n=await newCharFolder(); if(!n) return; if(charPick) charPickTo=n; else charFold=n; paneSettings(); });
     fr.appendChild(nf);
     if(charFold&&charFold!==NOF){
       const rn=el('button','cf act','이름 바꾸기');
@@ -1886,7 +1886,8 @@ function paneSettings(){
       cd.appendChild(ed);
       if(c.folder&&!charFold) cd.title=c.folder+' 폴더';
       if(charPick){ cd.classList.add('pk'); if(charPick.has(c.id)) cd.classList.add('pk-on');
-        on(cd,'click',e=>{ e.stopPropagation(); if(charPick.has(c.id)) charPick.delete(c.id); else charPick.add(c.id); paneSettings(); });
+        on(cd,'click',e=>{ e.stopPropagation(); if(charPick.has(c.id)) charPick.delete(c.id); else charPick.add(c.id); cd.classList.toggle('pk-on',charPick.has(c.id));
+          const pn=$('#paneSettings .cpick-n'); if(pn) pn.textContent=charPick.size+'명 고름'; });
         list.appendChild(cd); return; }
       on(cd,'click',()=>{ charOpen=c.id; paneSettings(); const n=$('#paneSettings .citem.open'); if(n) n.scrollIntoView({block:'nearest',behavior:'smooth'}); });
       list.appendChild(cd);
@@ -1915,7 +1916,7 @@ function paneSettings(){
     const shp=UI.seg([['','기본'],['circle','●'],['round','▢'],['square','■']],c.shape||'',v=>{ c.shape=v; Chars.save(c); scheduleRender(); paneSettings(); });
     shp.title='프사 모양 (테마대로 · 동그라미 · 둥근 네모 · 네모)'; shp.classList.add('shape-seg');
     r.appendChild(el('span','sp'));
-    r.appendChild(UI.color(c.color&&TINTS.indexOf(c.color)<0?c.color:'',v=>{ c.color=v; Chars.save(c); scheduleRender(); },{allowEmpty:true}));
+    r.appendChild(UI.color(c.color&&TINTS.indexOf(c.color)<0?c.color:'',v=>{ c.color=v; Chars.save(c); scheduleRender(); },{allowEmpty:true,top:()=>c.avatar&&Assets.url(c.avatar)?{label:'프사 색',colors:()=>imagePalette(Assets.url(c.avatar),10)}:null}));
     mid.appendChild(r);
     /* ‘모양’ 자리: 다른 이름 그대로 사용 (기본 켬) — 글에 다른 이름으로 나와도 그 이름 그대로, 프사 · 색만 이 프로필 */
     const r2=el('div','row wrap');
@@ -1974,14 +1975,18 @@ function paneSettings(){
   if(charPick){
     const pb=el('div','row cpick');
     pb.appendChild(el('span','cpick-n',charPick.size+'명 고름'));
-    let to=charFold&&charFold!==NOF?'':(charFolders()[0]||NEWF);
-    const fs=UI.select(folderOpts(),to,v=>{ to=v; }); fs.classList.add('c-fsel'); pb.appendChild(fs);
+    const FL2=charFolders();
+    if(charPickTo==null||(charPickTo&&FL2.indexOf(charPickTo)<0)) charPickTo=charFold&&charFold!==NOF?charFold:(FL2[0]||NEWF);
+    pb.appendChild(el('span','cpick-to','→'));
+    const fs=UI.select(folderOpts(),charPickTo,async v=>{
+      if(v===NEWF){ const n=await newCharFolder(); if(n) charPickTo=n; paneSettings(); return; }
+      charPickTo=v; }); fs.classList.add('c-fsel'); pb.appendChild(fs);
     pb.appendChild(UI.btn('옮기기',async()=>{ if(!charPick.size){ toast('옮길 프로필을 눌러 고르세요','warn'); return; }
-      const n=charPick.size; if(!(await setCharFolder(Array.from(charPick),to))) return;
-      charPick=null; paneSettings(); toast(n+'명을 옮겼습니다'); },'pri sm'));
-    pb.appendChild(UI.btn('그만',()=>{ charPick=null; paneSettings(); },'ghost sm'));
-    g.body.insertBefore(pb,lsc);
-  }else if(Chars.list().length>1) add.appendChild(UI.btn('골라서 폴더로',()=>{ charPick=new Set(); charOpen=null; paneSettings(); },'ghost'));
+      const n=charPick.size, to=charPickTo; if(!(await setCharFolder(Array.from(charPick),to))) return;
+      charPick=null; charPickTo=null; paneSettings(); toast(n+'명을 ‘'+(to||'폴더 없음')+'’ 으로 옮겼습니다'); },'pri sm'));
+    pb.appendChild(UI.btn('그만',()=>{ charPick=null; charPickTo=null; paneSettings(); },'ghost sm'));
+    lsc.after(pb);
+  }else if(Chars.list().length>1) add.appendChild(UI.btn('골라서 폴더로',()=>{ charPick=new Set(); charPickTo=null; charOpen=null; paneSettings(); },'ghost'));
   const names=parseFor(S.doc).names.filter(n=>!Chars.find(n));
   if(names.length) add.appendChild(UI.btn('글에 나온 이름 '+names.length+'명 등록',()=>{ names.forEach(n=>Chars.add({name:n})); paneSettings(); scheduleRender(); toast(names.length+'명을 등록했습니다'); },'ghost'));
   g.body.appendChild(add);
