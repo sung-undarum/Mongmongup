@@ -183,6 +183,8 @@ function carryLook(d,prev){
 function docFromClip(c,prev,keep){
   const d=carryLook(newDoc(c.text||''),prev);
   d.title=safeName(c.title||'');
+  /* 넘겨준 방(앱 · 확장): 프사 방 연결(avFor)이 이 글에서 쓸 프사를 고른다 */
+  if(c.room&&typeof c.room==='object'){ const t=v=>String(v||'').slice(0,300); const rm={url:t(c.room.url),chat:t(c.room.chat),room:t(c.room.room)}; if(rm.url||rm.chat||rm.room) d.room=rm; }
   /* 테마를 정해 보낸 발췌는 그 테마 그대로 — 새 글이라도 기본 테마로 바꾸지 않는다 */
   if(c.theme&&Themes.exists(c.theme)){ d.theme=c.theme; d.themeSet=true; }
   clipPics(d,c,keep);

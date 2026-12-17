@@ -131,7 +131,7 @@ function whoInfo(name,ctx){
   /* 색을 따로 안 정한 캐릭터는 차분한 회색 (바탕이 어두우면 밝은 회색) — 예전에 자동으로 붙던 색도 '안 정함'으로 본다 */
   const auto=!c||!c.color||TINTS.indexOf(c.color)>=0;
   const info={name:disp,raw:name,char:c,auto:auto,color:auto?(ctx.th.sp.autoTint?freshTint(ctx,c?c.name:name):neutralInk(ctx.th)):c.color,
-    av:c&&c.avatar?Assets.url(c.avatar):''};
+    av:(()=>{ const a=c?avFor(c,ctx.doc):''; return a?Assets.url(a)||'':''; })()};
   info.missing=!info.av;
   info.hideAv=(ctx.doc.noAv||[]).indexOf(info.name)>=0||!!(c&&(ctx.doc.noAv||[]).indexOf(c.name)>=0);
   info.me=!!((c&&c.role==='user')||(ctx.doc.chatMe&&norm(ctx.doc.chatMe)===norm(name))||

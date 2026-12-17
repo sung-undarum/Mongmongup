@@ -1,4 +1,4 @@
-/* 먼백업 — 빌드 1.13.50-c9efcbae */
+/* 먼백업 — 빌드 1.13.50-a581ae08 */
 /* ══════════════════════════════════════════════════════════
    먼백업 — 앱 화면: 연회색 바탕 · 반투명 레일 · 12px 라운드.
    용지(발췌 이미지)는 render.css 가 따로 그린다.
@@ -586,6 +586,11 @@ html.dark .ccard .fv,html.dark .cside .fv{color:#5a5a60}html.dark .ccard .fv.on,
 .avg-it:hover img{opacity:1}
 .avg-it.on img{opacity:1;box-shadow:0 0 0 1.5px var(--panel-solid),0 0 0 3px var(--accent)}
 .avg-it .x{position:absolute;top:-6px;right:-6px;width:17px;height:17px;border-radius:99px;display:grid;place-items:center;font-size:9.5px;line-height:1;background:var(--panel-solid);color:var(--ink-2);box-shadow:var(--shadow-1)}
+.avg-it .avg-set svg{width:10px;height:10px}
+.avg-it .avg-set.on{background:var(--accent);color:#fff}
+.avr-h{display:flex;gap:10px;align-items:center;margin-bottom:8px}.avr-h img{width:44px;height:44px;border-radius:50%;object-fit:cover;flex:0 0 44px}
+.avr-f{display:flex;flex-direction:column;gap:5px;margin:0 0 12px}.avr-f>b{font-size:12.5px}.avr-f textarea{min-height:44px;resize:vertical}
+.avr-cur{align-self:flex-start;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .avg-add{width:28px;height:28px;flex:0 0 28px;border-radius:50%;border:1.5px dashed var(--sep);color:var(--label);font-size:14px;display:grid;place-items:center}
 .avg-add:hover{border-color:var(--accent);color:var(--accent)}
 .avg-row{align-items:center;gap:8px}

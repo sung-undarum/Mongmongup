@@ -1655,9 +1655,69 @@ function titlePlace(pos){
 /* ── 프사 여러 장: o.avatars=[{a:에셋, s:자르기 전 원본, k:자르기 배치}] 가운데 o.avatar 가 지금 쓰는 것.
    o 는 캐릭터든 프로필 창의 초안이든 같은 꼴 (avatar · avatarSrc · avatars) ── */
 function avList(o){
-  const L=(Array.isArray(o.avatars)?o.avatars:[]).filter(x=>x&&x.a&&Assets.url(x.a)).map(x=>x.k&&typeof x.k==='object'?{a:x.a,s:x.s||'',k:x.k}:{a:x.a,s:x.s||''});
+  const L=(Array.isArray(o.avatars)?o.avatars:[]).filter(x=>x&&x.a&&Assets.url(x.a)).map(x=>{ const y=x.k&&typeof x.k==='object'?{a:x.a,s:x.s||'',k:x.k}:{a:x.a,s:x.s||''}; const r=avRules(x); if(r) y.r=r; return y; });
   if(o.avatar&&Assets.url(o.avatar)&&!L.some(x=>x.a===o.avatar)) L.unshift({a:o.avatar,s:o.avatarSrc||''});
   return L;
+}
+/* ── 프사 방 연결: 프사마다 x.r={link:[방 링크], chat:[채팅 제목에 든 말], room:[방제에 든 말]}.
+   앱 · 확장이 넘긴 글에는 그 방(doc.room={url, chat, room})이 붙는다 — 맞는 규칙이 있는 프사를 그 글에서 쓴다.
+   방 링크가 가장 세고, 그다음 방제 · 채팅 제목. 아무것도 안 맞으면 지금 쓰는 프사(o.avatar) ── */
+function avRules(x){
+  const r=x&&x.r; if(!r||typeof r!=='object') return null;
+  const L=k=>(Array.isArray(r[k])?r[k]:[]).map(v=>String(v||'').trim()).filter(Boolean).slice(0,40);
+  const o={link:L('link'),chat:L('chat'),room:L('room')};
+  return o.link.length||o.chat.length||o.room.length?o:null;
+}
+function roomLinkNorm(u){ return String(u||'').trim().toLowerCase().replace(/^[a-z][a-z0-9+.-]*:\/\//,'').replace(/^www\./,'').replace(/[?#].*$/,'').replace(/\/+$/,''); }
+function roomWordNorm(s){ return String(s||'').toLowerCase().replace(/\s+/g,''); }
+function avRoomRank(x,room){
+  const r=avRules(x); if(!r||!room) return 0;
+  const u=roomLinkNorm(room.url);
+  if(u&&r.link.some(v=>{ const k=roomLinkNorm(v); if(!k) return false; if(u===k||u.indexOf(k+'/')===0) return true;
+    const id=(/[0-9a-z_-]{16,}$/i.exec(k)||[])[0]; return !!(id&&u.split('/').indexOf(id)>=0); })) return 3;
+  const hit=(t,L)=>{ const T=roomWordNorm(t); return !!T&&L.some(w=>{ const k=roomWordNorm(w); return k&&T.indexOf(k)>=0; }); };
+  if(hit(room.room,r.room)) return 2;
+  if(hit(room.chat,r.chat)) return 1;
+  return 0;
+}
+/* 이 글(doc)에서 이 프로필이 쓸 프사 에셋 */
+function avFor(c,doc){
+  if(!c) return '';
+  const room=doc&&doc.room;
+  if(room&&(room.url||room.chat||room.room)){
+    let best=null,bs=0;
+    avList(c).forEach(x=>{ const v=avRoomRank(x,room); if(v>bs){ bs=v; best=x; } });
+    if(best) return best.a;
+  }
+  return c.avatar||'';
+}
+/* 프사 연결 설정 창: 방 링크 · 채팅 제목 · 방제. 지금 글이 넘겨받은 방이면 그 값을 한 번에 넣는 단추 */
+function avRoomEdit(o,x,changed){
+  const r=avRules(x)||{link:[],chat:[],room:[]};
+  const room=(typeof S!=='undefined'&&S.doc&&S.doc.room)||null;
+  const body=el('div','avr');
+  const head=el('div','avr-h'); head.innerHTML='<img alt="" src="'+Assets.url(x.a)+'">';
+  head.appendChild(el('p','hint','넘겨받은 글의 방이 아래 중 하나에 맞으면, 그 글에서는 '+esc(o.name||'이 프로필')+' 프사로 이 사진을 씁니다. 한 줄에 하나씩 적어요.'));
+  body.appendChild(head);
+  const area=(k,label,ph,cur,hint)=>{
+    const t=UI.text(r[k].join('\n'),()=>{},{area:true,rows:2,ph:ph});
+    const w=el('div','avr-f'); w.appendChild(el('b',null,label)); w.appendChild(t);
+    if(cur){ const b=UI.btn('지금 방: '+esc(String(cur).slice(0,40)),()=>{ const L=t.value.split('\n').map(v=>v.trim()).filter(Boolean); if(L.indexOf(cur)<0) L.push(cur); t.value=L.join('\n'); },'ghost sm'); b.classList.add('avr-cur'); w.appendChild(b); }
+    if(hint) w.appendChild(el('small','hint',hint));
+    body.appendChild(w); return t;
+  };
+  const tl=area('link','방 링크','https://… (방 주소)',room&&room.url,'뷰어의 「이 방 링크 복사」 로 딸 수 있어요. 같은 방이면 주소 뒤쪽이 달라도 맞습니다.');
+  const tr=area('room','방제에 든 말','내가 정한 채팅방 이름의 일부',room&&room.room,'');
+  const tc=area('chat','채팅 제목에 든 말','제작자가 올린 작품 · 캐릭터 이름의 일부',room&&room.chat,'');
+  if(!room) body.appendChild(el('small','hint','앱 · 확장에서 넘겨받은 글을 열어 두면 지금 방의 링크 · 제목을 바로 넣는 단추가 생깁니다.'));
+  Modal.open({title:'프사 연결 설정',body:body,cls:'small',buttons:[{t:'취소'},{t:'저장',pri:true,fn:()=>{
+    const sp=t=>t.value.split(/\n/).map(v=>v.trim()).filter(Boolean);
+    const nr={link:sp(tl),chat:sp(tc),room:sp(tr)};
+    const L=avList(o); const y=L.find(v=>v.a===x.a); if(!y) return;
+    if(nr.link.length||nr.chat.length||nr.room.length) y.r=nr; else delete y.r;
+    o.avatars=L; changed&&changed();
+    toast(y.r?'이 프사를 방에 연결했습니다':'방 연결을 풀었습니다');
+  }}]});
 }
 function avAdd(o,a,s,k){ const L=avList(o); if(!L.some(x=>x.a===a)) L.push(k?{a:a,s:s||'',k:k}:{a:a,s:s||''}); o.avatars=L; o.avatar=a; o.avatarSrc=s||''; }
 function avUse(o,a){ const x=avList(o).find(v=>v.a===a); if(!x) return; o.avatars=avList(o); o.avatar=x.a; o.avatarSrc=x.s; }
@@ -1678,11 +1738,15 @@ function avGallery(o,opt){
     const b=el('button','avg-it'+(x.a===o.avatar?' on':'')); b.title=x.a===o.avatar?'지금 쓰는 프사':'이 프사로 바꾸기'; b.setAttribute('aria-label',b.title);
     b.innerHTML='<img alt="" src="'+Assets.url(x.a)+'">'; $('img',b).style.borderRadius=shape;
     on(b,'click',e=>{ if(e.target.closest('.x')) return; if(x.a===o.avatar) return; avUse(o,x.a); opt.changed&&opt.changed(); });
-    if(L.length>1||opt.allowEmpty){
-      const d=el('span','x',gico('x','✕')); d.title='이 프사 빼기'; d.setAttribute('aria-label','이 프사 빼기');
-      on(d,'click',async e=>{ e.stopPropagation(); if(!(await Modal.confirm('이 프사를 뺄까요?','목록에서만 빠지고, 다른 곳에 쓴 사진은 그대로입니다.','빼기'))) return; avDel(o,x.a); opt.changed&&opt.changed(); });
-      b.appendChild(d);
-    }
+    /* 설정(톱니): 프사 연결 설정 · 지우기 — 방에 연결된 프사는 톱니에 점 */
+    { const canDel=L.length>1||opt.allowEmpty, linked=!!avRules(x);
+      const d=el('span','x avg-set'+(linked?' on':''),ico('gear',11)); d.title=linked?'프사 설정 — 방에 연결됨':'프사 설정'; d.setAttribute('aria-label',d.title); d.setAttribute('role','button');
+      on(d,'click',async e=>{ e.stopPropagation();
+        const v=await Modal.choice('프사 설정',linked?'이 프사는 방에 연결돼 있습니다.':'',[{t:'프사 연결 설정',d:'방 링크 · 채팅 제목 · 방제로 이 프사를 쓸 방 정하기',v:'link'}].concat(canDel?[{t:'지우기',d:'목록에서만 빠지고, 다른 곳에 쓴 사진은 그대로',v:'del'}]:[]));
+        if(v==='link') avRoomEdit(o,x,opt.changed);
+        else if(v==='del'){ avDel(o,x.a); opt.changed&&opt.changed(); } });
+      b.appendChild(d); }
+    if(avRules(x)) b.classList.add('linked');
     w.appendChild(b);
   });
   const add=el('button','avg-add','＋'); add.title='프사 더 올리기'; add.setAttribute('aria-label','프사 더 올리기');
@@ -1891,7 +1955,9 @@ function paneSettings(){
         on(cd,'click',e=>{ e.stopPropagation(); if(charPick.has(c.id)) charPick.delete(c.id); else charPick.add(c.id); cd.classList.toggle('pk-on',charPick.has(c.id));
           const pn=$('#paneSettings .fpick-n'); if(pn) pn.textContent=charPick.size+'명 고름'; });
         list.appendChild(cd); return; }
-      on(cd,'click',()=>{ charOpen=c.id; paneSettings(); const n=$('#paneSettings .citem.open'); if(n) n.scrollIntoView({block:'nearest',behavior:'smooth'}); });
+      /* 모바일: 칸이 좁아 펼쳐 고치기가 번거롭다 — 미리보기에서 이름을 눌렀을 때와 같은 프로필 창으로 */
+      on(cd,'click',()=>{ if(innerWidth<=860&&typeof openProfile==='function'){ openProfile(c.name||'새 캐릭터',c.name,{c:c}); return; }
+        charOpen=c.id; paneSettings(); const n=$('#paneSettings .citem.open'); if(n) n.scrollIntoView({block:'nearest',behavior:'smooth'}); });
       list.appendChild(cd);
       return;
     }
