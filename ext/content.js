@@ -411,6 +411,21 @@
     if (L.quick !== false) a.appendChild(btn('바로 내보내기', () => { themeNow = themeSel; breaksNow = null; quick(); }, 'pri'));
     if (L.edit !== false) a.appendChild(btn('편집', () => send('edit', { theme: themeSel })));
     if (L.site !== false) a.appendChild(btn('사이트로', () => send('open-site', { theme: themeSel })));
+    roomCopyRow();
+  }
+  /* 「이 방 링크 복사」 — 먼백업 프사 연결 설정의 링크 칸에 붙여 넣는 용 */
+  function roomCopyRow() {
+    const u = roomLink(); if (!u) return;
+    const rr = row('dimrow');
+    const b = btn('이 방 링크 복사', async () => {
+      let ok = false;
+      try { await navigator.clipboard.writeText(u); ok = true; } catch (e) {
+        try { const t = document.createElement('textarea'); t.value = u; t.style.cssText = 'position:fixed;opacity:0'; document.documentElement.appendChild(t); t.select(); ok = document.execCommand('copy'); t.remove(); } catch (e2) { ok = false; }
+      }
+      b.textContent = ok ? '복사했어요 ✓' : '복사 못 함'; setTimeout(() => { if (b.isConnected) b.textContent = '이 방 링크 복사'; }, 1600);
+    }, 'chip');
+    b.title = u + ' — 먼백업 프사 연결 설정의 링크 칸에 붙여 넣으세요';
+    rr.appendChild(b);
   }
   function themeMenu(a, favs) {
     let m = box.querySelector('.ddl'); if (m) { m.remove(); return; }
@@ -453,7 +468,7 @@
     let clip = clipNow || capture();
     if (!clip) { r.lastChild.textContent = '고른 글이 없습니다'; return; }
     clipNow = clip;
-    if (clip.meWait) { clip = await meReady(clip); if (seq !== profSeq || !r.isConnected) return; }
+    clip = await meReady(clip); if (seq !== profSeq || !r.isConnected) return;
     let a = null;
     try { a = await chrome.runtime.sendMessage({ type: 'analyze', clip, theme: themeSel }); } catch (e) { a = null; }
     if (seq !== profSeq || !r.isConnected) return;
@@ -746,7 +761,35 @@
     return out;
   }
   /* 역할 · 이름을 (잠깐) 기다렸다가 다시 담는다 — 처음 긁을 때 방 기록이 아직 안 왔으면 */
-  async function meReady(clip) {
+  /* 프사 방 연결: 넘기는 글에 이 방 { 주소, 방제, 채팅 제목 } — 사이트가 방마다 정한 프사를 고른다. 방이 아니면 붙이지 않는다 */
+  const cl = s => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  function roomLink() {
+    if (isCrack && !crackRoute()) return '';
+    if (isRofan && !rfChatId()) return '';
+    try { const u = new URL(location.href); return (u.origin + u.pathname).replace(/\/+$/, ''); } catch (e) { return ''; }
+  }
+  async function roomOf() {
+    const url = roomLink(); if (!url) return null;
+    let room = '', chat = '';
+    try {
+      if (isCrack) { const o = await crackChat(crackRoute()); room = cl(o.title); chat = cl((o.story && o.story.name) || (o.character && o.character.name) || o.appliedCharacterName); }
+      else if (isRofan) { const o = await rofanMeta(); room = cl(o.title); chat = cl(o.char); }
+      else if (rule && !rule.partial) { const m = ruleMeta(rule); room = cl(m.title); chat = cl(m.char); }
+    } catch (e) { }
+    /* 직접 고쳐 쓴 방제가 있으면 그것 */
+    try { const r = await chrome.runtime.sendMessage({ type: 'txmeta-get', host: location.hostname, room: roomKey() }); if (r && r.room && r.room.title) room = cl(r.room.title); } catch (e) { }
+    return { url, room, chat };
+  }
+  async function withRoom(clip) {
+    if (!clip || clip.roomTried) return clip;
+    let r = null; try { r = await roomOf(); } catch (e) { r = null; }
+    const c = Object.assign({}, clip, { roomTried: true }); if (r) c.room = r;
+    if (clipRs.has(clip)) clipRs.set(c, clipRs.get(clip));
+    if (clipNow === clip) clipNow = c;
+    return c;
+  }
+  async function meReady(clip) { return withRoom(await meReady0(clip)); }
+  async function meReady0(clip) {
     if (!isCrack || !clip || !clip.meWait || clip.meTried) return clip;
     const rs = clipRs.get(clip); if (!rs || !rs.length) return clip;
     await crackPrepFor(rs);
