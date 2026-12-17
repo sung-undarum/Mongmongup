@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.48-4232c5c5 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.49-56f240ef (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.48-4232c5c5';
+const VERSION='1.13.49-56f240ef';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -9351,7 +9351,22 @@ function paneSettings(){
   if(charFold&&charFold!==NOF&&FL.indexOf(charFold)<0) charFold='';
   const inF=c=>!charFold||(charFold===NOF?!c.folder:c.folder===charFold);
   { const fr=el('div','cfold');
-    const chip=(v,label,n)=>{ const b=el('button','cf'+(charFold===v?' on':''),esc(label)+(n!=null?' <small>'+n+'</small>':'')); on(b,'click',()=>{ charFold=v; paneSettings(); }); fr.appendChild(b); };
+    /* 고른 폴더 알약 안의 작은 단추: 이름 바꾸기 · 지우기 */
+    const folderActs=function(g){
+      const rn=el('button','cfi',ico('pen',13)); rn.title='폴더 이름 바꾸기'; rn.setAttribute('aria-label','폴더 이름 바꾸기');
+      on(rn,'click',async()=>{ const old=charFold; let n=await Modal.prompt('폴더 이름 바꾸기',old,''); n=String(n||'').trim().slice(0,30); if(!n||n===old) return;
+        Set_.set('charFolders',charFolders().map(f=>f===old?n:f).filter((f,i,a)=>a.indexOf(f)===i));
+        for(const c of Chars.list()) if(c.folder===old){ c.folder=n; await Chars.save(c); }
+        charFold=n; paneSettings(); });
+      const dl=el('button','cfi del',ico('trash',13)); dl.title='폴더 지우기'; dl.setAttribute('aria-label','폴더 지우기');
+      on(dl,'click',async()=>{ const old=charFold; if(!(await Modal.confirm('폴더 지우기','‘'+old+'’ 폴더를 지웁니다. 안에 있던 프로필은 지워지지 않고 ‘폴더 없음’으로 갑니다.','지우기'))) return;
+        Set_.set('charFolders',charFolders().filter(f=>f!==old));
+        for(const c of Chars.list()) if(c.folder===old){ delete c.folder; await Chars.save(c); }
+        charFold=''; paneSettings(); });
+      g.appendChild(rn); g.appendChild(dl);
+    };
+    const chip=(v,label,n)=>{ const b=el('button','cf'+(charFold===v?' on':''),esc(label)+(n!=null?' <small>'+n+'</small>':'')); on(b,'click',()=>{ charFold=v; paneSettings(); });
+      if(charFold===v&&v&&v!==NOF){ const g=el('span','cf-grp'); g.appendChild(b); folderActs(g); fr.appendChild(g); } else fr.appendChild(b); };
     if(FL.length){
       chip('','전체',Chars.list().length);
       FL.forEach(f=>chip(f,f,Chars.list().filter(c=>c.folder===f).length));
@@ -9360,19 +9375,6 @@ function paneSettings(){
     const nf=el('button','cf add','＋ 폴더'); nf.title='새 폴더 만들기';
     on(nf,'click',async()=>{ const n=await newCharFolder(); if(!n) return; if(charPick) charPickTo=n; else charFold=n; paneSettings(); });
     fr.appendChild(nf);
-    if(charFold&&charFold!==NOF){
-      const rn=el('button','cf act','이름 바꾸기');
-      on(rn,'click',async()=>{ const old=charFold; let n=await Modal.prompt('폴더 이름 바꾸기',old,''); n=String(n||'').trim().slice(0,30); if(!n||n===old) return;
-        Set_.set('charFolders',charFolders().map(f=>f===old?n:f).filter((f,i,a)=>a.indexOf(f)===i));
-        for(const c of Chars.list()) if(c.folder===old){ c.folder=n; await Chars.save(c); }
-        charFold=n; paneSettings(); });
-      const dl=el('button','cf act','폴더 지우기');
-      on(dl,'click',async()=>{ const old=charFold; if(!(await Modal.confirm('폴더 지우기','‘'+old+'’ 폴더를 지웁니다. 안에 있던 프로필은 지워지지 않고 ‘폴더 없음’으로 갑니다.','지우기'))) return;
-        Set_.set('charFolders',charFolders().filter(f=>f!==old));
-        for(const c of Chars.list()) if(c.folder===old){ delete c.folder; await Chars.save(c); }
-        charFold=''; paneSettings(); });
-      fr.appendChild(rn); fr.appendChild(dl);
-    }
     g.body.appendChild(fr);
   }
   /* 즐겨찾기 먼저 (그 안에서는 원래 차례) */
