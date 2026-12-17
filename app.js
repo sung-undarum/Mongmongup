@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.47-66e5d9a3 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.48-4232c5c5 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.47-66e5d9a3';
+const VERSION='1.13.48-4232c5c5';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -9392,7 +9392,7 @@ function paneSettings(){
       if(c.folder&&!charFold) cd.title=c.folder+' 폴더';
       if(charPick){ cd.classList.add('pk'); if(charPick.has(c.id)) cd.classList.add('pk-on');
         on(cd,'click',e=>{ e.stopPropagation(); if(charPick.has(c.id)) charPick.delete(c.id); else charPick.add(c.id); cd.classList.toggle('pk-on',charPick.has(c.id));
-          const pn=$('#paneSettings .cpick-n'); if(pn) pn.textContent=charPick.size+'명 고름'; });
+          const pn=$('#paneSettings .fpick-n'); if(pn) pn.textContent=charPick.size+'명 고름'; });
         list.appendChild(cd); return; }
       on(cd,'click',()=>{ charOpen=c.id; paneSettings(); const n=$('#paneSettings .citem.open'); if(n) n.scrollIntoView({block:'nearest',behavior:'smooth'}); });
       list.appendChild(cd);
@@ -9478,18 +9478,19 @@ function paneSettings(){
   add.appendChild(UI.btn('＋ 캐릭터 더하기',()=>{ const c=Chars.add({name:'새 캐릭터',force:true}); if(charFold&&charFold!==NOF){ c.folder=charFold; Chars.save(c); } charOpen=c.id; paneSettings(); },'ghost'));
   /* 골라서 폴더로: 카드를 눌러 고른 뒤 한꺼번에 옮긴다 */
   if(charPick){
-    const pb=el('div','row cpick');
-    pb.appendChild(el('span','cpick-n',charPick.size+'명 고름'));
+    const pb=el('div','row fpick');
+    pb.appendChild(el('span','fpick-n',charPick.size+'명 고름'));
     const FL2=charFolders();
     if(charPickTo==null||(charPickTo&&FL2.indexOf(charPickTo)<0)) charPickTo=charFold&&charFold!==NOF?charFold:(FL2[0]||NEWF);
-    pb.appendChild(el('span','cpick-to','→'));
+    pb.appendChild(el('span','fpick-to','→'));
     const fs=UI.select(folderOpts(),charPickTo,async v=>{
       if(v===NEWF){ const n=await newCharFolder(); if(n) charPickTo=n; paneSettings(); return; }
       charPickTo=v; }); fs.classList.add('c-fsel'); pb.appendChild(fs);
-    pb.appendChild(UI.btn('옮기기',async()=>{ if(!charPick.size){ toast('옮길 프로필을 눌러 고르세요','warn'); return; }
+    const pbb=el('div','fpick-b'); pb.appendChild(pbb);
+    pbb.appendChild(UI.btn('옮기기',async()=>{ if(!charPick.size){ toast('옮길 프로필을 눌러 고르세요','warn'); return; }
       const n=charPick.size, to=charPickTo; if(!(await setCharFolder(Array.from(charPick),to))) return;
-      charPick=null; charPickTo=null; paneSettings(); toast(n+'명을 ‘'+(to||'폴더 없음')+'’ 으로 옮겼습니다'); },'pri sm'));
-    pb.appendChild(UI.btn('그만',()=>{ charPick=null; charPickTo=null; paneSettings(); },'ghost sm'));
+      charPick=null; charPickTo=null; paneSettings(); toast(n+'명을 ‘'+(to||'폴더 없음')+'’ 으로 옮겼습니다'); },'primary sm'));
+    pbb.appendChild(UI.btn('그만',()=>{ charPick=null; charPickTo=null; paneSettings(); },'ghost sm'));
     lsc.after(pb);
   }else if(Chars.list().length>1) add.appendChild(UI.btn('골라서 폴더로',()=>{ charPick=new Set(); charPickTo=null; charOpen=null; paneSettings(); },'ghost'));
   const names=parseFor(S.doc).names.filter(n=>!Chars.find(n));
