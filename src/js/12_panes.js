@@ -1916,7 +1916,7 @@ function paneSettings(){
     const shp=UI.seg([['','기본'],['circle','●'],['round','▢'],['square','■']],c.shape||'',v=>{ c.shape=v; Chars.save(c); scheduleRender(); paneSettings(); });
     shp.title='프사 모양 (테마대로 · 동그라미 · 둥근 네모 · 네모)'; shp.classList.add('shape-seg');
     r.appendChild(el('span','sp'));
-    r.appendChild(UI.color(c.color&&TINTS.indexOf(c.color)<0?c.color:'',v=>{ c.color=v; Chars.save(c); scheduleRender(); },{allowEmpty:true}));
+    r.appendChild(UI.color(c.color&&TINTS.indexOf(c.color)<0?c.color:'',v=>{ c.color=v; Chars.save(c); scheduleRender(); },{allowEmpty:true,top:()=>c.avatar&&Assets.url(c.avatar)?{label:'프사 색',colors:()=>imagePalette(Assets.url(c.avatar),10)}:null}));
     mid.appendChild(r);
     /* ‘모양’ 자리: 다른 이름 그대로 사용 (기본 켬) — 글에 다른 이름으로 나와도 그 이름 그대로, 프사 · 색만 이 프로필 */
     const r2=el('div','row wrap');

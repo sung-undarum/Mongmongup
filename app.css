@@ -1,4 +1,4 @@
-/* 먼백업 — 빌드 1.13.46-02205e77 */
+/* 먼백업 — 빌드 1.13.47-66e5d9a3 */
 /* ══════════════════════════════════════════════════════════
    먼백업 — 앱 화면: 연회색 바탕 · 반투명 레일 · 12px 라운드.
    용지(발췌 이미지)는 render.css 가 따로 그린다.
@@ -264,6 +264,7 @@ html.dark .seg button.on{background:rgba(255,255,255,.16)}
 .cp-hex{flex:1;height:28px;border:0;border-radius:7px;background:var(--fill);text-align:center;font-size:12px;font-variant-numeric:tabular-nums;text-transform:lowercase;min-width:0}
 .cp-eye{width:28px;height:28px;border-radius:7px;background:var(--fill);display:flex;align-items:center;justify-content:center;flex:0 0 28px}
 .cp-eye svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.cp-top{margin:0 0 9px}
 .cp-lbl{font-size:10px;color:var(--label);margin:8px 0 4px;font-weight:650;letter-spacing:.03em}
 .cp-picks{display:grid;grid-template-columns:repeat(10,1fr);gap:3px}
 .cp-picks button{aspect-ratio:1;border-radius:4px;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.16)}

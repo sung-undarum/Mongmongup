@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.46-02205e77 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.47-66e5d9a3 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.46-02205e77';
+const VERSION='1.13.47-66e5d9a3';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -2688,7 +2688,7 @@ const Picker={
   build:function(){
     if(this.el) return this.el;
     const p=el('div','cpick'); p.hidden=true;
-    p.innerHTML='<div class="cp-sv"><div class="cp-dot"></div></div>'+
+    p.innerHTML='<div class="cp-top" hidden></div><div class="cp-sv"><div class="cp-dot"></div></div>'+
       '<div class="cp-bar cp-hue"><div class="cp-dot"></div></div>'+
       '<div class="cp-bar cp-alpha"><i></i><div class="cp-dot"></div></div>'+
       '<div class="cp-row"><span class="cp-prev"><i></i></span><input class="cp-hex" spellcheck="false" maxlength="9" inputmode="text">'+
@@ -2739,13 +2739,13 @@ const Picker={
     on(document,'keydown',e=>{ if(e.key==='Escape'&&!p.hidden) self.close(); });
     return p;
   },
-  /* opts: {value, alpha, onInput(hex), anchor, extra:[colors]} */
+  /* opts: {value, alpha, onInput(hex), anchor, extra:[colors], top:{label, colors:[..]|()=>Promise}} */
   open:function(opts){
     const p=this.build();
     const c=parseColor(opts.value||'#000000');
     this.st=Object.assign(rgbToHsv(c.r,c.g,c.b),{a:opts.alpha?c.a:1,alpha:!!opts.alpha,fn:opts.onInput,anchor:opts.anchor,start:opts.value,onClose:opts.onClose||null});   /* onClose: 닫을 때 (골라 닫은 색으로 칠하기 등) */
     $('.cp-alpha',p).hidden=!opts.alpha;
-    const sw=$('.cp-sw',p); sw.innerHTML='';
+    let sw=$('.cp-sw',p); sw.innerHTML='';
     const self=this;
     function row(lbl,list){
       if(!list||!list.length) return;
@@ -2758,6 +2758,14 @@ const Picker={
       });
       sw.appendChild(g);
     }
+    /* 맨 위 추천 한 줄 (프사 색 등) — 늦게 와도 그 자리에 */
+    const tp=$('.cp-top',p); tp.innerHTML=''; tp.hidden=true;
+    if(opts.top){ const tk=this.topTk=(this.topTk||0)+1;
+      Promise.resolve(typeof opts.top.colors==='function'?opts.top.colors():opts.top.colors).then(function(L){
+        if(tk!==self.topTk||!L||!L.length) return;
+        const keep=sw; tp.hidden=false; sw=tp; row(opts.top.label||'추천',L.slice(0,10)); sw=keep;
+        $('.cp-lbl',tp).style.marginTop='0'; if(!p.hidden) self.place(opts.anchor);
+      }).catch(function(){}); }
     const ex=(opts.extra||[]).filter((v,i,a)=>v&&a.indexOf(v)===i);
     row('지금 테마',ex);
     row('최근',this.recent);
@@ -2797,6 +2805,26 @@ const Picker={
   }
 };
 try{ Picker.recent=JSON.parse(localStorage.getItem('mm.recentColors')||'[]'); }catch(e){}
+
+/* 그림의 많이 나온 색: 투명 픽셀은 빼고, 비슷한 색(관용도)은 한 무리로 — 많은 차례 */
+async function imagePalette(url,n){
+  if(!url) return [];
+  const im=await loadImage(url), S=64, k=Math.min(1,S/Math.max(im.naturalWidth||S,im.naturalHeight||S));
+  const w=Math.max(1,Math.round((im.naturalWidth||S)*k)), h=Math.max(1,Math.round((im.naturalHeight||S)*k));
+  const c=document.createElement('canvas'); c.width=w; c.height=h; const x=c.getContext('2d',{willReadFrequently:true}); x.imageSmoothingEnabled=false; x.drawImage(im,0,0,w,h);   /* 줄일 때 섞인 경계색이 끼지 않게 */
+  const d=x.getImageData(0,0,w,h).data, B={};
+  let tot=0;
+  for(let i=0;i<d.length;i+=4){ if(d[i+3]<160) continue; tot++;
+    const key=(d[i]>>3)+','+(d[i+1]>>3)+','+(d[i+2]>>3), b=B[key]||(B[key]={n:0,r:0,g:0,b:0}); b.n++; b.r+=d[i]; b.g+=d[i+1]; b.b+=d[i+2]; }
+  const T=26*26, C=[];
+  Object.keys(B).map(q=>B[q]).sort((a,b)=>b.n-a.n).forEach(function(b){
+    const r=b.r/b.n, g=b.g/b.n, bl=b.b/b.n;
+    const m=C.find(o=>{ const dr=o.r/o.n-r, dg=o.g/o.n-g, db=o.b/o.n-bl; return dr*dr*.3+dg*dg*.59+db*db*.11<T; });
+    if(m){ m.n+=b.n; m.r+=b.r; m.g+=b.g; m.b+=b.b; } else C.push({n:b.n,r:b.r,g:b.g,b:b.b});
+  });
+  const hx=v=>('0'+Math.round(v).toString(16)).slice(-2);
+  return C.sort((a,b)=>b.n-a.n).filter(o=>o.n>=Math.max(2,tot*.01)).slice(0,n||10).map(o=>('#'+hx(o.r/o.n)+hx(o.g/o.n)+hx(o.b/o.n)).toUpperCase());
+}
 
 /* ============================================================
    RENDER — 문서 + 테마 → .mm-page 들
@@ -4649,7 +4677,7 @@ const UI={
     const hex=el('input','hex'); hex.spellcheck=false; hex.maxLength=9; if(o.ph) hex.placeholder=o.ph;   /* 비우면 자동 */
     function show(v){ $('i',dot).style.background=v||'transparent'; if(document.activeElement!==hex) hex.value=v||''; }
     show(val);
-    on(dot,'click',function(){ Picker.open({value:val||'#000000',alpha:o.alpha,anchor:dot,extra:o.extra?o.extra():[],onInput:function(v){ val=v; show(v); fn(v); }}); });
+    on(dot,'click',function(){ Picker.open({value:val||'#000000',alpha:o.alpha,anchor:dot,extra:o.extra?o.extra():[],top:o.top?o.top():null,onInput:function(v){ val=v; show(v); fn(v); }}); });
     on(hex,'change',function(){ if(!hex.value.trim()&&o.allowEmpty){ val=''; show(''); fn(''); return; } const c=parseColor(hex.value); val=toHex(c,o.alpha); show(val); fn(val); });
     w.appendChild(dot); w.appendChild(hex);
     return w;
@@ -6655,7 +6683,7 @@ function openProfile(name,raw){
   body.appendChild(UI.fld('이름',UI.text(d.name,v=>{ d.name=v.trim()||name; paint(); },{live:true})));
   body.appendChild(UI.fld('다른 이름',UI.text(d.aliases.join(', '),v=>{ d.aliases=v.split(/[,，]/).map(x=>x.trim()).filter(Boolean); },{ph:'쉼표로 — 이 이름들도 같은 프로필',live:true})));
   body.appendChild(UI.fld('다른 이름 그대로 사용',UI.toggle(d.keepAlias,v=>{ d.keepAlias=v; }),{hint:'켜면 글에 다른 이름으로 나와도 그 이름 그대로(프사 · 색만 이 프로필), 끄면 프로필 이름으로'}));
-  body.appendChild(UI.fld('이름 색',UI.color(d.color,v=>{ d.color=v; paint(); },{allowEmpty:true}),{hint:'비우면 차분한 회색'}));
+  body.appendChild(UI.fld('이름 색',UI.color(d.color,v=>{ d.color=v; paint(); },{allowEmpty:true,top:()=>d.avatar&&Assets.url(d.avatar)?{label:'프사 색',colors:()=>imagePalette(Assets.url(d.avatar),10)}:null}),{hint:'비우면 차분한 회색'}));
   body.appendChild(UI.fld('프사 모양',UI.seg([['','테마대로'],['circle','동그라미'],['round','둥근 네모'],['square','네모']],d.shape,v=>{ d.shape=v; paint(); }),{stack:true}));
   body.appendChild(UI.fld('역할',UI.seg([['char','캐릭터'],['user','나']],d.role,v=>{ d.role=v; })));
   { const fb=el('button','fv-tg'+(d.fav?' on':''),'<b>★</b><span>'+(d.fav?'즐겨찾기':'즐겨찾기에 넣기')+'</span>'); fb.setAttribute('aria-pressed',d.fav);
@@ -9393,7 +9421,7 @@ function paneSettings(){
     const shp=UI.seg([['','기본'],['circle','●'],['round','▢'],['square','■']],c.shape||'',v=>{ c.shape=v; Chars.save(c); scheduleRender(); paneSettings(); });
     shp.title='프사 모양 (테마대로 · 동그라미 · 둥근 네모 · 네모)'; shp.classList.add('shape-seg');
     r.appendChild(el('span','sp'));
-    r.appendChild(UI.color(c.color&&TINTS.indexOf(c.color)<0?c.color:'',v=>{ c.color=v; Chars.save(c); scheduleRender(); },{allowEmpty:true}));
+    r.appendChild(UI.color(c.color&&TINTS.indexOf(c.color)<0?c.color:'',v=>{ c.color=v; Chars.save(c); scheduleRender(); },{allowEmpty:true,top:()=>c.avatar&&Assets.url(c.avatar)?{label:'프사 색',colors:()=>imagePalette(Assets.url(c.avatar),10)}:null}));
     mid.appendChild(r);
     /* ‘모양’ 자리: 다른 이름 그대로 사용 (기본 켬) — 글에 다른 이름으로 나와도 그 이름 그대로, 프사 · 색만 이 프로필 */
     const r2=el('div','row wrap');
