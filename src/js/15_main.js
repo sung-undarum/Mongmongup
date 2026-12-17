@@ -544,6 +544,9 @@ window.MM={
         if(s.av){ try{ av=await this.thumb(s.av,40); }catch(e){ av=''; } }
         out.chips.push({name:s.name,color:s.color,av:av,missing:!!s.missing,me:!!s.me,ini:initials(s.name)});
       }
+      /* 라벨의 프로필 목록(폴더별): 이름 · 색 · 폴더 — 프사는 빼서 가볍게 */
+      out.folders=charFolders();
+      out.profs=Chars.list().filter(c=>c.name).map(c=>({name:c.name,folder:c.folder||'',color:c.color||tintFor(c.name),ini:initials(c.name),fav:!!c.fav}));
     }
     return out;
   },

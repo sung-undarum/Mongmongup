@@ -129,6 +129,7 @@
       '.lab{font-size:11px;color:#a1a1aa;font-weight:600;margin:0 2px 0 4px;white-space:nowrap}' +
       '.chip{height:24px;padding:0 9px;border-radius:99px;background:rgba(255,255,255,.1);font-size:11.5px;font-weight:600}.chip:hover{background:rgba(255,255,255,.2)}' +
       '.chip.on{background:rgba(10,132,255,.28);box-shadow:inset 0 0 0 1.5px #0a84ff}.chip b{color:#ffd43b;font-weight:700}' +
+      '.pml{max-height:300px}.pmh .fi{width:12px;color:#8e8e93;font-size:10px}.pmi{padding-left:14px;gap:6px}.pmi i{width:16px;height:16px;border-radius:99px;flex:0 0 16px;display:grid;place-items:center;font-style:normal;font-size:8px;color:#fff}.pmi b{margin-left:4px;font-size:10px}.pme{padding:4px 14px;font-size:11px}' +
       '.who{height:24px;padding:0 9px 0 3px;border-radius:99px;background:rgba(255,255,255,.1);font-size:11.5px;font-weight:600;gap:5px}.who:hover{background:rgba(255,255,255,.2)}' +
       '.who img,.who i{width:18px;height:18px;border-radius:99px;flex:0 0 18px;object-fit:cover;display:grid;place-items:center;font-style:normal;font-size:9px;color:#fff}' +
       '.who.miss i{box-shadow:inset 0 0 0 1.2px rgba(255,255,255,.55);background:transparent!important;color:#c7c7cc}' +
@@ -421,6 +422,32 @@
     m.style.left = Math.round(ar.left - br.left) + 'px';
     m.style.top = Math.round(ar.bottom + 4 + mh > innerHeight - 6 ? ar.top - br.top - mh - 4 : ar.bottom - br.top + 4) + 'px';   /* 아래 자리가 없으면 위로 */
   }
+  /* 프로필 목록: 폴더 머리를 누르면 그 폴더 프로필이 펼쳐진다 (폴더가 없으면 바로 전부) */
+  let pmOpen = null;
+  function profMenu(a, A) {
+    let m = box.querySelector('.ddl'); if (m) { m.remove(); if (m.classList.contains('pml')) return; }
+    m = el2('div', 'ddl pml');
+    const P = A.profs || [], F = (A.folders || []).slice();
+    if (P.some(p => !p.folder) && F.length) F.push('');
+    const item = p => { const o = btn('', () => { m.remove(); send('edit', { theme: themeSel, prof: p.name }); }, 'ddo pmi');
+      o.innerHTML = '<i style="background:' + esc(p.color || '#636366') + '">' + esc(p.ini || '') + '</i>' + esc(p.name) + (p.fav ? '<b>★</b>' : ''); o.title = p.name + ' · 눌러서 프로필 고치기'; m.appendChild(o); };
+    const draw = () => {
+      m.innerHTML = '';
+      if (!F.length) { P.forEach(item); return; }
+      F.forEach(f => {
+        const L = P.filter(p => p.folder === f), open = pmOpen === f;
+        const h = btn('', () => { pmOpen = open ? null : f; draw(); }, 'ddo pmh' + (open ? ' on' : ''));
+        h.innerHTML = '<span class="fi">' + (open ? '▾' : '▸') + '</span>' + esc(f || '폴더 없음') + '<small>' + L.length + '</small>';
+        m.appendChild(h);
+        if (open) { L.forEach(item); if (!L.length) m.appendChild(el2('span', 'dim2 pme', '비어 있음')); }
+      });
+    };
+    draw();
+    box.appendChild(m);
+    const br = box.getBoundingClientRect(), ar = a.getBoundingClientRect(), mh = Math.min(300, m.offsetHeight);
+    m.style.left = Math.round(Math.min(ar.left - br.left, Math.max(0, br.width - m.offsetWidth))) + 'px';
+    m.style.top = Math.round(ar.bottom + 4 + mh > innerHeight - 6 ? ar.top - br.top - mh - 4 : ar.bottom - br.top + 4) + 'px';
+  }
   async function loadProfiles(r) {
     const seq = ++profSeq;
     let clip = clipNow || capture();
@@ -432,6 +459,13 @@
     if (seq !== profSeq || !r.isConnected) return;
     r.lastChild.remove();
     const chips = (a && a.chips) || [];
+    /* 프로필 목록(폴더별) — 누르면 그 프로필 고치기 */
+    if (a && a.profs && a.profs.length) {
+      const pm = btn('', () => profMenu(pm, a), 'chip dd pmb');
+      pm.innerHTML = '<span class="nm">' + ((a.folders || []).length ? '폴더' : '프로필') + '</span><i class="cv">▼</i>';
+      pm.title = '프로필 목록' + ((a.folders || []).length ? ' (폴더별)' : '') + ' — 눌러서 고치기';
+      r.appendChild(pm);
+    }
     if (!chips.length) { r.appendChild(el2('span', 'dim2', a && a.error ? '읽지 못했습니다' : '글에서 찾은 화자가 없습니다')); return; }
     chips.slice(0, 8).forEach(c => {
       const miss = a.avatar && c.missing;
