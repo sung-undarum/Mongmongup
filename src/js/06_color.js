@@ -239,7 +239,7 @@ async function imagePalette(url,n){
   let tot=0;
   for(let i=0;i<d.length;i+=4){ if(d[i+3]<160) continue; tot++;
     const key=(d[i]>>3)+','+(d[i+1]>>3)+','+(d[i+2]>>3), b=B[key]||(B[key]={n:0,r:0,g:0,b:0}); b.n++; b.r+=d[i]; b.g+=d[i+1]; b.b+=d[i+2]; }
-  const T=26*26, C=[];
+  const T=15*15, C=[];   /* 관용도: 밝기 가중 거리 15 안쪽만 한 무리 */
   Object.keys(B).map(q=>B[q]).sort((a,b)=>b.n-a.n).forEach(function(b){
     const r=b.r/b.n, g=b.g/b.n, bl=b.b/b.n;
     const m=C.find(o=>{ const dr=o.r/o.n-r, dg=o.g/o.n-g, db=o.b/o.n-bl; return dr*dr*.3+dg*dg*.59+db*db*.11<T; });
