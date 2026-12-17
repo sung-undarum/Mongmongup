@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.53-ce6b37d9 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.54-8a8b9ebf (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.53-ce6b37d9';
+const VERSION='1.13.54-8a8b9ebf';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -6666,7 +6666,7 @@ function openProfile(name,raw,po){
   const fx=UI.btn('사진 고치기',async()=>{ const u=Assets.url(d.avatarSrc)||Assets.url(d.avatar); if(!u) return;
     const r=await Crop.open(u,avCropOpts(d,d.shape||th.sp.shape,(d.name||'캐릭터')+' 프로필 사진 고치기')); if(!r) return;
     const nid=await Assets.add(r.data,{w:r.w,h:r.h}); avSwap(d,d.avatar,nid,Assets.url(d.avatarSrc)?r.crop:null); paint(); },'ghost');
-  const rm=UI.btn('사진 빼기',()=>{ avDel(d,d.avatar); paint(); },'ghost');
+  const rm=UI.btn('사진 빼기',async()=>{ const a=d.avatar; if(!a||!(await Modal.confirm('프사 지우기',(d.name||'이 캐릭터')+'의 이 프사를 지울까요?','지우기'))) return; avDel(d,a); paint(); },'ghost');
   btns.appendChild(ch); btns.appendChild(fx); btns.appendChild(rm);
   top.appendChild(av); top.appendChild(btns); body.appendChild(top);
   /* 프사 모음: 여러 장 올려 두고 원하는 것을 눌러 쓰기 */
@@ -9260,7 +9260,7 @@ function avGallery(o,opt){
       on(d,'click',async e=>{ e.stopPropagation();
         const v=await Modal.choice('프사 설정',linked?'이 프사는 방에 연결돼 있습니다.':'',[{t:'프사 연결 설정',d:'방 링크 · 채팅 제목 · 방제로 이 프사를 쓸 방 정하기',v:'link'}].concat(canDel?[{t:'지우기',d:'목록에서만 빠지고, 다른 곳에 쓴 사진은 그대로',v:'del'}]:[]));
         if(v==='link') avRoomEdit(o,x,opt.changed);
-        else if(v==='del'){ avDel(o,x.a); opt.changed&&opt.changed(); } });
+        else if(v==='del'){ if(!(await Modal.confirm('프사 지우기',(o.name||'이 캐릭터')+'의 이 프사를 지울까요?','지우기'))) return; avDel(o,x.a); opt.changed&&opt.changed(); } });
       b.appendChild(d); }
     if(avRules(x)) b.classList.add('linked');
     w.appendChild(b);

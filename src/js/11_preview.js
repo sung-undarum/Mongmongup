@@ -1350,7 +1350,7 @@ function openProfile(name,raw,po){
   const fx=UI.btn('사진 고치기',async()=>{ const u=Assets.url(d.avatarSrc)||Assets.url(d.avatar); if(!u) return;
     const r=await Crop.open(u,avCropOpts(d,d.shape||th.sp.shape,(d.name||'캐릭터')+' 프로필 사진 고치기')); if(!r) return;
     const nid=await Assets.add(r.data,{w:r.w,h:r.h}); avSwap(d,d.avatar,nid,Assets.url(d.avatarSrc)?r.crop:null); paint(); },'ghost');
-  const rm=UI.btn('사진 빼기',()=>{ avDel(d,d.avatar); paint(); },'ghost');
+  const rm=UI.btn('사진 빼기',async()=>{ const a=d.avatar; if(!a||!(await Modal.confirm('프사 지우기',(d.name||'이 캐릭터')+'의 이 프사를 지울까요?','지우기'))) return; avDel(d,a); paint(); },'ghost');
   btns.appendChild(ch); btns.appendChild(fx); btns.appendChild(rm);
   top.appendChild(av); top.appendChild(btns); body.appendChild(top);
   /* 프사 모음: 여러 장 올려 두고 원하는 것을 눌러 쓰기 */

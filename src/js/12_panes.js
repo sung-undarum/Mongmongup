@@ -1744,7 +1744,7 @@ function avGallery(o,opt){
       on(d,'click',async e=>{ e.stopPropagation();
         const v=await Modal.choice('프사 설정',linked?'이 프사는 방에 연결돼 있습니다.':'',[{t:'프사 연결 설정',d:'방 링크 · 채팅 제목 · 방제로 이 프사를 쓸 방 정하기',v:'link'}].concat(canDel?[{t:'지우기',d:'목록에서만 빠지고, 다른 곳에 쓴 사진은 그대로',v:'del'}]:[]));
         if(v==='link') avRoomEdit(o,x,opt.changed);
-        else if(v==='del'){ avDel(o,x.a); opt.changed&&opt.changed(); } });
+        else if(v==='del'){ if(!(await Modal.confirm('프사 지우기',(o.name||'이 캐릭터')+'의 이 프사를 지울까요?','지우기'))) return; avDel(o,x.a); opt.changed&&opt.changed(); } });
       b.appendChild(d); }
     if(avRules(x)) b.classList.add('linked');
     w.appendChild(b);
