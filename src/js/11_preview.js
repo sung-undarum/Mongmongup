@@ -1358,7 +1358,7 @@ function openProfile(name,raw,po){
   /* 발췌기로 넘겨받은 글(방이 붙은 글): 방에 연결된 프사 말고 다른 프사를 이 글에서만 쓰기 — 저장하면 doc.avPick */
   let pick=c&&S.doc.avPick&&S.doc.avPick[c.id]||'';
   if(c&&!fromSet&&S.doc.room&&avList(c).length>1){
-    const roomAv=avFor(c,{room:S.doc.room});
+    const roomAv=avFor(c,{room:S.doc.room,theme:S.doc.theme});
     const pw=el('div','avg avp');
     const drawP=function(){
       pw.innerHTML='';

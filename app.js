@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.59-4f9ddb66 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.60-06aab617 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.59-4f9ddb66';
+const VERSION='1.13.60-06aab617';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -6718,7 +6718,7 @@ function openProfile(name,raw,po){
   /* 발췌기로 넘겨받은 글(방이 붙은 글): 방에 연결된 프사 말고 다른 프사를 이 글에서만 쓰기 — 저장하면 doc.avPick */
   let pick=c&&S.doc.avPick&&S.doc.avPick[c.id]||'';
   if(c&&!fromSet&&S.doc.room&&avList(c).length>1){
-    const roomAv=avFor(c,{room:S.doc.room});
+    const roomAv=avFor(c,{room:S.doc.room,theme:S.doc.theme});
     const pw=el('div','avg avp');
     const drawP=function(){
       pw.innerHTML='';
@@ -9239,26 +9239,38 @@ function avList(o){
   if(o.avatar&&Assets.url(o.avatar)&&!L.some(x=>x.a===o.avatar)) L.unshift({a:o.avatar,s:o.avatarSrc||''});
   return L;
 }
-/* ── 프사 방 연결: 프사마다 x.r={link:[방 링크], chat:[채팅 제목에 든 말], room:[방제에 든 말]}.
-   앱 · 확장이 넘긴 글에는 그 방(doc.room={url, chat, room})이 붙는다 — 맞는 규칙이 있는 프사를 그 글에서 쓴다.
-   방 링크가 가장 세고, 그다음 방제 · 채팅 제목. 아무것도 안 맞으면 지금 쓰는 프사(o.avatar) ── */
+/* ── 프사 연결: 프사마다 x.r={theme:[테마 id], link:[방 링크], room:[방제에 든 말], chat:[채팅 제목에 든 말]}.
+   글의 테마(doc.theme)와, 앱 · 확장이 넘긴 글의 방(doc.room={url, chat, room})에 맞는 프사를 그 글에서 쓴다.
+   여러 장이 맞으면 우선순위(avOrder: 기본 테마 > 링크 > 방제 > 채팅 제목)가 앞선 쪽. 아무것도 안 맞으면 지금 쓰는 프사(o.avatar) ── */
+const AV_KEYS=['theme','link','room','chat'], AV_LABEL={theme:'테마',link:'링크',room:'방제',chat:'채팅 제목'};
+function avOrder(){
+  const s=String((typeof Settings!=='undefined'&&Settings.avOrder)||'').split(',').filter(k=>AV_KEYS.indexOf(k)>=0);
+  AV_KEYS.forEach(k=>{ if(s.indexOf(k)<0) s.push(k); });
+  return s;
+}
 function avRules(x){
   const r=x&&x.r; if(!r||typeof r!=='object') return null;
   const L=k=>(Array.isArray(r[k])?r[k]:[]).map(v=>String(v||'').trim()).filter(Boolean).slice(0,40);
-  const o={link:L('link'),chat:L('chat'),room:L('room')};
-  return o.link.length||o.chat.length||o.room.length?o:null;
+  const o={theme:L('theme'),link:L('link'),chat:L('chat'),room:L('room'),all:!!r.all};
+  return o.theme.length||o.link.length||o.chat.length||o.room.length?o:null;
 }
 function roomLinkNorm(u){ return String(u||'').trim().toLowerCase().replace(/^[a-z][a-z0-9+.-]*:\/\//,'').replace(/^www\./,'').replace(/[?#].*$/,'').replace(/\/+$/,''); }
 function roomWordNorm(s){ return String(s||'').toLowerCase().replace(/\s+/g,''); }
-function avRoomRank(x,room){
-  const r=avRules(x); if(!r||!room) return 0;
+function avRoomRank(x,room,theme){
+  const r=avRules(x); if(!r) return 0;
+  room=room||{};
   const u=roomLinkNorm(room.url);
-  if(u&&r.link.some(v=>{ const k=roomLinkNorm(v); if(!k) return false; if(u===k||u.indexOf(k+'/')===0) return true;
-    const id=(/[0-9a-z_-]{16,}$/i.exec(k)||[])[0]; return !!(id&&u.split('/').indexOf(id)>=0); })) return 3;
   const hit=(t,L)=>{ const T=roomWordNorm(t); return !!T&&L.some(w=>{ const k=roomWordNorm(w); return k&&T.indexOf(k)>=0; }); };
-  if(hit(room.room,r.room)) return 2;
-  if(hit(room.chat,r.chat)) return 1;
-  return 0;
+  const m={
+    theme:!!theme&&r.theme.indexOf(theme)>=0,
+    link:!!u&&r.link.some(v=>{ const k=roomLinkNorm(v); if(!k) return false; if(u===k||u.indexOf(k+'/')===0) return true;
+      const id=(/[0-9a-z_-]{16,}$/i.exec(k)||[])[0]; return !!(id&&u.split('/').indexOf(id)>=0); }),
+    room:hit(room.room,r.room), chat:hit(room.chat,r.chat)};
+  /* '모두 맞으면': 적어 둔 조건이 다 맞아야 */
+  if(r.all&&!AV_KEYS.filter(k=>r[k].length).every(k=>m[k])) return 0;
+  const O=avOrder(); let v=0;
+  O.forEach((k,i)=>{ if(m[k]) v+=1<<(O.length-1-i); });   /* 앞선 조건이 맞은 쪽이 이긴다 (같으면 다음 조건으로) */
+  return v;
 }
 /* 이 글(doc)에서 이 프로필이 쓸 프사 에셋 */
 function avFor(c,doc){
@@ -9266,40 +9278,64 @@ function avFor(c,doc){
   /* 이 글에서 직접 고른 프사가 있으면 그것 (방 연결보다 먼저) */
   const pk=doc&&doc.avPick&&c.id?doc.avPick[c.id]:'';
   if(pk&&avList(c).some(x=>x.a===pk)) return pk;
-  const room=doc&&doc.room;
-  if(room&&(room.url||room.chat||room.room)){
+  const room=doc&&doc.room, theme=doc&&doc.theme;
+  if(theme||(room&&(room.url||room.chat||room.room))){
     let best=null,bs=0;
-    avList(c).forEach(x=>{ const v=avRoomRank(x,room); if(v>bs){ bs=v; best=x; } });
+    avList(c).forEach(x=>{ const v=avRoomRank(x,room,theme); if(v>bs){ bs=v; best=x; } });
     if(best) return best.a;
   }
   return c.avatar||'';
 }
-/* 프사 연결 설정 창: 방 링크 · 채팅 제목 · 방제. 지금 글이 넘겨받은 방이면 그 값을 한 번에 넣는 단추 */
+/* 프사 연결 설정 창: 테마 · 방 링크 · 방제 · 채팅 제목 — 우선순위 순서대로. 넘겨받은 방이면 '지금 방' 단추로 바로 넣기 */
 function avRoomEdit(o,x,changed){
-  const r=avRules(x)||{link:[],chat:[],room:[]};
-  const room=(typeof S!=='undefined'&&S.doc&&S.doc.room)||null;
+  const r=avRules(x)||{theme:[],link:[],chat:[],room:[]};
+  const room=(typeof S!=='undefined'&&S.doc&&S.doc.room)||null, curTh=typeof S!=='undefined'&&S.doc?S.doc.theme:'';
+  let order=avOrder();
   const body=el('div','avr');
   const head=el('div','avr-h'); head.innerHTML='<img alt="" src="'+Assets.url(x.a)+'">';
-  head.appendChild(el('p','hint','넘겨받은 글의 방이 아래 중 하나에 맞으면, 그 글에서는 '+esc(o.name||'이 프로필')+' 프사로 이 사진을 씁니다. 한 줄에 하나씩 적어요.'));
+  head.appendChild(el('p','hint','맞는 글에서는 이 사진을 씁니다.'));
   body.appendChild(head);
-  const area=(k,label,ph,cur,hint)=>{
-    const t=UI.text(r[k].join('\n'),()=>{},{area:true,rows:2,ph:ph});
+  /* 조건을 두 가지 이상 적으면: 하나라도 / 모두 */
+  let mode=r.all?'and':'or';
+  const mw=UI.fld('조건',UI.seg([['or','하나라도 맞으면'],['and','모두 맞으면']],mode,v=>{ mode=v; }));
+  body.appendChild(mw);
+  /* 우선순위: 눌러서 한 칸 앞으로 */
+  const ow=el('div','avr-o'); ow.appendChild(el('b',null,'우선순위'));
+  const oc=el('div','chips'); ow.appendChild(oc); body.appendChild(ow);
+  const fw=el('div','avr-fs'); body.appendChild(fw);
+  const F={};
+  /* 테마: 칩으로 켜고 끄기 */
+  { const sel=new Set(r.theme); const w=el('div','avr-f'); w.appendChild(el('b',null,'테마'));
+    const cs=el('div','chips avr-th');
+    Themes.all().forEach(t=>{ const b=el('button','chip'+(sel.has(t.id)?' on':''),esc(t.name)); b.title=t.id===curTh?'지금 테마':'';
+      on(b,'click',()=>{ if(sel.has(t.id)) sel.delete(t.id); else sel.add(t.id); b.classList.toggle('on',sel.has(t.id)); }); cs.appendChild(b); });
+    w.appendChild(cs); F.theme={w:w,get:()=>Array.from(sel)}; }
+  const area=(k,label,ph,cur)=>{
+    const t=UI.text(r[k].join('\n'),()=>{},{area:true,rows:1,ph:ph});
     const w=el('div','avr-f'); w.appendChild(el('b',null,label)); w.appendChild(t);
     if(cur){ const b=UI.btn('지금 방: '+esc(String(cur).slice(0,40)),()=>{ const L=t.value.split('\n').map(v=>v.trim()).filter(Boolean); if(L.indexOf(cur)<0) L.push(cur); t.value=L.join('\n'); },'ghost sm'); b.classList.add('avr-cur'); w.appendChild(b); }
-    if(hint) w.appendChild(el('small','hint',hint));
-    body.appendChild(w); return t;
+    F[k]={w:w,get:()=>t.value.split(/\n/).map(v=>v.trim()).filter(Boolean)};
   };
-  const tl=area('link','방 링크','https://… (방 주소)',room&&room.url,'뷰어의 「이 방 링크 복사」 로 딸 수 있어요. 같은 방이면 주소 뒤쪽이 달라도 맞습니다.');
-  const tr=area('room','방제에 든 말','내가 정한 채팅방 이름의 일부',room&&room.room,'');
-  const tc=area('chat','채팅 제목에 든 말','제작자가 올린 작품 · 캐릭터 이름의 일부',room&&room.chat,'');
-  if(!room) body.appendChild(el('small','hint','앱 · 확장에서 넘겨받은 글을 열어 두면 지금 방의 링크 · 제목을 바로 넣는 단추가 생깁니다.'));
-  Modal.open({title:'프사 연결 설정',body:body,cls:'small',buttons:[{t:'취소'},{t:'저장',pri:true,fn:()=>{
-    const sp=t=>t.value.split(/\n/).map(v=>v.trim()).filter(Boolean);
-    const nr={link:sp(tl),chat:sp(tc),room:sp(tr)};
+  area('link','방 링크','「이 방 링크 복사」로 복사한 주소',room&&room.url);
+  area('room','방제','방제에 든 말',room&&room.room);
+  area('chat','채팅 제목','채팅 제목에 든 말',room&&room.chat);
+  const draw=()=>{
+    oc.innerHTML='';
+    order.forEach((k,i)=>{ const b=el('button','chip',(i+1)+'. '+AV_LABEL[k]); b.title=i?'눌러서 앞으로':'';
+      on(b,'click',()=>{ if(!i) return; order.splice(i,1); order.splice(i-1,0,k); draw(); }); oc.appendChild(b); });
+    order.forEach(k=>fw.appendChild(F[k].w));
+  };
+  draw();
+  const kinds=()=>AV_KEYS.filter(k=>F[k].get().length).length;
+  const syncM=()=>{ mw.hidden=kinds()<2; };
+  on(body,'input',syncM); on(body,'click',()=>setTimeout(syncM,0)); syncM();
+  Modal.open({title:'프사 연결',body:body,cls:'small',buttons:[{t:'취소'},{t:'저장',pri:true,fn:()=>{
+    const nr={}; AV_KEYS.forEach(k=>{ nr[k]=F[k].get(); }); if(mode==='and'&&kinds()>=2) nr.all=true;
+    if(order.join(',')!==avOrder().join(',')) Set_.set('avOrder',order.join(','));
     const L=avList(o); const y=L.find(v=>v.a===x.a); if(!y) return;
-    if(nr.link.length||nr.chat.length||nr.room.length) y.r=nr; else delete y.r;
-    o.avatars=L; changed&&changed();
-    toast(y.r?'이 프사를 방에 연결했습니다':'방 연결을 풀었습니다');
+    if(AV_KEYS.some(k=>nr[k].length)) y.r=nr; else delete y.r;
+    o.avatars=L; changed&&changed(); if(typeof scheduleRender==='function') scheduleRender();
+    toast(y.r?'프사를 연결했습니다':'연결을 풀었습니다');
   }}]});
 }
 function avAdd(o,a,s,k){ const L=avList(o); if(!L.some(x=>x.a===a)) L.push(k?{a:a,s:s||'',k:k}:{a:a,s:s||''}); o.avatars=L; o.avatar=a; o.avatarSrc=s||''; }
@@ -9323,9 +9359,9 @@ function avGallery(o,opt){
     on(b,'click',e=>{ if(e.target.closest('.x')) return; if(x.a===o.avatar) return; avUse(o,x.a); opt.changed&&opt.changed(); });
     /* 설정(톱니): 프사 연결 설정 · 지우기 — 방에 연결된 프사는 톱니에 점 */
     { const canDel=L.length>1||opt.allowEmpty, linked=!!avRules(x);
-      const d=el('span','x avg-set'+(linked?' on':''),ico('gear',11)); d.title=linked?'프사 설정 — 방에 연결됨':'프사 설정'; d.setAttribute('aria-label',d.title); d.setAttribute('role','button');
+      const d=el('span','x avg-set'+(linked?' on':''),ico('gear',11)); d.title=linked?'프사 설정 — 연결됨':'프사 설정'; d.setAttribute('aria-label',d.title); d.setAttribute('role','button');
       on(d,'click',async e=>{ e.stopPropagation();
-        const v=await Modal.choice('프사 설정',linked?'이 프사는 방에 연결돼 있습니다.':'',[{t:'프사 연결 설정',d:'방 링크 · 채팅 제목 · 방제로 이 프사를 쓸 방 정하기',v:'link'}].concat(canDel?[{t:'지우기',d:'목록에서만 빠지고, 다른 곳에 쓴 사진은 그대로',v:'del'}]:[]));
+        const v=await Modal.choice('프사 설정',linked?'연결돼 있는 프사예요.':'',[{t:'프사 연결',d:'테마 · 방 링크 · 방제 · 채팅 제목',v:'link'}].concat(canDel?[{t:'지우기',d:'목록에서만 빠지고, 다른 곳에 쓴 사진은 그대로',v:'del'}]:[]));
         if(v==='link') avRoomEdit(o,x,opt.changed);
         else if(v==='del'){ if(!(await Modal.confirm('프사 지우기',(o.name||'이 캐릭터')+'의 이 프사를 지울까요?','지우기'))) return; avDel(o,x.a); opt.changed&&opt.changed(); } });
       b.appendChild(d); }
