@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.60-06aab617 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.61-f53b9699 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.60-06aab617';
+const VERSION='1.13.61-f53b9699';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -6717,13 +6717,13 @@ function openProfile(name,raw,po){
   const galW=el('div','prof-gal'); body.appendChild(galW);
   /* 발췌기로 넘겨받은 글(방이 붙은 글): 방에 연결된 프사 말고 다른 프사를 이 글에서만 쓰기 — 저장하면 doc.avPick */
   let pick=c&&S.doc.avPick&&S.doc.avPick[c.id]||'';
-  if(c&&!fromSet&&S.doc.room&&avList(c).length>1){
+  if(c&&!fromSet&&avList(c).length>1&&(S.doc.room||avList(c).some(x=>{ const r=avRules(x); return !!(r&&r.theme.indexOf(S.doc.theme)>=0); }))){
     const roomAv=avFor(c,{room:S.doc.room,theme:S.doc.theme});
     const pw=el('div','avg avp');
     const drawP=function(){
       pw.innerHTML='';
       const L=avList(d), cur=pick&&L.some(x=>x.a===pick)?pick:'';
-      const au=el('button','chip sm'+(cur?'':' on'),roomAv!==c.avatar?'방 연결대로':'기본대로'); au.title='이 글도 방 연결(없으면 기본 프사)대로';
+      const au=el('button','chip sm'+(cur?'':' on'),roomAv!==c.avatar?'연결대로':'기본대로'); au.title='프사 연결(없으면 기본 프사)대로';
       on(au,'click',()=>{ pick=''; drawP(); }); pw.appendChild(au);
       L.forEach(function(x){
         const b=el('button','avg-it'+(x.a===cur?' on':'')); b.title=x.a===roomAv?'방에 연결된 프사':'이 글에서 이 프사 쓰기'; b.setAttribute('aria-label',b.title);
@@ -6732,7 +6732,7 @@ function openProfile(name,raw,po){
       });
     };
     drawP();
-    body.appendChild(UI.fld('이 글 프사',pw,{stack:true,hint:'넘겨받은 방과 상관없이 이 글에서만 고른 프사를 씁니다'}));
+    body.appendChild(UI.fld('이 글 프사',pw,{stack:true,hint:'연결과 상관없이 이 글에서만 고른 프사를 씁니다'}));
   }
   /* 새 이름이면: 기존 프로필과 연동 — 검색해서 고른 프로필의 다른 이름으로 (프사 · 색은 그 프로필, 이름은 그대로) */
   let M=null;
