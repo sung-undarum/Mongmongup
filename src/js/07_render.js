@@ -298,6 +298,9 @@ function photoPal(doc,th,pi){
 }
 /* 글자가 글상자 바탕에 묻히지 않게: 직접 고른 글자 색이 아니고 진한 글상자 위에서 대비가 3 아래면 밝은/어두운 글자로 */
 function autoTone(doc,th,pi){
+  return bubTone(doc,autoTone1(doc,th,pi),pi);
+}
+function autoTone1(doc,th,pi){
   const out=autoTone0(doc,th,pi), F=out.box.fill||{};
   if(((Themes.ov[th.id]||{}).text||{}).color) return out;
   if(!F.on||+F.op<.5||!/^#[0-9a-f]{6}$/i.test(F.color||'')||!/^#[0-9a-f]{6}$/i.test(out.text.color||'')) return out;
@@ -305,6 +308,47 @@ function autoTone(doc,th,pi){
   if(cr>=3) return out;
   const o=out===th?merge(th,{}):out, dk=lb<.42;
   o.text.color=dk?'#eef2f4':'#1b1f22'; o.dlg.color=dk?'#ffffff':'#0f1214'; o.nar.color=dk?mix(F.color,'#ffffff',.86):mix(F.color,'#000000',.74);
+  return o;
+}
+/* 말풍선을 켠 테마: 대사는 말풍선 색에, 지문 · 이름은 그 밑 바탕(글상자 · 오버레이 · 사진 · 바탕색)에 따로 맞춘다.
+   (말풍선은 밝고 사진은 어두우면 — 한 글자색으로는 어느 한쪽이 안 읽힌다)
+   직접 고른 색은 거의 안 보일 때(대비 1.8 미만)만 바꾼다 */
+const HEX6=/^#[0-9a-f]{6}/i;
+function underTone(doc,th,pi){
+  const F=th.box.fill||{};
+  if(F.on&&+F.op>=.5&&HEX6.test(F.color||'')) return F.color.slice(0,7);
+  if(th.bg.type==='photo'){
+    let avg=null;
+    try{ const B=bgSource(doc,th,pi), W=th.page.w||1080, H=th.page.h>0?th.page.h:Math.round(W*1.25); const t=B.src?Photo.tone(B.src,W,H,B.o):null; avg=t&&t.avg; }catch(e){ avg=null; }
+    if(!avg) avg=th.sample&&HEX6.test(th.sample.a||'')&&HEX6.test(th.sample.b||'')?mix(th.sample.a,th.sample.b,.5):null;
+    if(!avg) return null;
+    const O=th.ovl||{};
+    if(O.on&&O.mode==='full'&&HEX6.test(O.color||'')) avg=mix(avg,O.color.slice(0,7),clamp(O.op==null?.3:+O.op,0,1));
+    return avg;
+  }
+  const pg=pageBgColor(th);
+  return HEX6.test(pg||'')?pg.slice(0,7):null;
+}
+function bubTone(doc,th,pi){
+  const D=th.dlg||{};
+  if(!D.bub||!HEX6.test(D.bubBg||'')) return th;
+  const bb=D.bubBg.slice(0,7), ba=D.bubBg.length>=9?parseInt(D.bubBg.slice(7,9),16)/255:1;
+  if(ba<.6) return th;   /* 비치는 말풍선은 바탕을 따른다 */
+  const ov=Themes.ov[th.id]||{}, own=k=>!!((ov[k]||{}).color);
+  const ok=(fg,bg,mine)=>{ try{ return !HEX6.test(fg||'')||contrast(fg.slice(0,7),bg)>=(mine?1.8:3); }catch(e){ return true; } };
+  const o=merge(th,{});
+  /* 대사: 말풍선 위 */
+  const dc=th.dlg.color||th.text.color;
+  o.dlg.color=ok(dc,bb,own('dlg')||(!th.dlg.color&&own('text')))?dc:lum(bb)<.42?'#ffffff':'#0f1214';
+  /* 지문 · 이름 · 나머지 글: 바탕 위 */
+  const U=underTone(doc,th,pi);
+  if(U){
+    const dk=lum(U)<.42;
+    if(!ok(th.text.color,U,own('text'))) o.text.color=dk?'#eef2f4':'#1b1f22';
+    const nc=th.nar.color||th.text.color, NB=th.layout==='ooc'&&th.nar.box!==false&&HEX6.test(th.nar.boxBg||'')?th.nar.boxBg.slice(0,7):U, ndk=lum(NB)<.42;
+    if(!ok(nc,NB,own('nar')||(!th.nar.color&&own('text')))) o.nar.color=ndk?mix(NB,'#ffffff',.86):mix(NB,'#000000',.74);
+    else if(!th.nar.color) o.nar.color=o.text.color;
+  }
   return o;
 }
 function autoTone0(doc,th,pi){

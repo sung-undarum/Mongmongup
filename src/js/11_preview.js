@@ -1321,6 +1321,36 @@ function toggleAvatar(name){
   change(d=>{ d.noAv=d.noAv||[]; const i=d.noAv.indexOf(name); if(i>=0) d.noAv.splice(i,1); else { d.noAv.push(name); off=true; } });
   toast(off?name+' 프사를 뺐습니다 — 이름을 다시 누르면 돌아옵니다':name+' 프사를 다시 넣었습니다');
 }
+/* 미리보기에서 프사를 누르면: 그 캐릭터 프사 모음에서 이 글에 쓸 프사를 바로 고른다 (doc.avPick — 프로필 기본 프사는 그대로) */
+function avQuick(name){
+  const c=Chars.find(name);
+  if(!c||!avList(c).length){ openProfile(name); return; }
+  const th=TH(), cur=avFor(c,S.doc), picked=!!(S.doc.avPick&&S.doc.avPick[c.id]);
+  const r=({circle:'50%',round:'28%',square:'8px'})[c.shape||th.sp.shape]||'50%';
+  let M=null;
+  const use=a=>{ change(dd=>{ dd.avPick=Object.assign({},dd.avPick); if(a) dd.avPick[c.id]=a; else delete dd.avPick[c.id]; dd.noAv=(dd.noAv||[]).filter(x=>x!==name&&x!==c.name); }); scheduleRender(); if(M) M.close(); };
+  const body=el('div','avq-w');
+  const g=el('div','avq');
+  avList(c).forEach(function(x){
+    const b=el('button','avq-it'+(x.a===cur?' on':'')); b.title=x.a===cur?'지금 쓰는 프사':'이 프사로'; b.setAttribute('aria-label',b.title);
+    b.innerHTML='<img alt="" src="'+Assets.url(x.a)+'">'; $('img',b).style.borderRadius=r;
+    on(b,'click',()=>use(x.a)); g.appendChild(b);
+  });
+  const add=el('button','avq-it add','＋'); add.title='새 사진 올려서 쓰기'; add.setAttribute('aria-label',add.title); add.style.borderRadius=r;
+  on(add,'click',async()=>{ let src='',k=null;
+    const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,title:(c.name||'캐릭터')+' 프로필 사진',prof:true,guide:avGuide(c.shape||th.sp.shape),onSource:(s,kk)=>{ src=s; k=kk; }});
+    if(!id) return;
+    const L=avList(c); if(!L.some(x=>x.a===id)) L.push(k?{a:id,s:src||'',k:k}:{a:id,s:src||''}); c.avatars=L; if(!c.avatar){ c.avatar=id; c.avatarSrc=src||''; }
+    await Chars.save(c); PCache.k=''; refreshPanes(['settings']); use(id); });
+  g.appendChild(add); body.appendChild(g);
+  const acts=el('div','chips avq-a');
+  if(picked){ const b=el('button','chip',S.doc.room?'방 연결대로':'기본 프사대로'); on(b,'click',()=>use('')); acts.appendChild(b); }
+  { const b=el('button','chip','이 글에서 프사 빼기'); on(b,'click',()=>{ if(M) M.close(); toggleAvatar(name); }); acts.appendChild(b); }
+  { const b=el('button','chip','프로필 열기'); on(b,'click',()=>{ if(M) M.close(); openProfile(name); }); acts.appendChild(b); }
+  body.appendChild(acts);
+  body.appendChild(el('div','hint','이 글에서만 바뀝니다. 이름을 누르면 프사 빼기 · 길게 누르면 프로필.'));
+  M=Modal.open({title:(c.name||name)+' 프사',body:body,cls:'small',buttons:[{t:'닫기'}]});
+}
 /* 프로필: 이름에 붙는 색 · 사진 (캐릭터 목록에 저장 — 설정 → 캐릭터에서도 고침) */
 function openProfile(name,raw,po){
   raw=raw||name; po=po||{};
@@ -1942,8 +1972,8 @@ function wireStage(){
     const wh=e.target.closest('[data-who]'); if(!wh||!Preview.page.contains(wh)) return;
     if(Date.now()-holdWho<900) return;
     const sel=getSelection(); if(sel&&!sel.isCollapsed) return;
-    const name=wh.getAttribute('data-who');
-    clearTimeout(whoTap); whoTap=setTimeout(()=>toggleAvatar(name),e.detail>1?0:260);
+    const name=wh.getAttribute('data-who'), isAv=wh.classList.contains('mm-av');
+    clearTimeout(whoTap); whoTap=setTimeout(()=>isAv?avQuick(name):toggleAvatar(name),e.detail>1?0:260);
     if(e.detail>1) clearTimeout(whoTap);
   });
   /* 말풍선 · 웹소설 꼴: 대사(말풍선)를 누르면 모아보기(이어지는 같은 사람 대사는 프로필 한 번) ↔ 따로보기(대사마다 프로필)

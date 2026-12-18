@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.56-11ae0048 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.57-25794807 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.56-11ae0048';
+const VERSION='1.13.57-25794807';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -3129,6 +3129,9 @@ function photoPal(doc,th,pi){
 }
 /* 글자가 글상자 바탕에 묻히지 않게: 직접 고른 글자 색이 아니고 진한 글상자 위에서 대비가 3 아래면 밝은/어두운 글자로 */
 function autoTone(doc,th,pi){
+  return bubTone(doc,autoTone1(doc,th,pi),pi);
+}
+function autoTone1(doc,th,pi){
   const out=autoTone0(doc,th,pi), F=out.box.fill||{};
   if(((Themes.ov[th.id]||{}).text||{}).color) return out;
   if(!F.on||+F.op<.5||!/^#[0-9a-f]{6}$/i.test(F.color||'')||!/^#[0-9a-f]{6}$/i.test(out.text.color||'')) return out;
@@ -3136,6 +3139,47 @@ function autoTone(doc,th,pi){
   if(cr>=3) return out;
   const o=out===th?merge(th,{}):out, dk=lb<.42;
   o.text.color=dk?'#eef2f4':'#1b1f22'; o.dlg.color=dk?'#ffffff':'#0f1214'; o.nar.color=dk?mix(F.color,'#ffffff',.86):mix(F.color,'#000000',.74);
+  return o;
+}
+/* 말풍선을 켠 테마: 대사는 말풍선 색에, 지문 · 이름은 그 밑 바탕(글상자 · 오버레이 · 사진 · 바탕색)에 따로 맞춘다.
+   (말풍선은 밝고 사진은 어두우면 — 한 글자색으로는 어느 한쪽이 안 읽힌다)
+   직접 고른 색은 거의 안 보일 때(대비 1.8 미만)만 바꾼다 */
+const HEX6=/^#[0-9a-f]{6}/i;
+function underTone(doc,th,pi){
+  const F=th.box.fill||{};
+  if(F.on&&+F.op>=.5&&HEX6.test(F.color||'')) return F.color.slice(0,7);
+  if(th.bg.type==='photo'){
+    let avg=null;
+    try{ const B=bgSource(doc,th,pi), W=th.page.w||1080, H=th.page.h>0?th.page.h:Math.round(W*1.25); const t=B.src?Photo.tone(B.src,W,H,B.o):null; avg=t&&t.avg; }catch(e){ avg=null; }
+    if(!avg) avg=th.sample&&HEX6.test(th.sample.a||'')&&HEX6.test(th.sample.b||'')?mix(th.sample.a,th.sample.b,.5):null;
+    if(!avg) return null;
+    const O=th.ovl||{};
+    if(O.on&&O.mode==='full'&&HEX6.test(O.color||'')) avg=mix(avg,O.color.slice(0,7),clamp(O.op==null?.3:+O.op,0,1));
+    return avg;
+  }
+  const pg=pageBgColor(th);
+  return HEX6.test(pg||'')?pg.slice(0,7):null;
+}
+function bubTone(doc,th,pi){
+  const D=th.dlg||{};
+  if(!D.bub||!HEX6.test(D.bubBg||'')) return th;
+  const bb=D.bubBg.slice(0,7), ba=D.bubBg.length>=9?parseInt(D.bubBg.slice(7,9),16)/255:1;
+  if(ba<.6) return th;   /* 비치는 말풍선은 바탕을 따른다 */
+  const ov=Themes.ov[th.id]||{}, own=k=>!!((ov[k]||{}).color);
+  const ok=(fg,bg,mine)=>{ try{ return !HEX6.test(fg||'')||contrast(fg.slice(0,7),bg)>=(mine?1.8:3); }catch(e){ return true; } };
+  const o=merge(th,{});
+  /* 대사: 말풍선 위 */
+  const dc=th.dlg.color||th.text.color;
+  o.dlg.color=ok(dc,bb,own('dlg')||(!th.dlg.color&&own('text')))?dc:lum(bb)<.42?'#ffffff':'#0f1214';
+  /* 지문 · 이름 · 나머지 글: 바탕 위 */
+  const U=underTone(doc,th,pi);
+  if(U){
+    const dk=lum(U)<.42;
+    if(!ok(th.text.color,U,own('text'))) o.text.color=dk?'#eef2f4':'#1b1f22';
+    const nc=th.nar.color||th.text.color, NB=th.layout==='ooc'&&th.nar.box!==false&&HEX6.test(th.nar.boxBg||'')?th.nar.boxBg.slice(0,7):U, ndk=lum(NB)<.42;
+    if(!ok(nc,NB,own('nar')||(!th.nar.color&&own('text')))) o.nar.color=ndk?mix(NB,'#ffffff',.86):mix(NB,'#000000',.74);
+    else if(!th.nar.color) o.nar.color=o.text.color;
+  }
   return o;
 }
 function autoTone0(doc,th,pi){
@@ -6637,6 +6681,36 @@ function toggleAvatar(name){
   change(d=>{ d.noAv=d.noAv||[]; const i=d.noAv.indexOf(name); if(i>=0) d.noAv.splice(i,1); else { d.noAv.push(name); off=true; } });
   toast(off?name+' 프사를 뺐습니다 — 이름을 다시 누르면 돌아옵니다':name+' 프사를 다시 넣었습니다');
 }
+/* 미리보기에서 프사를 누르면: 그 캐릭터 프사 모음에서 이 글에 쓸 프사를 바로 고른다 (doc.avPick — 프로필 기본 프사는 그대로) */
+function avQuick(name){
+  const c=Chars.find(name);
+  if(!c||!avList(c).length){ openProfile(name); return; }
+  const th=TH(), cur=avFor(c,S.doc), picked=!!(S.doc.avPick&&S.doc.avPick[c.id]);
+  const r=({circle:'50%',round:'28%',square:'8px'})[c.shape||th.sp.shape]||'50%';
+  let M=null;
+  const use=a=>{ change(dd=>{ dd.avPick=Object.assign({},dd.avPick); if(a) dd.avPick[c.id]=a; else delete dd.avPick[c.id]; dd.noAv=(dd.noAv||[]).filter(x=>x!==name&&x!==c.name); }); scheduleRender(); if(M) M.close(); };
+  const body=el('div','avq-w');
+  const g=el('div','avq');
+  avList(c).forEach(function(x){
+    const b=el('button','avq-it'+(x.a===cur?' on':'')); b.title=x.a===cur?'지금 쓰는 프사':'이 프사로'; b.setAttribute('aria-label',b.title);
+    b.innerHTML='<img alt="" src="'+Assets.url(x.a)+'">'; $('img',b).style.borderRadius=r;
+    on(b,'click',()=>use(x.a)); g.appendChild(b);
+  });
+  const add=el('button','avq-it add','＋'); add.title='새 사진 올려서 쓰기'; add.setAttribute('aria-label',add.title); add.style.borderRadius=r;
+  on(add,'click',async()=>{ let src='',k=null;
+    const id=await PhotoPick.open({kind:'photos',crop:'always',aspect:1,maxSide:512,title:(c.name||'캐릭터')+' 프로필 사진',prof:true,guide:avGuide(c.shape||th.sp.shape),onSource:(s,kk)=>{ src=s; k=kk; }});
+    if(!id) return;
+    const L=avList(c); if(!L.some(x=>x.a===id)) L.push(k?{a:id,s:src||'',k:k}:{a:id,s:src||''}); c.avatars=L; if(!c.avatar){ c.avatar=id; c.avatarSrc=src||''; }
+    await Chars.save(c); PCache.k=''; refreshPanes(['settings']); use(id); });
+  g.appendChild(add); body.appendChild(g);
+  const acts=el('div','chips avq-a');
+  if(picked){ const b=el('button','chip',S.doc.room?'방 연결대로':'기본 프사대로'); on(b,'click',()=>use('')); acts.appendChild(b); }
+  { const b=el('button','chip','이 글에서 프사 빼기'); on(b,'click',()=>{ if(M) M.close(); toggleAvatar(name); }); acts.appendChild(b); }
+  { const b=el('button','chip','프로필 열기'); on(b,'click',()=>{ if(M) M.close(); openProfile(name); }); acts.appendChild(b); }
+  body.appendChild(acts);
+  body.appendChild(el('div','hint','이 글에서만 바뀝니다. 이름을 누르면 프사 빼기 · 길게 누르면 프로필.'));
+  M=Modal.open({title:(c.name||name)+' 프사',body:body,cls:'small',buttons:[{t:'닫기'}]});
+}
 /* 프로필: 이름에 붙는 색 · 사진 (캐릭터 목록에 저장 — 설정 → 캐릭터에서도 고침) */
 function openProfile(name,raw,po){
   raw=raw||name; po=po||{};
@@ -7258,8 +7332,8 @@ function wireStage(){
     const wh=e.target.closest('[data-who]'); if(!wh||!Preview.page.contains(wh)) return;
     if(Date.now()-holdWho<900) return;
     const sel=getSelection(); if(sel&&!sel.isCollapsed) return;
-    const name=wh.getAttribute('data-who');
-    clearTimeout(whoTap); whoTap=setTimeout(()=>toggleAvatar(name),e.detail>1?0:260);
+    const name=wh.getAttribute('data-who'), isAv=wh.classList.contains('mm-av');
+    clearTimeout(whoTap); whoTap=setTimeout(()=>isAv?avQuick(name):toggleAvatar(name),e.detail>1?0:260);
     if(e.detail>1) clearTimeout(whoTap);
   });
   /* 말풍선 · 웹소설 꼴: 대사(말풍선)를 누르면 모아보기(이어지는 같은 사람 대사는 프로필 한 번) ↔ 따로보기(대사마다 프로필)
