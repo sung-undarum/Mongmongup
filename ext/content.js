@@ -2458,7 +2458,8 @@
      새로 그려진 메시지는 MutationObserver 로(타이머 없이) 이어서 칠한다. 사이트(host)마다 chrome.storage.local 'viewer' 에 기억 */
   const VW_BASE = 'https://sung-undarum.github.io/Mongmongup/';
   const VW0 = { font: '', size: 100, wt: 0, bold: 0 };
-  let VW = Object.assign({}, VW0), vwObs = null, vwRaf = 0, vwPend = new Set(), vwFonts = null, vwFaces = {};
+  let VW = Object.assign({}, VW0), vwObs = null, vwRaf = 0, vwPend = new Set(), vwFonts = null, vwFaces = {}, vwFontsHooked = false;
+  const vwMidC = {}, vwFam = { body: '', strong: '' }, vwBase = { body: 400 };
   const vwHost = () => String(location.hostname || '').replace(/^www\./, '');
   const vwOn = () => !!(VW.font || VW.size !== 100 || VW.wt || VW.bold);
   const vwOpen = () => !!(box && !box.hidden && box.querySelector('.vw-r'));
@@ -2528,9 +2529,55 @@
       out.push(o + A + '[data-mm-fz],' + o + A + ' [data-mm-fz]{font-size:calc(var(--mm-fz) * ' + k + ')!important}');
       out.push(o + A + '[data-mm-lh],' + o + A + ' [data-mm-lh]{line-height:calc(var(--mm-lh) * ' + k + ')!important}');
     }
-    if (VW.wt) out.push(o + A + ',' + o + A + ' *:not(b):not(strong):not(svg):not(svg *){font-weight:' + VW.wt + '!important}');
-    if (VW.bold) out.push(o + A + ' :is(b,strong),' + o + A + ' :is(b,strong) *{font-weight:' + VW.bold + '!important}');
+    /* 굵기 · 굵은 글: 글꼴에 그 굵기 꼴이 진짜 있으면 font-weight, 없으면(보통 · 굵게 둘뿐 · 먼백업 묶음 글꼴은 한 꼴) 가까운 아래 꼴 + 나머지는 글자 테두리
+       — 티팟(pretendard 한 꼴 · 나눔고딕 400/700/800 · 리디바탕 400)에서 슬라이더가 안 먹던 것 (뷰어앱 v12 와 같은 셈: 100 당 0.025em) */
+    const se = n => (Math.max(0, n) / 100 * 0.025).toFixed(4) + 'em';
+    let bodyD = 0;
+    if (VW.wt) {
+      const b = vwBase.body || 400;
+      if (VW.wt <= b || vwMid(vwFam.body)) out.push(o + A + ',' + o + A + ' *:not(b):not(strong):not(svg):not(svg *){font-weight:' + VW.wt + '!important}');
+      else { bodyD = VW.wt - b; out.push(o + A + ',' + o + A + ' *:not(b):not(strong):not(svg):not(svg *){font-weight:' + b + '!important;-webkit-text-stroke-width:' + se(bodyD) + '!important}'); }
+    }
+    const S = o + A + ' :is(b,strong),' + o + A + ' :is(b,strong) *';
+    if (VW.bold) {
+      if (vwMid(vwFam.strong)) out.push(S + '{font-weight:' + VW.bold + '!important' + (bodyD ? ';-webkit-text-stroke-width:' + se(bodyD) + '!important' : '') + '}');
+      else { const b = VW.bold >= 700 ? 700 : 400; out.push(S + '{font-weight:' + b + '!important;-webkit-text-stroke-width:' + se(bodyD + VW.bold - b) + '!important}'); }
+    } else if (bodyD) out.push(S + '{-webkit-text-stroke-width:' + se(bodyD) + '!important}');
     return out.join('\n');
+  }
+  /* 글꼴에 중간 굵기가 진짜 있는지 — 캔버스 글 폭으로(굵기마다 꼴이 다르면 폭이 다르다). 글꼴을 다 받은 뒤의 값만 기억 */
+  function vwMid(fam) {
+    if (!fam) return true;
+    if (fam in vwMidC) return vwMidC[fam];
+    let res = true;
+    try {
+      const c = document.createElement('canvas').getContext('2d');
+      const w = wt => { c.font = wt + ' 40px ' + fam; return c.measureText('가나다라마 굵은 글 Bold WWW 0123').width; };
+      res = Math.abs(w(800) - w(700)) > 0.25 || Math.abs(w(500) - w(400)) > 0.25;
+    } catch (e) { }
+    try { if (!document.fonts || document.fonts.status === 'loaded') vwMidC[fam] = res; } catch (e) { }
+    return res;
+  }
+  /* 지금 채팅 글의 글꼴(본문 · 굵은 글)과 본문 굵기 — 그 굵기 꼴들을 먼저 받아 둔다 */
+  async function vwFamRead() {
+    let ms = []; try { ms = msgNodes(); } catch (e) { }
+    const H = document.documentElement; H.classList.add('mm-vw-off');
+    let body = null, strong = null;
+    for (const n of ms) {
+      if (!strong) strong = n.querySelector('b,strong');
+      if (!body) { const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT); let t; while ((t = w.nextNode())) { const p = t.parentElement; if (t.nodeValue.trim() && p && !p.closest('b,strong')) { body = p; break; } } }
+      if (body && strong) break;
+    }
+    const cs = body ? getComputedStyle(body) : null;
+    vwBase.body = cs ? (parseInt(cs.fontWeight, 10) || 400) : 400;
+    const f = VW.font && (vwFonts || []).find(x => x.key === VW.font);
+    vwFam.body = f ? '"' + f.family + '"' : (cs ? cs.fontFamily : '');
+    vwFam.strong = f ? vwFam.body : (strong ? getComputedStyle(strong).fontFamily : vwFam.body);
+    H.classList.remove('mm-vw-off');
+    if (document.fonts) {
+      const fams = Array.from(new Set([vwFam.body, vwFam.strong].filter(Boolean)));
+      try { await Promise.all(fams.flatMap(fm => [400, 500, 700, 800].map(w => document.fonts.load(w + ' 40px ' + fm, '가나다 Bold').catch(() => null)))); } catch (e) { }
+    }
   }
   /* 글이 든 요소마다 원래 크기 · 줄 높이를 재 둔다 — 잴 때는 배율을 잠깐 끈다(새 글이 이미 키운 부모를 물려받아 두 번 커지지 않게) */
   function vwMeasure(roots) {
@@ -2566,6 +2613,12 @@
     if (VW.font) await vwFontList();
     vwMark();
     vwStyle().textContent = vwCss();
+    if (VW.wt || VW.bold) {
+      await vwFamRead();
+      if (!vwOn()) return;
+      vwStyle().textContent = vwCss();
+      if (!vwFontsHooked && document.fonts) { vwFontsHooked = true; document.fonts.addEventListener('loadingdone', () => { if (vwOn() && (VW.wt || VW.bold) && document.getElementById('mm-vw-style')) vwStyle().textContent = vwCss(); }); }
+    }
     if (!vwObs && document.body) {
       vwObs = new MutationObserver(recs => {
         let any = false;
