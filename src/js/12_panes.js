@@ -1683,6 +1683,9 @@ function avRoomRank(x,room){
 /* 이 글(doc)에서 이 프로필이 쓸 프사 에셋 */
 function avFor(c,doc){
   if(!c) return '';
+  /* 이 글에서 직접 고른 프사가 있으면 그것 (방 연결보다 먼저) */
+  const pk=doc&&doc.avPick&&c.id?doc.avPick[c.id]:'';
+  if(pk&&avList(c).some(x=>x.a===pk)) return pk;
   const room=doc&&doc.room;
   if(room&&(room.url||room.chat||room.room)){
     let best=null,bs=0;

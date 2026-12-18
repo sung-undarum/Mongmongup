@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.55-0ae5854e (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.56-11ae0048 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.55-0ae5854e';
+const VERSION='1.13.56-11ae0048';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -6671,6 +6671,25 @@ function openProfile(name,raw,po){
   top.appendChild(av); top.appendChild(btns); body.appendChild(top);
   /* 프사 모음: 여러 장 올려 두고 원하는 것을 눌러 쓰기 */
   const galW=el('div','prof-gal'); body.appendChild(galW);
+  /* 발췌기로 넘겨받은 글(방이 붙은 글): 방에 연결된 프사 말고 다른 프사를 이 글에서만 쓰기 — 저장하면 doc.avPick */
+  let pick=c&&S.doc.avPick&&S.doc.avPick[c.id]||'';
+  if(c&&!fromSet&&S.doc.room&&avList(c).length>1){
+    const roomAv=avFor(c,{room:S.doc.room});
+    const pw=el('div','avg avp');
+    const drawP=function(){
+      pw.innerHTML='';
+      const L=avList(d), cur=pick&&L.some(x=>x.a===pick)?pick:'';
+      const au=el('button','chip sm'+(cur?'':' on'),roomAv!==c.avatar?'방 연결대로':'기본대로'); au.title='이 글도 방 연결(없으면 기본 프사)대로';
+      on(au,'click',()=>{ pick=''; drawP(); }); pw.appendChild(au);
+      L.forEach(function(x){
+        const b=el('button','avg-it'+(x.a===cur?' on':'')); b.title=x.a===roomAv?'방에 연결된 프사':'이 글에서 이 프사 쓰기'; b.setAttribute('aria-label',b.title);
+        b.innerHTML='<img alt="" src="'+Assets.url(x.a)+'">'; $('img',b).style.borderRadius=({circle:'50%',round:'28%',square:'6px'})[d.shape||th.sp.shape]||'50%';
+        on(b,'click',()=>{ pick=x.a; drawP(); }); pw.appendChild(b);
+      });
+    };
+    drawP();
+    body.appendChild(UI.fld('이 글 프사',pw,{stack:true,hint:'넘겨받은 방과 상관없이 이 글에서만 고른 프사를 씁니다'}));
+  }
   /* 새 이름이면: 기존 프로필과 연동 — 검색해서 고른 프로필의 다른 이름으로 (프사 · 색은 그 프로필, 이름은 그대로) */
   let M=null;
   if(!c&&Chars.list().length){
@@ -6722,11 +6741,12 @@ function openProfile(name,raw,po){
       if(c) Chars.save(rec); else Chars.add(rec);
       if(c&&folder!==(c.folder||'')&&typeof setCharFolder==='function') setCharFolder([c.id],folder).then(()=>refreshPanes(['settings']));
       const was=fromSet?hide:(S.doc.noAv||[]).indexOf(name)>=0;
-      if(!fromSet) change(dd=>{ dd.noAv=(dd.noAv||[]).filter(x=>x!==name&&x!==d.name); if(hide) dd.noAv.push(d.name); });
+      if(!fromSet) change(dd=>{ dd.noAv=(dd.noAv||[]).filter(x=>x!==name&&x!==d.name); if(hide) dd.noAv.push(d.name);
+        if(c&&(pick||(dd.avPick&&dd.avPick[c.id]))){ dd.avPick=Object.assign({},dd.avPick); if(pick) dd.avPick[c.id]=pick; else delete dd.avPick[c.id]; } });
       if(showName!==!!th.sp.name) Themes.setOv(S.doc.theme,'sp.name',showName);
       if(showAv!==!!th.sp.avatar) Themes.setOv(S.doc.theme,'sp.avatar',showAv);
       if(showName!==!!th.sp.name||showAv!==!!th.sp.avatar){ Hist.commit(); refreshPanes(['style']); favBar(); }
-      if(was===hide) scheduleRender();
+      scheduleRender();
       PCache.k=''; refreshPanes(['settings','content']);
       toast(d.name+' 프로필을 저장했습니다');
     }}
@@ -9199,6 +9219,9 @@ function avRoomRank(x,room){
 /* 이 글(doc)에서 이 프로필이 쓸 프사 에셋 */
 function avFor(c,doc){
   if(!c) return '';
+  /* 이 글에서 직접 고른 프사가 있으면 그것 (방 연결보다 먼저) */
+  const pk=doc&&doc.avPick&&c.id?doc.avPick[c.id]:'';
+  if(pk&&avList(c).some(x=>x.a===pk)) return pk;
   const room=doc&&doc.room;
   if(room&&(room.url||room.chat||room.room)){
     let best=null,bs=0;
