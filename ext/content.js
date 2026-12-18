@@ -317,7 +317,7 @@
     }
     top.appendChild(vwGear());   /* 1.13.7 뷰어 설정(✕ 왼쪽) */
     top.appendChild(btn('✕', hide, 'x'));
-    if (!isCrack && !isRofan && (!rule || rule.partial) && !ruleSkip) {   /* 처음 온 채팅 사이트: 응답 나뉨 · 방제 · 이름 받는 법을 알려 달라고 (한 번) — 로판은 규칙이 들어 있다 */
+    if (!isCrack && !isRofan && !isTeapot && (!rule || rule.partial) && !ruleSkip) {   /* 처음 온 채팅 사이트: 응답 나뉨 · 방제 · 이름 받는 법을 알려 달라고 (한 번) — 로판은 규칙이 들어 있다 */
       const o = row('ask');
       o.appendChild(el2('span', 'dim2', rule ? '방제 · 이름 자리도 알려 주면 텍스트 발췌에 알아서 채워요' : '처음 온 사이트예요 — 응답이 어떻게 나뉘는지 · 방제 · 이름 자리를 알려 주면 다음부터 알아서 받아요'));
       o.appendChild(btn('알려 주기', () => teachStart(rule ? 'names' : 'full'), 'chip on'));
@@ -337,12 +337,12 @@
     head.appendChild(el2('span', 'rlab', '범위'));
     let n = 0; try { n = clipNow ? clipNow.text.length : String(getSelection() || '').trim().length; } catch (e) { n = 0; }
     const wh = clipNow && clipNow.whole;
-    head.appendChild(el2('span', 'rsum', (wh ? '대화 전체' + (wh === 'dom' ? ' (불러온 응답' + (isCrack && crackAllErr ? ' · 기록을 못 받음 ' + crackAllErr : '') + ')' : '') + (clipNow.partial ? ' · 일부' : '') : ranged ? '고른 범위' : '드래그한 곳') + (n ? ' · ' + n.toLocaleString() + '자' : '')));
+    head.appendChild(el2('span', 'rsum', (wh ? '대화 전체' + (wh === 'dom' ? ' (불러온 응답' + ((isCrack || isTeapot) && crackAllErr ? ' · 기록을 못 받음 ' + crackAllErr : '') + ')' : '') + (clipNow.partial ? ' · 일부' : '') : ranged ? '고른 범위' : '드래그한 곳') + (n ? ' · ' + n.toLocaleString() + '자' : '')));
     head.appendChild(el2('span', 'sp'));
     if (pinned) { const x = btn('선택 취소', unpin, 'lnk unpin'); x.title = '고른 범위를 풀고 보통 라벨로 (다른 데를 누르면 사라지는)'; head.appendChild(x); }
     const seg = el2('div', 'rseg'); r.appendChild(seg);
     const how = wh ? 'all' : ranged ? rangeKind : '';
-    const all = btn('전체', rangeAll, how === 'all' ? 'on' : ''); all.title = isCrack ? '이 방 대화를 처음부터 끝까지' : '이 화면에 불러온 응답 전부'; seg.appendChild(all);
+    const all = btn('전체', rangeAll, how === 'all' ? 'on' : ''); all.title = isCrack || isTeapot ? '이 방 대화를 처음부터 끝까지' : '이 화면에 불러온 응답 전부'; seg.appendChild(all);
     const a = btn('응답 단위', () => rangeBegin('msg'), how === 'msg' ? 'on' : ''); a.title = '응답 옆 (여기부터) → (여기까지) 로 고르기'; seg.appendChild(a);
     const b = btn('직접 설정', () => rangeBegin('free'), how === 'free' ? 'on' : ''); b.title = '시작 위치 · 끝 위치를 드래그해서 원하는 곳만'; seg.appendChild(b);
   }
@@ -354,7 +354,7 @@
     box.appendChild(el2('div', 'hr2'));
     const r = row('tl');
     const sh = btn('스크린샷', () => openTools('shot'), ''); sh.title = '고른 범위를 사이트 모습 그대로 PNG 로 — 형광펜 · 삭제 · 가리기 · 설정'; sh.insertAdjacentHTML('afterbegin', ICO_CAM); r.appendChild(sh);
-    if (isCrack || isRofan) { const d = btn('선택 범위 삭제', () => openTools('del'), 'dl'); d.insertAdjacentHTML('afterbegin', ICO_DEL); d.title = '고른 범위의 ' + (isRofan ? '응답 턴' : '메시지') + '을 사이트에서 하나씩 지웁니다 (되돌릴 수 없음)'; r.appendChild(d); }
+    if (isCrack || isRofan || isTeapot) { const d = btn('선택 범위 삭제', () => openTools('del'), 'dl'); d.insertAdjacentHTML('afterbegin', ICO_DEL); d.title = isTeapot ? '고른 응답부터 대화 끝까지 티팟에서 지웁니다 (되돌릴 수 없음)' : '고른 범위의 ' + (isRofan ? '응답 턴' : '메시지') + '을 사이트에서 하나씩 지웁니다 (되돌릴 수 없음)'; r.appendChild(d); }
   }
   /* 지금 라벨의 범위(고른 범위 · 끌어 고른 곳) — 화면 차례 조각 */
   function curPieces() {
@@ -370,6 +370,7 @@
       root: () => { ui(); return root; }, host: () => host, ui, btn, esc, hide, clearHL,
       msgNodes, msgOf, spans, posKey, posFind, pageRGB, lookApply, picData,
       isCrack, isRofan, crackRoute, rfTurns, rfIsTrash,
+      isTeapot, tpNodes, tpDelCheck, tpDelFrom,
       title: () => (meta.title || docTitle() || document.title)
     });
     return T;
@@ -513,7 +514,8 @@
       a.appendChild(btn('발췌기로', () => sendText('text')));
     }
     if (isRofan) { const rr = row('dimrow'); rr.appendChild(el2('span', 'dim2', '로판 규칙으로 채웠어요 (1:1)')); }
-    if (!isCrack && !isRofan && rule && !rule.partial) { const rr = row('dimrow'); rr.appendChild(el2('span', 'dim2', '이 사이트 규칙으로 채웠어요')); rr.appendChild(btn('다시 알려 주기', () => teachStart('full'), 'chip')); }
+    if (isTeapot) { const rr = row('dimrow'); rr.appendChild(el2('span', 'dim2', '티팟 규칙으로 채웠어요 (캐릭터 이름은 응답 글에서)')); }
+    if (!isCrack && !isRofan && !isTeapot && rule && !rule.partial) { const rr = row('dimrow'); rr.appendChild(el2('span', 'dim2', '이 사이트 규칙으로 채웠어요')); rr.appendChild(btn('다시 알려 주기', () => teachStart('full'), 'chip')); }
     loadMeta();
   }
   function fillMeta() {
@@ -542,7 +544,7 @@
     if (!base) return null;
     base = await meReady(base);   /* 메시지마다 덩어리의 유저 · 캐릭터도 역할표로 */
     const clip = Object.assign({}, base); delete clip.imgs;
-    const byMsg = rangeNow && (isCrack ? crackHtml(rangeNow, meta.title || base.title) : isRofan ? rofanHtml(Array.isArray(rangeNow) ? rangeNow[0] : rangeNow, meta.title || base.title) : ruleHtml(rangeNow, meta.title || base.title));
+    const byMsg = rangeNow && (isCrack ? crackHtml(rangeNow, meta.title || base.title) : isRofan ? rofanHtml(Array.isArray(rangeNow) ? rangeNow[0] : rangeNow, meta.title || base.title) : isTeapot ? tpHtml(rangeNow, meta.title || base.title) : ruleHtml(rangeNow, meta.title || base.title));
     if (byMsg) clip.html = byMsg;
     clip.title = (meta.title || base.title || '').trim();
     clip.user = (meta.user || '').trim();
@@ -674,6 +676,7 @@
     let meWait = false;
     if (isCrack) { const me = crackMe(rs, text); text = me.text; meWait = me.wait; }
     if (isRofan && rangeNow) { try { const t2 = rofanImgText(Array.isArray(rangeNow) ? rangeNow[0] : rangeNow); if (t2) text = t2; } catch (e) { } }
+    if (isTeapot) { try { const t2 = tpImgText(rs); if (t2) text = t2; } catch (e) { } if (!String(meta.user || '').trim() && tpPickedUser(rs)) meWait = true; }
     /* 고른 곳을 감싼 상자들(누가 보낸 말인지 표시가 붙은)도 껍데기만 함께 */
     let html = '';
     try {
@@ -701,12 +704,14 @@
       const t = n.tagName;
       if (/^(SCRIPT|STYLE|BUTTON|SVG|NOSCRIPT|TEXTAREA|INPUT|MM-MONGMONGUP)$/.test(t)) return;
       if (n.getAttribute && (n.getAttribute('aria-hidden') === 'true' || n.hasAttribute('data-search-ignore'))) return;
+      if (isTeapot && n.matches && n.matches(TP_STRIP.join(','))) return;
       if (t === 'BR') { out += '\n'; return; }
       if (t === 'IMG') { if (pic) out += pic(n); return; }
       const block = /^(P|DIV|LI|H[1-6]|SECTION|ARTICLE|BLOCKQUOTE|TR|PRE|DETAILS|SUMMARY|UL|OL|TABLE)$/.test(t);
       if (block && out && !/\n$/.test(out)) out += '\n';
-      const it = t === 'EM' || t === 'I';
-      const bd = t === 'B' || t === 'STRONG';
+      const has = /\S/.test(n.textContent || '');   /* 빈 기울임 · 굵게는 표시 없이 (** 가 굵게와 헷갈리지 않게) */
+      const it = has && (t === 'EM' || t === 'I' || n.getAttribute('data-capture-role') === 'italic');   /* 티팟 지문은 <em> 이 아니라 span */
+      const bd = has && (t === 'B' || t === 'STRONG');
       if (it) out += '*'; if (bd) out += '**';
       n.childNodes.forEach(walk);
       if (bd) out += '**'; if (it) out += '*';
@@ -714,7 +719,8 @@
     })(root);
     return out;
   }
-  const tidyText = s => String(s).replace(/\*\*\s*\*\*/g, '').replace(/(^|[^*])\*\s*\*(?!\*)/g, '$1').replace(/[ \t]+\n/g, '\n').replace(/\n[ \t]+/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  /* 빈 짝(* * · ** **)만 걷는다 — 붙은 ** 는 굵게, 줄을 건너 *가.*\n*나.* 는 두 지문이라 그대로 */
+  const tidyText = s => String(s).replace(/\*\*[ \t]*\*\*/g, '').replace(/(^|[^*])\*[ \t]+\*(?!\*)/g, '$1').replace(/[ \t]+\n/g, '\n').replace(/\n[ \t]+/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   const clipRs = new WeakMap();   /* 담은 글 → 고른 범위(복제) — 역할 · 이름을 받은 뒤 다시 담을 때 */
   /* 범위 하나에서 응답 상자 n 에 든 부분 */
   function partIn(range, n) {
@@ -766,6 +772,7 @@
   function roomLink() {
     if (isCrack && !crackRoute()) return '';
     if (isRofan && !rfChatId()) return '';
+    if (isTeapot && !tpChatId()) return '';
     try { const u = new URL(location.href); return (u.origin + u.pathname).replace(/\/+$/, ''); } catch (e) { return ''; }
   }
   async function roomOf() {
@@ -774,6 +781,7 @@
     try {
       if (isCrack) { const o = await crackChat(crackRoute()); room = cl(o.title); chat = cl((o.story && o.story.name) || (o.character && o.character.name) || o.appliedCharacterName); }
       else if (isRofan) { const o = await rofanMeta(); room = cl(o.title); chat = cl(o.char); }
+      else if (isTeapot) { const o = await tpMeta(); room = cl(o.title); chat = cl(o.chat); }
       else if (rule && !rule.partial) { const m = ruleMeta(rule); room = cl(m.title); chat = cl(m.char); }
     } catch (e) { }
     /* 직접 고쳐 쓴 방제가 있으면 그것 */
@@ -790,9 +798,9 @@
   }
   async function meReady(clip) { return withRoom(await meReady0(clip)); }
   async function meReady0(clip) {
-    if (!isCrack || !clip || !clip.meWait || clip.meTried) return clip;
+    if (!(isCrack || isTeapot) || !clip || !clip.meWait || clip.meTried) return clip;
     const rs = clipRs.get(clip); if (!rs || !rs.length) return clip;
-    await crackPrepFor(rs);
+    if (isTeapot) await (meta.user || meta.typed.user ? null : waitMax(loadMeta(), 3500)); else await crackPrepFor(rs);
     let c = null; try { c = capture(rs); } catch (e) { c = null; }
     if (!c) return clip;
     c.meTried = true; delete c.meWait;
@@ -860,6 +868,7 @@
      · 메시지 = 턴(휴지통 단추가 하나인 층)의 유저 글(P) · 캐릭터 응답. 첫 인사(휴지통 없음)는 캐릭터
      · 이미지 탭 글: 대사 줄(따옴표로 여는 줄) 앞에 그 사람 이름 「이름 | 」 — 지문은 그대로 */
   const isRofan = /(^|\.)rofan\.ai$/.test(location.hostname);
+  const isTeapot = /(^|\.)teapotchat\.com$/.test(location.hostname);   /* 1.13.55 티팟 — 규칙이 들어 있다(아래 「티팟」) */
   const RF_TRASH_HEAD = 'm14.749-.3469', RF_TRASH_TAIL = 'l4.7725.79';
   function rfIsTrash(b) {
     const l = String(b.getAttribute('aria-label') || b.getAttribute('title') || '').trim();
@@ -1084,6 +1093,176 @@
     for (const t of rfTurns()) for (const p of rfParts(t)) { own.set(p.el, p.owner); nodes.push(p.el); }
     return nodes.length ? blocksHtml(range, title, nodes, n => own.get(n) || 'character', []) : '';
   }
+
+  /* ---------- 티팟(teapotchat.com) — 1.13.55 ----------
+     티팟 뷰어앱과 같은 길(PC 진단 2026-12-18 실측):
+     · 응답 = 사이트가 캡처용으로 단 [data-capture-speaker="user|llm"] 칸(한 턴 = 내 글 칸 + 응답 칸, 문서 순서 = 화면 순서)
+     · 지문 = span[data-capture-role="italic"](<em> 이 아니다) · 대사 = span[data-capture-role="dialog"] · 캐릭터 대사 앞 이름은 글에 **이름 |**
+     · 방제 = 방 정보 chat_name, 채팅 제목 = oc_name, 내 이름 = 방 상태 user_profile.user_name — 사이트가 쓰는 api.teapotchat.com 요청에
+       파이어베이스 로그인 토큰(이 사이트 IndexedDB, 읽기만)을 붙여 받는다. 못 받으면 방 머리 제목(h1)
+     · 대화 전체 = 사이트처럼 메시지를 500개씩 위로(+ 시작 메시지)
+     · 삭제 = 티팟 서버는 「이 메시지부터 끝까지」(delete-from) 만 지운다 → 고른 범위가 대화 끝까지일 때만 */
+  const TP_API = 'https://api.teapotchat.com';
+  function tpChatId() { const m = /^\/chat\/([^/?#]+)/.exec(location.pathname || ''); if (!m || m[1] === 'new') return ''; try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; } }
+  const tpP = id => '/v1/chat/chats/' + encodeURIComponent(id);
+  /* 파이어베이스 로그인 기록 — 읽기만: DB 가 없으면 열지 않고(열면 만들어진다) 연결은 늘 닫는다 · 파이어베이스가 DB 를 바꾸려 하면 비켜 준다 */
+  function tpRecord() {
+    return new Promise(async res => {
+      let done = false, db = null; const fin = v => { if (!done) { done = true; try { db && db.close(); } catch (e) { } res(v); } };
+      try {
+        if (indexedDB.databases) { const l = await indexedDB.databases(); if (!l.some(d => d.name === 'firebaseLocalStorageDb')) return fin(null); }
+        const rq = indexedDB.open('firebaseLocalStorageDb');
+        rq.onupgradeneeded = () => { try { rq.transaction.abort(); } catch (e) { } fin(null); };
+        rq.onerror = () => fin(null); rq.onblocked = () => fin(null);
+        rq.onsuccess = () => {
+          db = rq.result; db.onversionchange = () => { try { db.close(); } catch (e) { } };
+          if (done) { try { db.close(); } catch (e) { } return; }
+          try {
+            const g = db.transaction('firebaseLocalStorage', 'readonly').objectStore('firebaseLocalStorage').getAll();
+            g.onsuccess = () => fin((g.result || []).find(x => x && /^firebase:authUser:/.test(String(x.fbase_key || ''))) || null);
+            g.onerror = () => fin(null);
+          } catch (e) { fin(null); }
+        };
+        setTimeout(() => fin(null), 4000);
+      } catch (e) { fin(null); }
+    });
+  }
+  let tpTok = null;
+  async function tpToken() {
+    if (tpTok && tpTok.exp > Date.now() + 60000) return tpTok.v;
+    const rec = await tpRecord();
+    if (!rec || !rec.value) { const e = new Error('티팟 로그인 정보를 찾지 못했어요'); e.status = 401; throw e; }
+    const st = rec.value.stsTokenManager || {};
+    let v = st.accessToken, exp = st.expirationTime || 0;
+    if (!v || exp < Date.now() + 60000) {   /* 사이트가 곧 새로 받겠지만, 기다리지 않고 같은 방법으로 */
+      const key = (String(rec.fbase_key).match(/^firebase:authUser:([^:]+):/) || [])[1] || '';
+      const r = await fetch('https://securetoken.googleapis.com/v1/token?key=' + encodeURIComponent(key), { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(st.refreshToken || '') });
+      const j = await r.json().catch(() => ({}));
+      if (!j.id_token) { const e = new Error('티팟 로그인 토큰을 새로 받지 못했어요'); e.status = 401; throw e; }
+      v = j.id_token; exp = Date.now() + (+j.expires_in || 3600) * 1000;
+    }
+    tpTok = { v, exp }; return v;
+  }
+  async function tpApi(method, path, query) {
+    let url = TP_API + path;
+    if (query) { const q = new URLSearchParams(); for (const [k, x] of Object.entries(query)) if (x != null && x !== '') q.append(k, String(x)); const s = q.toString(); if (s) url += '?' + s; }
+    const h = { 'X-Request-Id': (crypto.randomUUID && crypto.randomUUID()) || String(Math.random()).slice(2), Authorization: 'Bearer ' + await tpToken() };
+    const r = await fetch(url, { method, headers: h, credentials: 'omit' });
+    const txt = await r.text(); let j = null; try { j = txt ? JSON.parse(txt) : null; } catch (e) { j = null; }
+    if (!r.ok) { if (r.status === 401) tpTok = null; const e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
+    return j;
+  }
+  /* 응답 칸: 사이트의 캡처 표식 그대로 — 바깥 칸만 */
+  function tpNodes() {
+    try { return Array.from(document.querySelectorAll('[data-capture-speaker]')).filter(n => !(n.parentElement && n.parentElement.closest('[data-capture-speaker]'))); } catch (e) { return []; }
+  }
+  const tpOwner = n => n && n.getAttribute && n.getAttribute('data-capture-speaker') === 'user' ? 'user' : 'character';
+  const TP_STRIP = ['.select-none', '[data-capture-ignore]'];   /* 내 글의 「/명령」 딱지 · 사이트가 캡처에서 빼는 것 */
+  const tpHead = () => { try { const h = document.querySelector('header h1[title]'); return cl((h && (h.getAttribute('title') || h.textContent)) || ''); } catch (e) { return ''; } };
+  /* 방제 · 채팅 제목 · 내 이름 · 시작 메시지 — 방마다 한 번(못 받았으면 다음에 다시) */
+  const tpInfo = { id: '', o: null, p: null };
+  function tpMeta() {
+    const id = tpChatId();
+    if (!id) return Promise.resolve({ title: tpHead(), user: '', chat: '', start: '', err: 0 });
+    if (tpInfo.id === id && tpInfo.o) return Promise.resolve(tpInfo.o);
+    if (tpInfo.id === id && tpInfo.p) return tpInfo.p;
+    tpInfo.id = id; tpInfo.o = null;
+    const P = tpP(id);
+    tpInfo.p = (async () => {
+      const o = { title: '', user: '', chat: '', start: '', err: 0 };
+      const bad = e => { o.err = o.err || (e && e.status) || -1; return null; };
+      const [c, s] = await Promise.all([tpApi('GET', P).catch(bad), tpApi('GET', P + '/states').catch(bad)]);
+      if (c) { o.title = cl(c.chat_name); o.chat = cl(c.oc_name || (c.start_setting && c.start_setting.setting_name)); o.start = String((c.start_setting && c.start_setting.start_message) || ''); }
+      const up = s && s.states && s.states.user && s.states.user.user_profile;
+      if (up && up.user_name) o.user = String(up.user_name).trim();
+      if (!o.title) o.title = tpHead();
+      if (tpInfo.id === id) { if (!o.err) tpInfo.o = o; tpInfo.p = null; }
+      return o;
+    })();
+    return tpInfo.p;
+  }
+  /* 이미지 탭 글: 칸마다 끊고(칸끼리 빈 줄) 내 글의 대사 줄에 내 이름 — 지문(*…*) · 괄호 · OOC 는 그대로. 캐릭터 대사는 글에 이름이 있다 */
+  function tpPickedUser(rs) { return tpNodes().some(n => tpOwner(n) === 'user' && rs.some(r => { try { return r.intersectsNode(n); } catch (e) { return false; } })); }
+  function tpImgText(rs) {
+    const who = String(meta.user || '').trim(), out = [];
+    for (const n of tpNodes()) for (const r of rs) {
+      const part = partIn(r, n); if (!part) continue;
+      const d = document.createElement('div'), mp = nlMap(part); d.appendChild(part.cloneContents()); fixNL(d, mp);
+      let s = rfStarBalance(tidyText(fragText(d)));
+      if (!s) continue;
+      if (tpOwner(n) === 'user' && who) s = s.split('\n').map(L => crackLabelMe(L, who)).join('\n');
+      out.push(s);
+    }
+    return out.join('\n\n').trim();
+  }
+  /** 텍스트 탭: 칸(내 글 · 응답)마다 덩어리 */
+  function tpHtml(range, title) {
+    if (!isTeapot || !range) return '';
+    const nodes = tpNodes();
+    return nodes.length ? blocksHtml(range, title, nodes, tpOwner, TP_STRIP) : '';
+  }
+  /* 방의 메시지 전부(사이트와 같은 방식: 500개씩 위로) — 오래된 차례 */
+  async function tpMessages(tell) {
+    const cid = tpChatId(); if (!cid) throw new Error('방 주소가 아니에요');
+    const pages = []; let before = null, n = 0;
+    for (let i = 0; i < 400; i++) {
+      const j = await tpApi('GET', tpP(cid) + '/messages', { limit: 500, before_index: before });
+      const l = (j && j.messages) || []; pages.unshift(l); n += l.length; if (tell) tell(n);
+      if (!j || j.next_before_index == null || !l.length) break;
+      before = j.next_before_index;
+    }
+    return pages.flat().filter(m => m && !m.is_deleted).sort((a, b) => (a.index || 0) - (b.index || 0));
+  }
+  /* 대화 전체(시작 메시지 + 모든 턴의 내 글 · 고른 응답) */
+  async function tpAll(tell) {
+    if (!tpChatId()) return null;
+    const ms = await tpMessages(tell);
+    const o = await tpMeta().catch(() => ({}));
+    const user = (meta.typed.user && meta.user) || o.user || meta.user || '';
+    const fill = s => user ? s.replace(/\{\{\s*user\s*\}\}/gi, user) : s;
+    const md = s => esc(s).replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>').replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+    const T = [], H = [], imgs = [];
+    const add = (raw, owner, key) => {
+      let s = fill(String(raw == null ? '' : raw));
+      if (owner === 'user') s = s.replace(/⟦cmd:[^⟧]*⟧[\s\S]*?⟦\/cmd⟧/g, '');   /* 「/명령」(사이트는 딱지로만 보인다) */
+      const loc = [];
+      s = s.replace(/\{\{\s*img::\s*(https?:\/\/[^}\s]+)\s*\}\}|!\[[^\]]*\]\(\s*(https?:\/\/[^)\s]+)[^)]*\)/g, (m, a, b) => { loc.push(a || b); return '\n\u0001' + (loc.length - 1) + '\u0001\n'; });
+      s = s.replace(/\{\{\s*img::[^}]*\}\}/g, '').replace(/^[^\S\n]*`{3,}[^\n]*$/gm, '');
+      let acc = '';
+      s.split(/\u0001(\d+)\u0001/).forEach((part, j) => { if (j % 2) { if (imgs.length < 30) imgs.push({ src: loc[+part], prev: (T.join('\n\n') + '\n\n' + acc).replace(/\s+/g, ' ').trim().slice(-160) }); } else acc += part; });
+      s = rfStarBalance(acc.replace(/[ \t]+\n/g, '\n').replace(/\n[ \t]+/g, '\n').replace(/\n{3,}/g, '\n\n').trim());
+      if (!s) return;
+      T.push(owner === 'user' && user ? s.split('\n').map(L => crackLabelMe(L, user)).join('\n') : s);
+      H.push('<div class="rofan-block" data-block-id="all-' + key + '-' + owner + '" data-owner="' + owner + '" data-kind="html">' + s.split('\n').filter(l => l.trim()).map(l => '<p>' + md(l) + '</p>').join('') + '</div>');
+    };
+    if (o.start) add(o.start, 'character', 's');
+    ms.forEach((m, i) => {
+      add(m.user_chat, 'user', i);
+      const r = m.selected_response && m.selected_response.response;
+      add(Array.isArray(r) ? r.join('\n') : r, 'character', i);
+    });
+    if (!T.length) throw new Error('기록에 글이 없어요');
+    const title = meta.title || o.title || tpHead() || docTitle() || document.title;
+    const clip = { text: T.join('\n\n'), html: '<main data-rofan-export="chat-all"><h1>' + esc(title) + '</h1>' + H.join('') + '</main>', title, url: location.href, whole: 'api' };
+    if (imgs.length) clip.imgs = imgs;
+    return clip;
+  }
+  /* 선택 범위 삭제(도구가 부른다): 고른 턴 ids(화면 차례)가 대화 끝까지인지 보고, 맞으면 첫 턴부터 끝까지 지운다(사이트 「삭제」 와 같은 요청) */
+  async function tpDelCheck(ids) {
+    const cid = tpChatId(); if (!cid) return { why: '방 화면이 아니에요' };
+    const gen = await tpApi('GET', tpP(cid) + '/generation').catch(() => null);
+    if (gen && /pending|stream|running|detached|generat/i.test(String(gen.status || gen.state || ''))) return { why: '답변을 만드는 중이에요 — 다 나온 뒤에 지워 주세요' };
+    const ms = await tpMessages();
+    const k = ms.findIndex(m => m.id === ids[0]), e = ms.findIndex(m => m.id === ids[ids.length - 1]);
+    if (k < 0 || e < 0) return { why: '고른 응답을 티팟 기록에서 찾지 못했어요(이미 지워졌을 수 있어요) — 페이지를 새로 고쳐 주세요' };
+    if (e !== ms.length - 1) return { why: '티팟은 고른 응답부터 대화 끝까지만 지울 수 있어요 — 마지막 응답까지 골라 주세요 (뒤에 ' + (ms.length - 1 - e) + '개 응답이 더 있어요)' };
+    return { ok: true, n: ms.length - k };
+  }
+  async function tpDelFrom(id) {
+    const cid = tpChatId(); if (!cid) throw new Error('방 화면이 아니에요');
+    await tpApi('POST', tpP(cid) + '/messages/' + encodeURIComponent(id) + '/delete-from');
+    return true;
+  }
   /* 방 열쇠: 경로 + 방을 가리키는 주소 값(id · chat · room …) + #/ 경로 — 방마다 이름이 다르니 방마다 기억한다 */
   function roomKey() {
     try {
@@ -1154,6 +1333,13 @@
         if (o.title) out.title = o.title;
         if (o.user) { out.user = o.user; out.userFrom = 'page'; }
         out.char = o.char || '';           /* 로판은 1:1 — 그 방의 캐릭터 */
+      } catch (e) { }
+    } else if (isTeapot) {
+      try {
+        const o = await tpMeta();
+        if (o.title) out.title = o.title;
+        if (o.user) { out.user = o.user; out.userFrom = 'page'; }
+        else out.userNote = o.err === 401 || o.err === 403 ? '티팟 로그인이 풀려 내 이름을 못 읽었어요 — 페이지를 새로 고친 뒤 다시 긁어 주세요' : o.err ? '티팟 방 정보를 못 받아 내 이름을 못 읽었어요' + (o.err > 0 ? ' (HTTP ' + o.err + ')' : '') + ' — 적어 주면 이 방에 기억해요' : '이 방에 고른 페르소나 이름이 없어요 — 적어 주면 이 방에 기억해요';
       } catch (e) { }
     } else if (rule) {
       const m = ruleMeta(rule);
@@ -1231,6 +1417,7 @@
     let ns = [];
     if (isCrack) ns = crackNodes();
     else if (isRofan) { for (const t of rfTurns()) for (const p of rfParts(t)) ns.push(p.el); }   /* 로판: 유저 응답 · 캐릭터 응답(규칙이 들어 있다) */
+    else if (isTeapot) ns = tpNodes();   /* 티팟: 사이트의 말한 이 칸 */
     else if (rule && rule.messages && rule.messages.sel) ns = ruleMsgs(rule);
     return visSort(ns);
   }
@@ -1343,6 +1530,7 @@
       fixNL(d, m);
       d.querySelectorAll('script,style,noscript,template,svg,canvas,iframe,video,audio,input,textarea,select,button,[role=button],[data-search-ignore],img,mm-mongmongup').forEach(x => x.remove());
       (strip || []).forEach(s => { try { d.querySelectorAll(s).forEach(x => x.remove()); } catch (e) { } });
+      d.querySelectorAll('span[data-capture-role="italic"]').forEach(s => { const em = document.createElement('em'); while (s.firstChild) em.appendChild(s.firstChild); s.replaceWith(em); });   /* 티팟 지문 */
       d.querySelectorAll('details').forEach(x => x.setAttribute('open', ''));
       d.querySelectorAll('[hidden],[aria-hidden]').forEach(x => { x.removeAttribute('hidden'); x.removeAttribute('aria-hidden'); });
       trimEdges(d);
@@ -1502,9 +1690,9 @@
   function rangeBegin(mode) {
     mode = mode === 'free' ? 'free' : 'msg';
     if (mode === 'msg' && !msgNodes().length) {
-      if (!isCrack && (!rule || !rule.messages)) { askLearn(); return; }
-      note('이 화면에서 응답을 찾지 못했어요' + (isCrack ? '' : ' <small>— 사이트 모양이 바뀌었으면 다시 알려 주세요</small>'),
-        (isCrack ? [] : [btn('다시 알려 주기', () => teachStart('msgs', () => rangeBegin('msg')), 'pri')]).concat([btn('직접 설정', () => rangeBegin('free')), btn('✕', hide, 'x')]), 9000);
+      if (!isCrack && !isTeapot && (!rule || !rule.messages)) { askLearn(); return; }
+      note('이 화면에서 응답을 찾지 못했어요' + (isCrack || isTeapot ? '' : ' <small>— 사이트 모양이 바뀌었으면 다시 알려 주세요</small>'),
+        (isCrack || isTeapot ? [] : [btn('다시 알려 주기', () => teachStart('msgs', () => rangeBegin('msg')), 'pri')]).concat([btn('직접 설정', () => rangeBegin('free')), btn('✕', hide, 'x')]), 9000);
       return;
     }
     const sel = getSelection(); if (sel) sel.removeAllRanges(); rangeNow = null;
@@ -1529,7 +1717,7 @@
   /* 고르는 중에 방식만 바꾸기 (잡아 둔 시작은 그대로) */
   function rangeMode(mode) {
     if (!rng) return;
-    if (mode === 'msg' && !msgNodes().length) { const keep = rng; rangeEnd(); if (!isCrack && (!rule || !rule.messages)) askLearn(); else { rng = keep; rng.pills = false; rangeHint(); } return; }
+    if (mode === 'msg' && !msgNodes().length) { const keep = rng; rangeEnd(); if (!isCrack && !isTeapot && (!rule || !rule.messages)) askLearn(); else { rng = keep; rng.pills = false; rangeHint(); } return; }
     rng.pills = mode === 'msg'; rangeHint();
     if (rng.pills) pillsOn(); else pillsOff();
   }
@@ -1545,9 +1733,16 @@
         if (c) { clearHL(); const s = getSelection(); if (s) s.removeAllRanges(); clipNow = c; rangeNow = null; shownSig = ''; pinned = true; pinSig = ''; show(keep || { left: innerWidth / 2, right: innerWidth / 2, top: 80, bottom: 120, width: 0 }, true, true); return; }
       } catch (e) { crackAllErr = e && e.status ? 'HTTP ' + e.status : String((e && e.message) || e); }
     }
+    if (isTeapot && tpChatId()) {
+      note('대화 전체를 받는 중…');
+      try {
+        const c = await tpAll(n => { const m = box && box.querySelector('.msg'); if (m) m.textContent = '대화 전체를 받는 중… ' + n + '개'; });
+        if (c) { crackAllErr = ''; clearHL(); const s = getSelection(); if (s) s.removeAllRanges(); clipNow = c; rangeNow = null; shownSig = ''; pinned = true; pinSig = ''; show(keep || { left: innerWidth / 2, right: innerWidth / 2, top: 80, bottom: 120, width: 0 }, true, true); return; }
+      } catch (e) { crackAllErr = e && e.status ? 'HTTP ' + e.status : String((e && e.message) || e); }
+    }
     const ms = msgNodes();
     if (!ms.length) {
-      if (!isCrack && (!rule || !rule.messages)) { askLearn(); return; }
+      if (!isCrack && !isTeapot && (!rule || !rule.messages)) { askLearn(); return; }
       note('이 화면에서 응답을 찾지 못했어요', [btn('✕', hide, 'x')], 4000); return;
     }
     const z = ms[ms.length - 1];
@@ -2171,6 +2366,7 @@
     clipNow = null; clearHL();
     shownSig = sig;
     if (isCrack) { crackRolesSoon(); if (!meta.user && !meta.typed.user && mePrepAt !== location.pathname) { mePrepAt = location.pathname; loadMeta(); } }
+    if (isTeapot && !meta.user && !meta.typed.user && mePrepAt !== location.pathname) { mePrepAt = location.pathname; loadMeta(); }
     let ranged = false;
     if (sel.rangeCount === 1 && sel.anchorNode && sel.focusNode) {
       const v = spans({ node: sel.anchorNode, offset: sel.anchorOffset }, { node: sel.focusNode, offset: sel.focusOffset });

@@ -2,7 +2,7 @@
    STATE — 설정 · 캐릭터 · 지금 문서 · 되돌리기 · 자동 저장
    ============================================================ */
 const DEFAULT_SITES=['https://crack.wrtn.ai/*','https://rofan.ai/*','https://*.rofan.ai/*','https://zeta-ai.io/*','https://babechat.ai/*',
-  'https://character.ai/*','https://janitorai.com/*'];
+  'https://character.ai/*','https://janitorai.com/*','https://teapotchat.com/*'];
 /* 예전 기본 사이트에 있던 범용 AI — 확장앱이 켜지지 않게 저장된 목록에서도 한 번 뺀다 */
 const DROP_SITES=/^https:\/\/(chatgpt\.com|claude\.ai|gemini\.google\.com)\//;
 const SETTINGS0={

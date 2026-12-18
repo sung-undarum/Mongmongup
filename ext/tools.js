@@ -187,7 +187,7 @@
       bar.appendChild(r1);
       if (S.mode === 'del') {
         const ps = pieces(), n = ps ? delTargets(ps).length : 0;
-        bar.appendChild(el('div', 'cnt', ps ? '선택 <b>' + n + '</b>' + (A.isRofan ? '개 응답 턴' : '개 메시지') + ' · 아래(최신)부터 하나씩 지웁니다' : '시작점과 종료점을 찍어 주세요'));
+        bar.appendChild(el('div', 'cnt', ps ? '선택 <b>' + n + '</b>' + (A.isTeapot ? '개 응답 턴 · 고른 응답부터 대화 끝까지 한 번에 지웁니다' : (A.isRofan ? '개 응답 턴' : '개 메시지') + ' · 아래(최신)부터 하나씩 지웁니다') : '시작점과 종료점을 찍어 주세요'));
       } else {
         const r2 = el('div', 'trow');
         r2.appendChild(B('삭제', () => addMark('del'), '', '고른 곳을 없던 문장처럼 지웁니다 (스크린샷에서만 — 사이트 글은 그대로)'));
@@ -803,6 +803,15 @@
         return A.rfTurns().filter(t => !t.first && pickedIn(ps, t.node)).map(t => ({ node: t.node, text: turnText(t.node) }))
           .sort((a, b) => a.node.getBoundingClientRect().top - b.node.getBoundingClientRect().top);
       }
+      if (A.isTeapot) {   /* 티팟: 턴(내 글 + 응답) 상자 — 아직 저장 안 된 턴(c_…)은 빼고 */
+        const seen = new Set(), out = [];
+        for (const n of A.tpNodes()) {
+          const turn = n.closest('[data-turn-key]'), it = turn && turn.querySelector('[data-message-id]'), id = it && it.getAttribute('data-message-id');
+          if (!turn || !id || /^c_/.test(id) || seen.has(turn) || !pickedIn(ps, turn)) continue;
+          seen.add(turn); out.push({ id, node: turn, text: turnText(turn) });
+        }
+        return out.sort((a, b) => a.node.getBoundingClientRect().top - b.node.getBoundingClientRect().top);
+      }
       if (A.isCrack) {
         return Array.from(document.querySelectorAll(TURN_SEL)).filter(g => outerTurn(g) && crackId(g) && !/^(temp|error-message)/.test(crackId(g)) && pickedIn(ps, g))
           .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
@@ -825,12 +834,13 @@
       return new Promise(resolve => {
         ensureCss();
         const sc = el('div', 'tscrim'), d = el('div', 'tdlg'); sc.appendChild(d);
-        const unit = A.isRofan ? '개 응답 턴' : '개 메시지';
+        const unit = A.isRofan || A.isTeapot ? '개 응답 턴' : '개 메시지';
         const cut = (t, end) => { t = String(t || '').replace(/\s+/g, ' '); return t.length <= 170 ? t : end ? '…' + t.slice(-170) : t.slice(0, 170) + '…'; };
-        d.innerHTML = '<h2>선택 범위 삭제</h2><p class="warn">' + (A.isRofan ? '선택한 문장이 포함된 지문과 응답 턴을 모두 삭제합니다.' : '선택한 문장이 든 메시지(유저 · 캐릭터)를 하나씩 모두 삭제합니다.') + ' 삭제한 내용은 되돌릴 수 없습니다.</p>' +
+        d.innerHTML = '<h2>선택 범위 삭제</h2><p class="warn">' + (A.isTeapot ? '선택한 문장이 든 응답 턴(내 글 · 응답)부터 대화 끝까지 모두 삭제합니다.' : A.isRofan ? '선택한 문장이 포함된 지문과 응답 턴을 모두 삭제합니다.' : '선택한 문장이 든 메시지(유저 · 캐릭터)를 하나씩 모두 삭제합니다.') + ' 삭제한 내용은 되돌릴 수 없습니다.</p>' +
           '<div class="cntl">삭제 대상 <b>' + ts.length + unit + '</b></div>' +
           '<div class="pv"><span>시작</span><p>' + esc(cut(ts[0].text, false)) + '</p></div><div class="pv"><span>종료</span><p>' + esc(cut(ts[ts.length - 1].text, true)) + '</p></div>' +
-          '<p class="thint">사이트에서 지우는 그대로 아래(최신)부터 하나씩 누릅니다. 메뉴 · 확인창이 예상과 다르면 그 자리에서 멈춰요. 지우는 동안 화면이 회색으로 덮이고 <b>멈추기</b>로 설 수 있어요.' + (A.isCrack ? ' 처음이면 버려도 되는 방에서 한두 개로 먼저 해 보세요.' : '') + '</p>';
+          (A.isTeapot ? '<p class="thint">티팟의 「삭제」(이 응답부터 끝까지)와 같은 요청을 한 번 보내고, 끝나면 페이지를 새로 불러와요.</p>' :
+          '<p class="thint">사이트에서 지우는 그대로 아래(최신)부터 하나씩 누릅니다. 메뉴 · 확인창이 예상과 다르면 그 자리에서 멈춰요. 지우는 동안 화면이 회색으로 덮이고 <b>멈추기</b>로 설 수 있어요.' + (A.isCrack ? ' 처음이면 버려도 되는 방에서 한두 개로 먼저 해 보세요.' : '') + '</p>');
         const acts = el('div', 'acts');
         const fin = v => { sc.remove(); resolve(v); };
         acts.appendChild(A.btn('취소', () => fin(false), 'tk'));
@@ -983,7 +993,8 @@
       const ps = pieces() || selPieces();
       if (!ps) { toast('시작점과 종료점을 모두 설정해 주세요.'); return; }
       const ts = delTargets(ps);
-      if (!ts.length) { toast(A.isRofan ? '선택 문장이 포함된 삭제 가능한 응답 턴을 찾지 못했습니다.' : '고른 글이 든 메시지를 찾지 못했습니다.'); return; }
+      if (!ts.length) { toast(A.isRofan || A.isTeapot ? '선택 문장이 포함된 삭제 가능한 응답 턴을 찾지 못했습니다.' : '고른 글이 든 메시지를 찾지 못했습니다.'); return; }
+      if (A.isTeapot) return tpDel(ts);
       if (!(await confirmDel(ts))) return;
       S.busy = true; S.stop = false;
       const mk = Math.random().toString(36).slice(2, 8);
@@ -1013,6 +1024,27 @@
       const unit = A.isRofan ? '개 응답 턴' : '개 메시지';
       const extra = (skipped ? ' · ' + skipped + '개는 건너뜀(생성 중이거나 메뉴 없음)' : '') + (swapped ? ' · ' + swapped + '개는 다시 생성한 다른 판이 남아 있어요' : '');
       toast(stop ? done + '개 삭제 후 멈췄어요 — ' + stop + '. 남은 ' + (ts.length - done - skipped) + '개는 그대로예요.' + extra : done + unit + (A.isRofan ? '을' : '를') + ' 삭제했습니다.' + extra, stop ? 9000 : 5000);
+    }
+
+    /* 티팟: 서버가 「이 메시지부터 끝까지」 만 지운다 — 고른 범위가 끝까지일 때 첫 턴에 한 번 */
+    async function tpDel(ts) {
+      S.busy = true;
+      let chk = null;
+      try { chk = await A.tpDelCheck(ts.map(x => x.id)); } catch (e) { chk = { why: (e && e.status === 401 ? '티팟 로그인이 풀렸어요 — 페이지를 새로 고쳐 주세요' : '티팟 기록을 받지 못했어요' + (e && e.status ? ' (HTTP ' + e.status + ')' : '')) }; }
+      S.busy = false;
+      if (!chk || !chk.ok) { toast((chk && chk.why) || '지울 수 없어요', 9000); return; }
+      const n = Math.max(chk.n, ts.length);
+      if (!(await confirmDel(ts, n))) return;
+      S.busy = true;
+      if (bar) bar.hidden = true; if (pal) pal.hidden = true; if (tst) tst.hidden = true; clearPaint();
+      shade(true, 0, n);
+      let err = '';
+      try { await A.tpDelFrom(ts[0].id); } catch (e) { err = e && e.status ? 'HTTP ' + e.status : String((e && e.message) || e); }
+      shade(false); S.busy = false;
+      close();
+      if (err) { toast('삭제하지 못했어요 — ' + err, 9000); return; }
+      toast(n + '개 응답 턴을 삭제했습니다. 페이지를 새로 불러와요.', 4000);
+      setTimeout(() => location.reload(), 900);
     }
 
     /* ---------- 페이지 입력 ---------- */

@@ -6,7 +6,7 @@
 const DEFAULT_EXT = {
   enabled: true, quickTheme: '', quickPick: true, favList: [], quickScale: 2,
   sites: ['https://crack.wrtn.ai/*', 'https://rofan.ai/*', 'https://*.rofan.ai/*', 'https://zeta-ai.io/*', 'https://babechat.ai/*',
-    'https://character.ai/*', 'https://janitorai.com/*'],
+    'https://character.ai/*', 'https://janitorai.com/*', 'https://teapotchat.com/*'],
   siteUrl: 'https://sung-undarum.github.io/Mongmongup/',
   labels: { quick: true, text: true, edit: true, site: true, range: true }
 };
@@ -403,9 +403,18 @@ async function dropSites() {
   S.t = Date.now();
   await chrome.storage.local.set({ settings: S });
 }
+/* 1.13.55 기본 사이트에 티팟을 더했다 — 예전에 저장된 목록에도 한 번만 넣는다(그 뒤 사용자가 빼면 그대로) */
+async function addSites() {
+  const f = await chrome.storage.local.get('local:sites-tp'); if (f['local:sites-tp']) return;
+  await chrome.storage.local.set({ 'local:sites-tp': 1 });
+  const o = await chrome.storage.local.get('settings'); const S = o.settings;
+  if (!S || !S.ext || !Array.isArray(S.ext.sites) || S.ext.sites.some(s => /teapotchat\.com/.test(String(s)))) return;
+  S.ext.sites.push('https://teapotchat.com/*'); S.t = Date.now();
+  await chrome.storage.local.set({ settings: S });
+}
 chrome.runtime.onInstalled.addListener(function () {
   buildMenus(true);
-  dropSites().catch(() => {}).then(registerScripts).then(injectOpenTabs).catch(() => {});
+  dropSites().catch(() => {}).then(() => addSites().catch(() => {})).then(registerScripts).then(injectOpenTabs).catch(() => {});
   checkUpdate(true).catch(() => {});
 });
 chrome.runtime.onStartup.addListener(registerScripts);
