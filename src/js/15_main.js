@@ -323,6 +323,7 @@ async function boot(){
   if(freshClip&&S.doc.raw) setTimeout(onFreshText,300);
   /* 뷰어 앱에서 넘겨받았으면: 그 앱이 옛 판일 때 새 판 알림(14f_appnote) */
   if(startClip) setTimeout(()=>{ AppNote.check(startClip); },1200);
+  else setTimeout(()=>{ AppNote.idle(); },1500);   /* 탭만 열었을 때도(넘겨받는 글이 곧 오면 그쪽이 먼저 본다) */
   /* 확장 라벨의 프로필 칩에서 왔으면: 그 캐릭터 프로필 창을 바로 연다 */
   try{ const pn=new URLSearchParams(location.search).get('prof')||decodeURIComponent((/[#&]prof=([^&]*)/.exec(location.hash)||[])[1]||''); if(pn) setTimeout(()=>{ if(typeof openProfile==='function') openProfile(pn); },500); }catch(e){}
   /* 다른 쪽(확장 ↔ 사이트)에서 바뀐 것 */

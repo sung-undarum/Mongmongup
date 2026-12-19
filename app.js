@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.61-f60f71c3 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.61-878b5224 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.61-f60f71c3';
+const VERSION='1.13.61-878b5224';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -14276,6 +14276,9 @@ function ruleEdit(host){
    · 이미 최신(판 ≥ code)이거나 앱이 스스로 알리는 판(판 ≥ own)이면 띄우지 않는다.
    · 「건너뛰기」 는 그 판을 다시 안 띄우고, 「나중에」 는 하루 쉰다. 페이지마다 한 번만 본다.
    · 「받기」 는 앱 웹뷰 안에서 내려받기가 막혀 있어 intent: 로 휴대폰 브라우저에 넘긴다(Drive 주소만).
+   · 글을 넘기지 않고 탭만 연 때(사용자: 탭만 열어도 뜨게): 앱마다 웹뷰 저장소가 따로라, 이 저장소에서 전에 넘겨받은
+     글의 서비스(기억) → 지금 글의 방 링크 → 공지의 판 범위(vr:[낮은, 높은] — 하나에만 들 때) 순으로 서비스를 정한다.
+     못 정하면 띄우지 않는다(나중에 글을 넘겨받으면 그때 본다).
    ============================================================ */
 const AppNote={
   done:false,
@@ -14300,15 +14303,39 @@ const AppNote={
     const lines=(Array.isArray(n.notes)?n.notes:[]).filter(x=>x&&x.t&&+x.v>v&&+x.v<=code).slice(0,12).map(x=>String(x.t));
     return {code:code,name:String(n.name||code),url:this.safe(n.url||''),lines:lines};
   },
+  inApp:function(){ const B=window.AILogNative; return !ENV.ext&&!ENV.offscreen&&!!B&&typeof B.call==='function'; },
+  load:async function(){
+    try{ const r=await fetch('app_notice.json?t='+Date.now(),{cache:'no-store'}); if(r.ok) return await r.json(); }catch(e){}
+    return null;
+  },
+  /* 글을 넘겨받았을 때 */
   check:async function(clip){
-    if(this.done||ENV.ext||ENV.offscreen) return;
-    const B=window.AILogNative; if(!B||typeof B.call!=='function') return;
+    if(!this.inApp()) return;
     const svc=this.svc((clip&&(clip.url||(clip.room&&clip.room.url)))||''); if(!svc) return;
+    try{ localStorage.setItem('mm.appnote.svc',svc); }catch(e){}
+    if(this.done) return;
     this.done=true;
-    let j=null;
-    try{ const r=await fetch('app_notice.json?t='+Date.now(),{cache:'no-store'}); if(r.ok) j=await r.json(); }catch(e){}
-    if(!j||!j[svc]) return;
-    const n=this.pick(j[svc],this.ver()); if(!n) return;
+    const j=await this.load();
+    if(j&&j[svc]) this.show(svc,j[svc],this.ver());
+  },
+  /* 탭만 열었을 때 */
+  idle:async function(){
+    if(this.done||!this.inApp()) return;
+    const v=this.ver();
+    let svc='';
+    try{ svc=localStorage.getItem('mm.appnote.svc')||''; }catch(e){}
+    if(!svc) try{ svc=this.svc((S.doc&&S.doc.room&&S.doc.room.url)||''); }catch(e){}
+    const j=await this.load(); if(!j||this.done) return;
+    if(!svc&&v>0){
+      const hit=Object.keys(j).filter(k=>j[k]&&Array.isArray(j[k].vr)&&v>=+j[k].vr[0]&&v<=+j[k].vr[1]);
+      if(hit.length===1) svc=hit[0];
+    }
+    if(!svc||!j[svc]) return;
+    this.done=true;
+    this.show(svc,j[svc],v);
+  },
+  show:function(svc,entry,v){
+    const n=this.pick(entry,v); if(!n) return;
     const key='mm.appnote.'+svc; let st={};
     try{ st=JSON.parse(localStorage.getItem(key)||'{}')||{}; }catch(e){}
     if(+st.skip>=n.code) return;
@@ -14651,6 +14678,7 @@ async function boot(){
   if(freshClip&&S.doc.raw) setTimeout(onFreshText,300);
   /* 뷰어 앱에서 넘겨받았으면: 그 앱이 옛 판일 때 새 판 알림(14f_appnote) */
   if(startClip) setTimeout(()=>{ AppNote.check(startClip); },1200);
+  else setTimeout(()=>{ AppNote.idle(); },1500);   /* 탭만 열었을 때도(넘겨받는 글이 곧 오면 그쪽이 먼저 본다) */
   /* 확장 라벨의 프로필 칩에서 왔으면: 그 캐릭터 프로필 창을 바로 연다 */
   try{ const pn=new URLSearchParams(location.search).get('prof')||decodeURIComponent((/[#&]prof=([^&]*)/.exec(location.hash)||[])[1]||''); if(pn) setTimeout(()=>{ if(typeof openProfile==='function') openProfile(pn); },500); }catch(e){}
   /* 다른 쪽(확장 ↔ 사이트)에서 바뀐 것 */
