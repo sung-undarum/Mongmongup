@@ -41,17 +41,34 @@
   ]
  },
  "rofan.ai": {
-  "code": 0,
-  "name": "392",
-  "url": "https://drive.google.com/uc?export=download&id=14_ctXqilfuOD8cKNoFcJbYDf7PeyNEKQ",
+  "code": 395,
+  "name": "395",
+  "own": 393,
+  "url": "https://drive.google.com/uc?export=download&id=1Cy44VyWQz_ORc1izm1JnWXhkpNIgyuxO",
   "notes": [
    {
-    "v": 392,
-    "t": "먼백업 프사를 방마다 연결 — 뷰어 설정 「이 방 링크」 복사"
+    "v": 395,
+    "t": "OOC 폴더와 별(고정)이 로컬에도 저장돼서 앱을 다시 깔아도 그대로예요"
    },
    {
-    "v": 392,
-    "t": "상단바 로고 새 그림"
+    "v": 393,
+    "t": "OOC 보관함: 직접 추가 · 채팅에서 찾아 담기 · 폴더"
+   },
+   {
+    "v": 393,
+    "t": "OOC 꾹 눌러 선택 → 폴더로 · 삭제"
+   },
+   {
+    "v": 393,
+    "t": "OOC 이름과 본문을 연필 하나로 수정"
+   },
+   {
+    "v": 393,
+    "t": "같은 OOC 다시 보내도 중복으로 안 담겨요"
+   },
+   {
+    "v": 393,
+    "t": "새 버전이 나오면 앱에서 알려 줘요"
    }
   ],
   "vr": [
