@@ -85,11 +85,15 @@
   ]
  },
  "teapotchat.com": {
-  "code": 22,
-  "name": "22",
+  "code": 23,
+  "name": "23",
   "own": 22,
-  "url": "https://drive.google.com/uc?export=download&id=1bZmpw60ro12TwRcp39uoQIgEPek-zGRT",
+  "url": "https://drive.google.com/uc?export=download&id=1k2fb1JZ1lYLFIJotjAwgquvOZq2sZPqu",
   "notes": [
+   {
+    "v": 23,
+    "t": "OOC 폴더 · 별을 OOC 파일 옆 _OOC 폴더.json 에도 저장 — 앱을 다시 깔아도 그대로"
+   },
    {
     "v": 22,
     "t": "새 버전이 나오면 앱에서 알려 줘요"
