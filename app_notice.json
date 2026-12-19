@@ -1,10 +1,10 @@
 {
  "_": "뷰어 앱 새 판 알림. 열쇠 = 넘어온 글 주소의 서비스 도메인. code 0 = 끔. own = 앱이 스스로 알리는 첫 판(그 이상은 여기서 안 띄움). notes 는 v(그 줄이 들어간 판) · t(한 줄).",
  "wrtn.ai": {
-  "code": 0,
+  "code": 96,
   "name": "96",
   "own": 94,
-  "url": "https://drive.google.com/uc?export=download&id=12wnpwItZykyM7KJ5FTiNVX1c5wSnU2xK",
+  "url": "https://drive.google.com/uc?export=download&id=1CUKvXuyVOV4m9N8DZe_7Di_jOLsdtX2b",
   "notes": [
    {
     "v": 94,
