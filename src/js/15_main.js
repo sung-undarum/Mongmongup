@@ -299,9 +299,9 @@ async function boot(){
   const items=await loadLibrary();
   await Fonts.init();
   await Backup.loadCfg();
-  let doc=items[DOC_KEY], freshClip=false;
+  let doc=items[DOC_KEY], freshClip=false, startClip=null;
   if(ENV.clip){
-    const c=ENV.ext?await Store.get('clip:'+ENV.clip):await Bridge.clip(ENV.clip);
+    const c=startClip=ENV.ext?await Store.get('clip:'+ENV.clip):await Bridge.clip(ENV.clip);
     if(c&&(ENV.tx||c.mode==='text')){ ENV.tx=true; TX.pendingClip=c; }   /* 텍스트 발췌로 온 것 */
     else if(c&&!sameClip(doc,c)){ doc=docFromClip(c,doc,true); freshClip=true; }
     /* 주소에서 clip 을 지워, 새로고침해도 같은 글로 다시 덮어쓰지 않게 */
@@ -321,6 +321,8 @@ async function boot(){
   refreshAll();
   saveDoc();
   if(freshClip&&S.doc.raw) setTimeout(onFreshText,300);
+  /* 뷰어 앱에서 넘겨받았으면: 그 앱이 옛 판일 때 새 판 알림(14f_appnote) */
+  if(startClip) setTimeout(()=>{ AppNote.check(startClip); },1200);
   /* 확장 라벨의 프로필 칩에서 왔으면: 그 캐릭터 프로필 창을 바로 연다 */
   try{ const pn=new URLSearchParams(location.search).get('prof')||decodeURIComponent((/[#&]prof=([^&]*)/.exec(location.hash)||[])[1]||''); if(pn) setTimeout(()=>{ if(typeof openProfile==='function') openProfile(pn); },500); }catch(e){}
   /* 다른 쪽(확장 ↔ 사이트)에서 바뀐 것 */
@@ -470,6 +472,7 @@ function clipResponses(clip,paras){
 window.MM={
   ready:null,
   /* 앱 · 확장이 사이트가 할 줄 아는 것을 알 수 있게 — txSpeaker: 텍스트 발췌가 블록의 화자 표식(data-speaker)을 읽는다 */
+  appNote:AppNote,   /* 뷰어 앱 새 판 알림(14f_appnote) — 시험이 받기 길을 바꿔 끼운다 */
   caps:{txSpeaker:true,rules:true,assets:true,openClip:true,flush:true,panels:true,swapParts:true},
   /* 앱이 먼백업 창을 벗어날 때: 지금 판을 📁 모음에 남기고, 깃헙 연결돼 있으면 바뀐 것을 바로 올린다(떠날 때의 숨김과 같은 일) */
   flush:async function(){ await this.ready; await leaveSync(); return true; },
@@ -478,6 +481,7 @@ window.MM={
   openClip:async function(clip){
     await this.ready;
     if(!clip||!(clip.text||'').trim()) return false;
+    setTimeout(()=>{ AppNote.check(clip); },1200);   /* 뷰어 앱 새 판 알림 */
     if(Mode.cur!=='img') Mode.set('img',true);
     /* 지금 편집 중인 것과 같은 글이면 그대로 (쓰던 테마 · 표시 · 스티커를 지키고) */
     if(sameClip(S.doc,clip)){ setTab('content'); return true; }

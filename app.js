@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.61-f53b9699 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.61-f60f71c3 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.61-f53b9699';
+const VERSION='1.13.61-f60f71c3';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -14268,6 +14268,65 @@ function ruleEdit(host){
 }
 
 /* ============================================================
+   뷰어 앱 새 판 알림 — 앱 안에서 발췌를 넘겨받았을 때만
+   · 앱 안: window.AILogNative(앱 다리)가 있을 때. 확장 · 일반 브라우저에서는 보지 않는다.
+   · 어느 앱인지: 넘어온 글의 주소(서비스 도메인)로 가린다. 공지(app_notice.json)도 그 도메인마다
+     { code: 최신 판(0 이면 끔), name, url: 받기 링크, own: 앱이 스스로 알리는 첫 판, notes:[{v, t}] }.
+   · 앱 판: AILogNative.call('app_version') → "1\t<base64 판 이름>". 대답이 없으면(아주 옛 판) 0 으로 본다.
+   · 이미 최신(판 ≥ code)이거나 앱이 스스로 알리는 판(판 ≥ own)이면 띄우지 않는다.
+   · 「건너뛰기」 는 그 판을 다시 안 띄우고, 「나중에」 는 하루 쉰다. 페이지마다 한 번만 본다.
+   · 「받기」 는 앱 웹뷰 안에서 내려받기가 막혀 있어 intent: 로 휴대폰 브라우저에 넘긴다(Drive 주소만).
+   ============================================================ */
+const AppNote={
+  done:false,
+  go:function(u){ location.href=u; },
+  svc:function(u){ try{ return new URL(u).hostname.toLowerCase().split('.').slice(-2).join('.'); }catch(e){ return ''; } },
+  ver:function(){
+    try{
+      const r=String(window.AILogNative.call('app_version')||'');
+      if(r.slice(0,2)!=='1\t') return 0;
+      const s=decodeURIComponent(escape(atob(r.slice(2)))), n=parseInt(s,10);
+      return isFinite(n)?n:0;
+    }catch(e){ return 0; }
+  },
+  safe:function(u){
+    try{ const p=new URL(u); return p.protocol==='https:'&&/^(drive\.google\.com|drive\.usercontent\.google\.com|docs\.google\.com)$/.test(p.hostname)?p.href:''; }
+    catch(e){ return ''; }
+  },
+  pick:function(n,v){
+    const code=+n.code||0;
+    if(!code||v>=code) return null;                 /* 꺼 둠 · 이미 최신 */
+    if(+n.own&&v>=+n.own) return null;              /* 앱이 스스로 알린다 */
+    const lines=(Array.isArray(n.notes)?n.notes:[]).filter(x=>x&&x.t&&+x.v>v&&+x.v<=code).slice(0,12).map(x=>String(x.t));
+    return {code:code,name:String(n.name||code),url:this.safe(n.url||''),lines:lines};
+  },
+  check:async function(clip){
+    if(this.done||ENV.ext||ENV.offscreen) return;
+    const B=window.AILogNative; if(!B||typeof B.call!=='function') return;
+    const svc=this.svc((clip&&(clip.url||(clip.room&&clip.room.url)))||''); if(!svc) return;
+    this.done=true;
+    let j=null;
+    try{ const r=await fetch('app_notice.json?t='+Date.now(),{cache:'no-store'}); if(r.ok) j=await r.json(); }catch(e){}
+    if(!j||!j[svc]) return;
+    const n=this.pick(j[svc],this.ver()); if(!n) return;
+    const key='mm.appnote.'+svc; let st={};
+    try{ st=JSON.parse(localStorage.getItem(key)||'{}')||{}; }catch(e){}
+    if(+st.skip>=n.code) return;
+    if(+st.later===n.code&&Date.now()-(+st.t||0)<864e5) return;
+    const save=o=>{ try{ localStorage.setItem(key,JSON.stringify(Object.assign(st,o))); }catch(e){} };
+    const body=el('div','appnote');
+    if(n.lines.length){ const ul=el('ul'); n.lines.forEach(t=>ul.appendChild(el('li',null,esc(t)))); body.appendChild(ul); }
+    body.appendChild(el('p','hint','Google Drive에서 받을 수 있어요.'));
+    const go=n.url;
+    Modal.open({title:'새 버전 v'+n.name+' 이 나왔어요',cls:'small appnote-m',body:body,buttons:[
+      {t:'건너뛰기',fn:()=>save({skip:n.code})},
+      {t:'나중에',fn:()=>save({later:n.code,t:Date.now()})},
+      {t:'받기',pri:true,fn:()=>{ if(go) AppNote.go('intent://'+go.replace(/^https:\/\//,'')+'#Intent;scheme=https;action=android.intent.action.VIEW;end'); }}
+    ]});
+  }
+};
+
+/* ============================================================
    MAIN — 부팅 · 상단 바 · 저장 · 붙여넣기 · 확장앱 모드 · 헤드리스 API
    ============================================================ */
 const DOC_KEY=ENV.popup?'local:popupdoc':'local:doc';
@@ -14568,9 +14627,9 @@ async function boot(){
   const items=await loadLibrary();
   await Fonts.init();
   await Backup.loadCfg();
-  let doc=items[DOC_KEY], freshClip=false;
+  let doc=items[DOC_KEY], freshClip=false, startClip=null;
   if(ENV.clip){
-    const c=ENV.ext?await Store.get('clip:'+ENV.clip):await Bridge.clip(ENV.clip);
+    const c=startClip=ENV.ext?await Store.get('clip:'+ENV.clip):await Bridge.clip(ENV.clip);
     if(c&&(ENV.tx||c.mode==='text')){ ENV.tx=true; TX.pendingClip=c; }   /* 텍스트 발췌로 온 것 */
     else if(c&&!sameClip(doc,c)){ doc=docFromClip(c,doc,true); freshClip=true; }
     /* 주소에서 clip 을 지워, 새로고침해도 같은 글로 다시 덮어쓰지 않게 */
@@ -14590,6 +14649,8 @@ async function boot(){
   refreshAll();
   saveDoc();
   if(freshClip&&S.doc.raw) setTimeout(onFreshText,300);
+  /* 뷰어 앱에서 넘겨받았으면: 그 앱이 옛 판일 때 새 판 알림(14f_appnote) */
+  if(startClip) setTimeout(()=>{ AppNote.check(startClip); },1200);
   /* 확장 라벨의 프로필 칩에서 왔으면: 그 캐릭터 프로필 창을 바로 연다 */
   try{ const pn=new URLSearchParams(location.search).get('prof')||decodeURIComponent((/[#&]prof=([^&]*)/.exec(location.hash)||[])[1]||''); if(pn) setTimeout(()=>{ if(typeof openProfile==='function') openProfile(pn); },500); }catch(e){}
   /* 다른 쪽(확장 ↔ 사이트)에서 바뀐 것 */
@@ -14739,6 +14800,7 @@ function clipResponses(clip,paras){
 window.MM={
   ready:null,
   /* 앱 · 확장이 사이트가 할 줄 아는 것을 알 수 있게 — txSpeaker: 텍스트 발췌가 블록의 화자 표식(data-speaker)을 읽는다 */
+  appNote:AppNote,   /* 뷰어 앱 새 판 알림(14f_appnote) — 시험이 받기 길을 바꿔 끼운다 */
   caps:{txSpeaker:true,rules:true,assets:true,openClip:true,flush:true,panels:true,swapParts:true},
   /* 앱이 먼백업 창을 벗어날 때: 지금 판을 📁 모음에 남기고, 깃헙 연결돼 있으면 바뀐 것을 바로 올린다(떠날 때의 숨김과 같은 일) */
   flush:async function(){ await this.ready; await leaveSync(); return true; },
@@ -14747,6 +14809,7 @@ window.MM={
   openClip:async function(clip){
     await this.ready;
     if(!clip||!(clip.text||'').trim()) return false;
+    setTimeout(()=>{ AppNote.check(clip); },1200);   /* 뷰어 앱 새 판 알림 */
     if(Mode.cur!=='img') Mode.set('img',true);
     /* 지금 편집 중인 것과 같은 글이면 그대로 (쓰던 테마 · 표시 · 스티커를 지키고) */
     if(sameClip(S.doc,clip)){ setTab('content'); return true; }
