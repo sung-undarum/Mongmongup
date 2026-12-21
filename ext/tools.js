@@ -176,7 +176,7 @@
         bar = el('div', 'tbar'); R().appendChild(bar);
         bar.addEventListener('mousedown', e => { const t = e.composedPath()[0]; if (t && /^(INPUT|TEXTAREA)$/.test(t.tagName)) return; e.preventDefault(); });   /* 단추를 눌러도 끌어 고른 글이 풀리지 않게 */
       }
-      bar.innerHTML = '';
+      const nb = el('div');   /* 새로 그려 보고, 달라졌을 때만 바꾼다 — 사이트가 자주 다시 그려도 막대가 깜빡이지 않게 */
       const a = livePt(S.a, S.ak), z = livePt(S.z, S.zk);
       const r1 = el('div', 'trow');
       r1.appendChild(el('span', 'st', '<b class="' + (a ? 'ok' : '') + '">시작 ' + (a ? '✓' : '·') + '</b><b class="' + (z ? 'ok' : '') + '">종료 ' + (z ? '✓' : '·') + '</b>'));
@@ -184,10 +184,10 @@
       r1.appendChild(B('종료점', () => setPoint('z'), '', '끌어 고른 곳의 끝을 종료점으로'));
       if (S.mode === 'shot') r1.appendChild(B('스크린샷 저장', shoot, 'pri'));
       else { r1.appendChild(B('삭제 시작', runDel, 'dng')); r1.appendChild(B('✕', close, 'x', '닫기')); }
-      bar.appendChild(r1);
+      nb.appendChild(r1);
       if (S.mode === 'del') {
         const ps = pieces(), n = ps ? delTargets(ps).length : 0;
-        bar.appendChild(el('div', 'cnt', ps ? '선택 <b>' + n + '</b>' + (A.isTeapot ? '개 응답 턴 · 고른 응답부터 대화 끝까지 한 번에 지웁니다' : (A.isRofan ? '개 응답 턴' : '개 메시지') + ' · 아래(최신)부터 하나씩 지웁니다') : '시작점과 종료점을 찍어 주세요'));
+        nb.appendChild(el('div', 'cnt', ps ? '선택 <b>' + n + '</b>' + (A.isTeapot ? '개 응답 턴 · 고른 응답부터 대화 끝까지 한 번에 지웁니다' : (A.isRofan ? '개 응답 턴' : '개 메시지') + ' · 아래(최신)부터 하나씩 지웁니다') : '시작점과 종료점을 찍어 주세요'));
       } else {
         const r2 = el('div', 'trow');
         r2.appendChild(B('삭제', () => addMark('del'), '', '고른 곳을 없던 문장처럼 지웁니다 (스크린샷에서만 — 사이트 글은 그대로)'));
@@ -195,8 +195,9 @@
         r2.appendChild(B('형광펜', togglePal, pal ? 'on' : '', '색을 고르고 칠할 곳을 드래그'));
         r2.appendChild(B('⚙', openCfg, '', '스크린샷 설정'));
         r2.appendChild(B('✕', close, 'x', '닫기 (표시도 모두 지움)'));
-        bar.appendChild(r2);
+        nb.appendChild(r2);
       }
+      { const sig = nb.innerHTML; if (sig !== bar._sig) { bar._sig = sig; bar.replaceChildren(...nb.childNodes); } }
       placeAt(bar);
       const q = bar.getBoundingClientRect(); A.lookApply(q.left + q.width / 2, q.top + q.height / 2);
       if (pal) placePal();
