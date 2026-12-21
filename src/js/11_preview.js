@@ -1645,7 +1645,7 @@ function applySelectionMark(type,color,fx){
 const MarkBar={
   el:null, range:null,
   hide:function(){
-    if(this.el){ this.el.remove(); this.el=null; } this.range=null; this.keep=false;
+    if(this.el){ this.el.remove(); this.el=null; } this.range=null; this._rk=null; this.keep=false;
     /* 효과: 모두 끈 채 닫으면 그 표시는 지운다 */
     if(this.fxIds){ const ids=this.fxIds; this.fxIds=null; if(this.fxEmpty){ this.fxEmpty=false; change(d=>{ d.marks=(d.marks||[]).filter(m=>ids.indexOf(m.id)<0); }); } }
     if(this._dirty){ this._dirty=false; scheduleRender(); }
@@ -1740,7 +1740,11 @@ const MarkBar={
   /* 고른 글에 */
   showFor:function(range,o){
     o=o||{};
-    const b=this.build(); this.range=range;
+    /* 같은 글을 같은 도구로 이미 띄워 두었으면 자리만 — 폰은 고른 채 가만히 있어도 selectionchange 가 거듭 와서, 막대가 사라졌다 다시 떴다 */
+    const kind=o.fx?'fx':o.noHl?'nohl':'hl', R0=this._rk;
+    let same=false; try{ same=!!(this.el&&this.el.isConnected&&R0&&this._kind===kind&&R0.compareBoundaryPoints(Range.START_TO_START,range)===0&&R0.compareBoundaryPoints(Range.END_TO_END,range)===0); }catch(e){ same=false; }
+    if(same){ const rs=range.getClientRects(); this.place(rs.length?rs[rs.length-1]:range.getBoundingClientRect()); return; }
+    const b=this.build(); this.range=range; this._rk=range.cloneRange(); this._kind=kind;
     if(o.fx){ this.fxIds=null; this.fxBar(b,{}); const x=el('button','tx x',gico('x','✕')); x.title='닫기'; on(x,'click',()=>{ this.hide(); const s=getSelection(); if(s) s.removeAllRanges(); }); b.appendChild(x);
       const rs=range.getClientRects(); this.place(rs.length?rs[rs.length-1]:range.getBoundingClientRect()); return; }
     if(!o.noHl){ this.dots(b,c=>this.apply('hl',c)); b.appendChild(el('i','sep')); }   /* 형광펜: 색만 · 삭제 · 가리기: 두 단추만 */
