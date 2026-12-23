@@ -45,15 +45,39 @@
   ]
  },
  "rofan.ai": {
-  "code": 395,
-  "name": "395",
+  "code": 397,
+  "name": "397",
   "own": 393,
-  "url": "https://drive.google.com/uc?export=download&id=1Cy44VyWQz_ORc1izm1JnWXhkpNIgyuxO",
+  "url": "https://drive.google.com/uc?export=download&id=1G3qDrbEnCXHMua_3gijyZSezwajDXUQz",
   "vr": [
    300,
    9999
   ],
   "notes": [
+   {
+    "v": 397,
+    "t": "띄어쓰기 · 줄바꿈만 다른 OOC 도 같은 것으로 봐요 — 다시 담지 않고 확인 창도 안 떠요"
+   },
+   {
+    "v": 397,
+    "t": "OOC 중복 정리: 띄어쓰기가 살아 있는 쪽을 남기고 폴더 · 별을 물려받아요"
+   },
+   {
+    "v": 397,
+    "t": "OOC 알림이 보관함 창 뒤에 가려지던 것 고침"
+   },
+   {
+    "v": 396,
+    "t": "OOC 폴더 키워드 — 담을 때 맞는 폴더로 저절로 나눠요"
+   },
+   {
+    "v": 396,
+    "t": "OOC 한 지문을 여러 폴더에 · 폴더 색 고르기 · 폴더 순서 바꾸기"
+   },
+   {
+    "v": 396,
+    "t": "OOC 담기 전에 확인(이름 · 내용 고치거나 안 담기) — 설정에서 켜요"
+   },
    {
     "v": 395,
     "t": "OOC 폴더와 별(고정)이 로컬에도 저장돼서 앱을 다시 깔아도 그대로예요"
