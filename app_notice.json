@@ -113,11 +113,31 @@
   ]
  },
  "teapotchat.com": {
-  "code": 23,
-  "name": "23",
+  "code": 26,
+  "name": "26",
   "own": 22,
-  "url": "https://drive.google.com/uc?export=download&id=1k2fb1JZ1lYLFIJotjAwgquvOZq2sZPqu",
+  "url": "https://drive.google.com/uc?export=download&id=1_ee90oaNHt6ythy6QLZHS8HCoyyaMBoN",
   "notes": [
+   {
+    "v": 26,
+    "t": "OOC 폴더 키워드 — 담을 때 맞는 폴더로 저절로 나눠요"
+   },
+   {
+    "v": 26,
+    "t": "OOC 한 지문을 여러 폴더에 · 폴더 색 고르기 · 폴더 순서 바꾸기"
+   },
+   {
+    "v": 26,
+    "t": "OOC 담기 전에 확인 — 이름과 내용을 고쳐 담거나 안 담을 수 있어요(보관함 ⚙ 설정)"
+   },
+   {
+    "v": 26,
+    "t": "띄어쓰기 · 줄바꿈만 다른 OOC 도 같은 것으로 봐요 — 다시 담지 않고 확인 창도 안 떠요"
+   },
+   {
+    "v": 26,
+    "t": "OOC 알림이 보관함 창 뒤에 가려지던 것 고침"
+   },
    {
     "v": 23,
     "t": "OOC 폴더 · 별을 OOC 파일 옆 _OOC 폴더.json 에도 저장 — 앱을 다시 깔아도 그대로"
