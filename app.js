@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.63-df6bf581 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.64-28f326a6 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.63-df6bf581';
+const VERSION='1.13.64-28f326a6';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -2739,7 +2739,7 @@ const Picker={
       if(p.contains(e.target)||(self.st&&self.st.anchor&&self.st.anchor.contains(e.target))) return;
       self.close();
     },true);
-    on(document,'keydown',e=>{ if(e.key==='Escape'&&!p.hidden) self.close(); });
+    on(document,'keydown',e=>{ if(e.key==='Escape'&&!p.hidden) self.close(true); });
     return p;
   },
   /* opts: {value, alpha, onInput(hex), anchor, extra:[colors], top:{label, colors:[..]|()=>Promise}} */
@@ -2799,12 +2799,12 @@ const Picker={
     const hi=$('.cp-hex',p); if(document.activeElement!==hi) hi.value=this.hex();
   },
   commit:function(){ this.draw(); if(this.st.fn) this.st.fn(this.hex()); },
-  close:function(){
+  close:function(esc){   /* esc: Esc 로 닫음 */
     if(!this.el||this.el.hidden) return;
     this.el.hidden=true;
     const v=this.hex();
     if(v&&v!==this.st.start){ this.recent=[v].concat(this.recent.filter(x=>x!==v)).slice(0,20); try{ localStorage.setItem('mm.recentColors',JSON.stringify(this.recent)); }catch(e){} }
-    if(this.st.onClose) this.st.onClose();
+    if(this.st.onClose) this.st.onClose(esc===true);
   }
 };
 try{ Picker.recent=JSON.parse(localStorage.getItem('mm.recentColors')||'[]'); }catch(e){}
@@ -7070,7 +7070,10 @@ const MarkBar={
     /* 다른 색: 골라 닫으면 그 색으로 */
     const fr=el('button','dot free'); fr.title='다른 색으로 칠하기'; fr.setAttribute('aria-label','다른 색');
     /* 시작점: 지금 그 칠한 곳의 색 → 마지막으로 칠한 색 → 고른 형광펜 색 */
-    on(fr,'click',()=>{ let v0=cur||S.ui.hlLast||Settings.hlColors[S.ui.hlColor|0]||'#FFE25A', v=v0; Picker.open({value:v0,anchor:fr,onInput:x=>{ v=x; fr.style.background=x; },onClose:()=>{ if(v&&v!==v0) fn(v); }}); });
+    /* 새로 칠할 때는 시작 색 그대로 닫아도 칠한다 (마지막 색을 이어 쓰면 칠해지지 않았다) — Esc 로 그냥 닫으면 칠하지 않는다 */
+    on(fr,'click',()=>{ if(Picker.el&&!Picker.el.hidden&&Picker.st&&Picker.st.anchor===fr){ Picker.close(); return; }
+      let v0=cur||S.ui.hlLast||Settings.hlColors[S.ui.hlColor|0]||'#FFE25A', v=v0, hit=false;
+      Picker.open({value:v0,anchor:fr,onInput:x=>{ v=x; hit=true; fr.style.background=x; },onClose:esc=>{ if(v&&(cur?v!==v0:(hit||!esc))) fn(v); }}); });
     b.appendChild(fr);
     this.opBtn(b);
   },
@@ -7283,7 +7286,8 @@ function wireStage(){
   on(host,'touchend',()=>setTimeout(()=>selectionDone(null),350));
   on(document,'selectionchange',debounce(function(){ if(S.ui.mark&&IS_TOUCH) selectionDone(null); },900));
   /* 칠하기 막대 밖을 누르면 닫는다 (새로 끌면 다시 뜬다) · 스크롤하면 닫는다 */
-  on(document,'pointerdown',e=>{ if(MarkBar.el&&!(e.target.closest&&e.target.closest('.mkbar,.cpick'))) MarkBar.hide(); },true);
+  /* 색 고르기 창이 열려 있으면 그 창만 닫힌다 — 막대가 먼저 닫히면 고른 글을 잊어 고른 색이 칠해지지 않았다 */
+  on(document,'pointerdown',e=>{ if(MarkBar.el&&!(Picker.el&&!Picker.el.hidden)&&!(e.target.closest&&e.target.closest('.mkbar,.cpick'))) MarkBar.hide(); },true);
   on(vp,'scroll',()=>{ if(MarkBar.el&&!Picker.el||MarkBar.el&&Picker.el&&Picker.el.hidden) MarkBar.hide(); },{passive:true});
   /* 이름(또는 프사)을 누르면 그 캐릭터 프사를 빼고 / 다시 넣는다 — 두 번 누르기와 헷갈리지 않게 잠깐 기다린다 */
   /* 글 위에 얹은 제목: 한 번 누를 때마다 정렬 왼쪽 → 가운데 → 오른쪽 (두 번 누르기 = 제목 고치기와 헷갈리지 않게 잠깐 기다린다) */

@@ -159,7 +159,7 @@ const Picker={
       if(p.contains(e.target)||(self.st&&self.st.anchor&&self.st.anchor.contains(e.target))) return;
       self.close();
     },true);
-    on(document,'keydown',e=>{ if(e.key==='Escape'&&!p.hidden) self.close(); });
+    on(document,'keydown',e=>{ if(e.key==='Escape'&&!p.hidden) self.close(true); });
     return p;
   },
   /* opts: {value, alpha, onInput(hex), anchor, extra:[colors], top:{label, colors:[..]|()=>Promise}} */
@@ -219,12 +219,12 @@ const Picker={
     const hi=$('.cp-hex',p); if(document.activeElement!==hi) hi.value=this.hex();
   },
   commit:function(){ this.draw(); if(this.st.fn) this.st.fn(this.hex()); },
-  close:function(){
+  close:function(esc){   /* esc: Esc 로 닫음 */
     if(!this.el||this.el.hidden) return;
     this.el.hidden=true;
     const v=this.hex();
     if(v&&v!==this.st.start){ this.recent=[v].concat(this.recent.filter(x=>x!==v)).slice(0,20); try{ localStorage.setItem('mm.recentColors',JSON.stringify(this.recent)); }catch(e){} }
-    if(this.st.onClose) this.st.onClose();
+    if(this.st.onClose) this.st.onClose(esc===true);
   }
 };
 try{ Picker.recent=JSON.parse(localStorage.getItem('mm.recentColors')||'[]'); }catch(e){}
