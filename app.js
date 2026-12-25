@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.64-28f326a6 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.65-1eed4d31 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.64-28f326a6';
+const VERSION='1.13.65-1eed4d31';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -7759,7 +7759,7 @@ const SrcUndo=[];
 function srcSnap(){
   const d=S.doc; if(!d||!String(d.raw||'').trim()) return;
   const top=SrcUndo[SrcUndo.length-1]; if(top&&top.raw===d.raw) return;
-  SrcUndo.push(clone({raw:d.raw,title:d.title,marks:d.marks||[],breaks:d.breaks||[],bov:d.bov||{},boxBreaks:d.boxBreaks||[]}));
+  SrcUndo.push(clone({raw:d.raw,title:d.title,ttl:d.ttl||'',clipT:d.clipT||'',marks:d.marks||[],breaks:d.breaks||[],bov:d.bov||{},boxBreaks:d.boxBreaks||[]}));
   if(SrcUndo.length>15) SrcUndo.shift();
 }
 /* 붙여넣은 글 머리: 형식 · 문단 수, 지우기 · 되돌리기 단추 — 글을 쓰는 동안에도 (칸을 다시 그리지 않고) 맞춘다 */
@@ -14384,7 +14384,9 @@ function loadText(t,title){
   if(!fresh&&typeof srcSnap==='function') srcSnap();   /* 붙여넣은 글의 ↶ 되돌리기로 살릴 수 있게 */
   /* 글을 통째로 바꾸면 새 발췌(새 id) — 앞 발췌는 📁 모음에 그대로 남는다 */
   if(!fresh&&typeof XHist!=='undefined') XHist.touchNow();
-  change(d=>{ if(!fresh) d.id='d'+uid(6); d.raw=t; if(title&&!d.title) d.title=title; d.marks=[]; d.breaks=[]; d.bov={}; d.boxBreaks=[]; });
+  change(d=>{ if(!fresh) d.id='d'+uid(6); d.raw=t;
+    /* 다른 글로 통째로 바꿨으면 앞 글 제목도 두지 않는다 (제목이 앞 글 것으로 남던 것) */
+    if(!fresh){ d.title=title||''; delete d.ttl; delete d.clipT; } else if(title&&!d.title) d.title=title; d.marks=[]; d.breaks=[]; d.bov={}; d.boxBreaks=[]; });
   S.page=0;
   if(fresh) onFreshText();
   refreshPanes(['content']); const ti=$('#docTitle'); if(ti) ti.value=S.doc.title||'';
@@ -14543,9 +14545,13 @@ function carryLook(d,prev){
   if(Array.isArray(d.panels)) d.panels=d.panels.filter(x=>!appBgPart(x));
   return d;
 }
+/* 넘어온 제목은 적힌 그대로 — 파일 이름에 못 쓰는 글자(? : \" …)는 저장할 때만 뺀다 */
+function clipTitle(c){ return String((c&&c.title)||'').replace(/\s+/g,' ').trim().slice(0,200); }
+/* 같은 글을 다시 넘겼으면: 편집은 그대로 두고, 여기서 직접 고치지 않은 제목만 새로 온 것으로 */
+function sameClipTitle(d,c){ const t=clipTitle(c); if(!d||!t||t===d.title) return false; if(d.title&&d.title!==d.clipT) return false; d.title=d.clipT=t; return true; }
 function docFromClip(c,prev,keep){
   const d=carryLook(newDoc(c.text||''),prev);
-  d.title=safeName(c.title||'');
+  d.title=d.clipT=clipTitle(c);
   /* 넘겨준 방(앱 · 확장): 프사 방 연결(avFor)이 이 글에서 쓸 프사를 고른다 */
   if(c.room&&typeof c.room==='object'){ const t=v=>String(v||'').slice(0,300); const rm={url:t(c.room.url),chat:t(c.room.chat),room:t(c.room.room)}; if(rm.url||rm.chat||rm.room) d.room=rm; }
   /* 테마를 정해 보낸 발췌는 그 테마 그대로 — 새 글이라도 기본 테마로 바꾸지 않는다 */
@@ -14667,6 +14673,7 @@ async function boot(){
     const c=startClip=ENV.ext?await Store.get('clip:'+ENV.clip):await Bridge.clip(ENV.clip);
     if(c&&(ENV.tx||c.mode==='text')){ ENV.tx=true; TX.pendingClip=c; }   /* 텍스트 발췌로 온 것 */
     else if(c&&!sameClip(doc,c)){ doc=docFromClip(c,doc,true); freshClip=true; }
+    else if(c) sameClipTitle(doc,c);
     /* 주소에서 clip 을 지워, 새로고침해도 같은 글로 다시 덮어쓰지 않게 */
     if(c&&!ENV.ext){ try{ const u=new URL(location.href); u.searchParams.delete('clip'); u.hash=u.hash.replace(/clip=[\w-]+&?/,'').replace(/^#$/,''); history.replaceState(null,'',u.pathname+u.search+u.hash); }catch(e){ history.replaceState(null,'',location.pathname+location.search); } }
   }
@@ -14848,7 +14855,7 @@ window.MM={
     setTimeout(()=>{ AppNote.check(clip); },1200);   /* 뷰어 앱 새 판 알림 */
     if(Mode.cur!=='img') Mode.set('img',true);
     /* 지금 편집 중인 것과 같은 글이면 그대로 (쓰던 테마 · 표시 · 스티커를 지키고) */
-    if(sameClip(S.doc,clip)){ setTab('content'); return true; }
+    if(sameClip(S.doc,clip)){ setTab('content'); if(sameClipTitle(S.doc,clip)){ refreshAll(); saveDoc(); } return true; }
     if(typeof XHist!=='undefined') await XHist.touchNow();   /* 앞 발췌의 마지막 판을 📁 모음에 */
     let d=docFromClip(clip,S.doc,true);
     S.doc=migrateDoc(d&&d.v?merge(newDoc(),d):newDoc());

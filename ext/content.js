@@ -371,7 +371,7 @@
       msgNodes, msgOf, spans, posKey, posFind, pageRGB, lookApply, picData,
       isCrack, isRofan, crackRoute, rfTurns, rfIsTrash,
       isTeapot, tpNodes, tpDelCheck, tpDelFrom,
-      title: () => (meta.title || docTitle() || document.title)
+      title: () => { metaRoom(); return meta.title || docTitle() || document.title; }
     });
     return T;
   }
@@ -531,7 +531,9 @@
     if (nt) { const show = !!(meta.userNote && !meta.user && !meta.typed.user); nt.hidden = !show; if (show) nt.firstChild.textContent = meta.userNote; }
   }
   async function loadMeta() {
+    metaRoom(); const k0 = metaKey;
     const m = await pageMeta().catch(() => ({}));
+    if (metaKey !== k0) return;   /* 받는 사이 다른 방으로 옮겼다 */
     if (!meta.typed.title && m.title) meta.title = m.title;
     if (!meta.typed.user) { meta.user = m.user || ''; meta.userGuess = m.userFrom === 'guess'; }
     meta.userNote = m.userNote || '';
@@ -689,7 +691,7 @@
       html = wrap === div ? div.innerHTML : wrap.outerHTML;
       if (html.length > 6e6) html = '';
     } catch (e) { html = ''; }
-    const clip = { text, html, title: document.title.replace(/\s*[|·\-–—]\s*[^|·\-–—]*$/, '').trim() || document.title, url: location.href };
+    const clip = { text, html, title: docTitle() || document.title, url: location.href };
     if (imgs.length) clip.imgs = imgs;
     if (meWait) clip.meWait = true;
     try { clipRs.set(clip, rs.map(r => r.cloneRange())); } catch (e) { }
@@ -777,7 +779,7 @@
   }
   async function roomOf() {
     const url = roomLink(); if (!url) return null;
-    let room = '', chat = '';
+    let room = '', chat = '', title = '';
     try {
       if (isCrack) { const o = await crackChat(crackRoute()); room = cl(o.title); chat = cl((o.story && o.story.name) || (o.character && o.character.name) || o.appliedCharacterName); }
       else if (isRofan) { const o = await rofanMeta(); room = cl(o.title); chat = cl(o.char); }
@@ -785,19 +787,22 @@
       else if (rule && !rule.partial) { const m = ruleMeta(rule); room = cl(m.title); chat = cl(m.char); }
     } catch (e) { }
     /* 직접 고쳐 쓴 방제가 있으면 그것 */
-    try { const r = await chrome.runtime.sendMessage({ type: 'txmeta-get', host: location.hostname, room: roomKey() }); if (r && r.room && r.room.title) room = cl(r.room.title); } catch (e) { }
-    return { url, room, chat };
+    try { const r = await chrome.runtime.sendMessage({ type: 'txmeta-get', host: location.hostname, room: roomKey() }); if (r && r.room && r.room.title) room = title = cl(r.room.title); } catch (e) { }
+    /* 글 제목(이미지 발췌도 텍스트 탭의 방제와 같게): 고쳐 쓴 방제 > wrtn 은 문서 제목(방마다 바뀐다), 다른 곳은 방 정보 */
+    title = (meta.typed.title && cl(meta.title)) || title || (isCrack ? cl(docTitle()) || room : room);
+    return { url, room, chat, title };
   }
   async function withRoom(clip) {
     if (!clip || clip.roomTried) return clip;
     let r = null; try { r = await roomOf(); } catch (e) { r = null; }
-    const c = Object.assign({}, clip, { roomTried: true }); if (r) c.room = r;
+    const c = Object.assign({}, clip, { roomTried: true }); if (r) { c.room = { url: r.url, room: r.room, chat: r.chat }; if (r.title) c.title = r.title; }
     if (clipRs.has(clip)) clipRs.set(c, clipRs.get(clip));
     if (clipNow === clip) clipNow = c;
     return c;
   }
   async function meReady(clip) { return withRoom(await meReady0(clip)); }
   async function meReady0(clip) {
+    metaRoom();
     if (!(isCrack || isTeapot) || !clip || !clip.meWait || clip.meTried) return clip;
     const rs = clipRs.get(clip); if (!rs || !rs.length) return clip;
     if (isTeapot) await (meta.user || meta.typed.user ? null : waitMax(loadMeta(), 3500)); else await crackPrepFor(rs);
@@ -1216,6 +1221,7 @@
   /* 대화 전체(시작 메시지 + 모든 턴의 내 글 · 고른 응답) */
   async function tpAll(tell) {
     if (!tpChatId()) return null;
+    metaRoom();
     const ms = await tpMessages(tell);
     const o = await tpMeta().catch(() => ({}));
     const user = (meta.typed.user && meta.user) || o.user || meta.user || '';
@@ -1302,9 +1308,19 @@
     else if (o && typeof o === 'object' && o.chat && typeof o.chat === 'object' && !o.chatProfile) o = Object.assign({}, o, o.chat);
     return (crackInfo[r.id] = o || {});
   }
+  /* 문서 제목에서 끝의 사이트 이름만 뗀다 — 이름을 아는 사이트이거나 이미 뗐으면 더 자르지 않는다 (「겨울 - 3화」 가 「겨울」 로 잘리던 것) */
   function docTitle() {
-    const t = String(document.title || '').replace(/\s*[|·\-–—]\s*(\uD06C\uB799|crack|wrtn|\uB93C\uD2BC)\s*$/i, '').replace(/\s*[|·\-–—]\s*[^|·\-–—]{1,20}$/, '').trim();
-    return /^(\uD06C\uB799|crack)$/i.test(t) ? '' : t;
+    const raw = String(document.title || '').trim();
+    const cut = raw.replace(/\s*[|·\-–—]\s*(\uD06C\uB799|crack|wrtn|\uB93C\uD2BC|\uB85C\uD310 *AI|rofan(\.?ai)?|teapot( ?chat)?|\uD2F0\uD31F(\uCC57)?)\s*$/i, '');
+    const t = (cut !== raw || isCrack || isRofan || isTeapot ? cut : raw.replace(/\s*[|·\-–—]\s*[^|·\-–—]{1,20}$/, '')).trim();
+    return /^(\uD06C\uB799|crack|\uB85C\uD310 *AI|teapot( ?chat)?|\uD2F0\uD31F(\uCC57)?)$/i.test(t) ? '' : t;
+  }
+  /* 방을 옮기면(페이지를 새로 읽지 않는 이동) 앞 방의 방제 · 이름 · 직접 고친 값을 버린다 */
+  let metaKey = '';
+  function metaRoom() {
+    const k = roomKey(); if (metaKey === k) return;
+    if (metaKey) { meta.title = ''; meta.user = ''; meta.char = ''; meta.userNote = ''; meta.userGuess = false; meta.typed = {}; }
+    metaKey = k;
   }
   async function pageMeta() {
     const out = { title: docTitle(), user: '', char: null, userFrom: '' };
@@ -1786,6 +1802,7 @@
     ms.forEach(m => { const ai = m && m.role !== 'user' && m.parentTurnId; if (ai && grp.length && grp[0].parentTurnId === m.parentTurnId) { grp.push(m); return; } flush(); if (ai) grp = [m]; else out.push(m); });
     flush();
     ms = out;
+    metaRoom();
     const pm = await pageMeta().catch(() => ({}));
     const user = (meta.typed.user && meta.user) || pm.user || meta.user || '', char = (meta.typed.char && meta.char) || pm.char || meta.char || '';
     const fill = t => { if (user) t = t.replace(/\{{1,2}\s*user\s*\}{1,2}/gi, user); if (char) t = t.replace(/\{{1,2}\s*char\s*\}{1,2}/gi, char); return t; };
@@ -2364,7 +2381,7 @@
     const r = sel.getRangeAt(0).getBoundingClientRect();
     if (!r.width && !r.height) return;
     clipNow = null; clearHL();
-    shownSig = sig;
+    shownSig = sig; metaRoom();
     if (isCrack) { crackRolesSoon(); if (!meta.user && !meta.typed.user && mePrepAt !== location.pathname) { mePrepAt = location.pathname; loadMeta(); } }
     if (isTeapot && !meta.user && !meta.typed.user && mePrepAt !== location.pathname) { mePrepAt = location.pathname; loadMeta(); }
     let ranged = false;

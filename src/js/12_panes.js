@@ -171,7 +171,7 @@ const SrcUndo=[];
 function srcSnap(){
   const d=S.doc; if(!d||!String(d.raw||'').trim()) return;
   const top=SrcUndo[SrcUndo.length-1]; if(top&&top.raw===d.raw) return;
-  SrcUndo.push(clone({raw:d.raw,title:d.title,marks:d.marks||[],breaks:d.breaks||[],bov:d.bov||{},boxBreaks:d.boxBreaks||[]}));
+  SrcUndo.push(clone({raw:d.raw,title:d.title,ttl:d.ttl||'',clipT:d.clipT||'',marks:d.marks||[],breaks:d.breaks||[],bov:d.bov||{},boxBreaks:d.boxBreaks||[]}));
   if(SrcUndo.length>15) SrcUndo.shift();
 }
 /* 붙여넣은 글 머리: 형식 · 문단 수, 지우기 · 되돌리기 단추 — 글을 쓰는 동안에도 (칸을 다시 그리지 않고) 맞춘다 */
