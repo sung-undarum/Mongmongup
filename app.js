@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.65-1eed4d31 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.66-a44cce3f (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.65-1eed4d31';
+const VERSION='1.13.66-a44cce3f';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -1640,7 +1640,7 @@ const T0={
   dlg:{color:'#1d1d1f',bold:false,italic:false,op:1,quote:'auto',addq:false,bub:false,tint:false,bubBg:'#f2f2f5',bubC:'',bubR:18,bubBw:0,bubBc:'#dddddd',bubPx:.75,bubPy:.45},
   nar:{color:'#58585e',bold:false,italic:false,op:1,indent:0,box:true,boxBg:'',bar:true,barC:''},   /* box · bar: 말풍선 테마의 지문 상자 바탕 · 왼쪽 줄 ('' = 말풍선 색 따라 자동) */
   tht:{color:'',bold:false,italic:true,op:.92},
-  sp:{avatar:true,name:true,shape:'circle',size:76,gap:18,nameFont:'',nameSize:24,nameW:700,nameColor:'char',nameGap:6,group:true,namePos:'top',sep:'|',userRight:false,avInit:false,autoTint:false},
+  sp:{avatar:true,name:true,shape:'circle',size:76,gap:18,nameFont:'',nameSize:24,nameW:700,nameColor:'char',nameGap:6,group:true,namePos:'top',sep:'|',userRight:false,avInit:false,avBg:'',autoTint:false},
   title:{show:false,text:'',font:'',size:54,color:'',weight:700,pos:'flow',align:'left',mx:90,my:80,gap:40},
   sign:{show:false,text:'{캐릭터} | {제작자}',font:'',size:22,color:'',pos:'br',mx:46,my:38,op:.75},
   frame:{on:false,inset:60,w:3,color:'#000000',radius:0},
@@ -3009,7 +3009,7 @@ function avatarEl0(info,ctx){
   if(info&&info.hideAv) return null;
   if(info&&info.av){ const im=el('img','mm-av'); im.src=info.av; im.alt=''; im.setAttribute('data-who',info.name); return im; }
   if(ctx.opt.noMissing) return null;
-  const d=el('div','mm-av ph'); const bg=info?info.color:'#c7c7cc'; d.style.background=bg; d.style.color=inkOn(bg); d.textContent=info&&ctx.th.sp.avInit?initials(info.name):''; if(info) d.setAttribute('data-who',info.name); return d;
+  const d=el('div','mm-av ph'); const bg=ctx.th.sp.avBg||(info?info.color:'#c7c7cc');   /* 기본 프사 색: 꾸미기에서 정한 색 → 캐릭터 색 */ d.style.background=bg; d.style.color=inkOn(bg); d.textContent=info&&ctx.th.sp.avInit?initials(info.name):''; if(info) d.setAttribute('data-who',info.name); return d;
 }
 /* 서명: {캐릭터}는 글에서 읽은 이름, {제작자}는 설정의 이름. 빈 칸은 그 마디째 빠지고, 다 비면 안 그린다 */
 function mainChars(ctx){
@@ -8970,6 +8970,7 @@ function paneStyle(){
     ]),ovGet,ovSet,b);
     b.appendChild(el('div','hint','미리보기에서 이름을 누르면 그 캐릭터 프사만 빼고, 꾹(두 번) 누르면 프로필을 고칩니다.'));
     more('speech',b,[
+      {p:'sp.avBg',l:'기본 프사 색',t:'color',empty:true,emptyLabel:'캐릭터 색',extra:extra,if:g=>g('sp.avatar')&&L!=='log',hint:'사진을 넣지 않은 캐릭터의 프사 바탕색'},
       {p:'sp.shape',l:'사진 모양',t:'seg',opts:[['circle','동그라미'],['round','둥근 네모'],['square','네모']],if:g=>g('sp.avatar')&&L!=='log'},
       {p:'sp.size',l:'사진 크기',t:'slider',min:30,max:180,step:1,u:'px',if:g=>g('sp.avatar')&&(L==='novel'||L==='ooc'||L==='prose')},
       {p:'sp.nameColor',l:'이름 색',t:'seg',opts:[['char','캐릭터 색'],[th.sp.nameColor==='char'?th.text.color:th.sp.nameColor,'한 색']],if:g=>g('sp.name')},

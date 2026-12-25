@@ -1382,6 +1382,7 @@ function paneStyle(){
     ]),ovGet,ovSet,b);
     b.appendChild(el('div','hint','미리보기에서 이름을 누르면 그 캐릭터 프사만 빼고, 꾹(두 번) 누르면 프로필을 고칩니다.'));
     more('speech',b,[
+      {p:'sp.avBg',l:'기본 프사 색',t:'color',empty:true,emptyLabel:'캐릭터 색',extra:extra,if:g=>g('sp.avatar')&&L!=='log',hint:'사진을 넣지 않은 캐릭터의 프사 바탕색'},
       {p:'sp.shape',l:'사진 모양',t:'seg',opts:[['circle','동그라미'],['round','둥근 네모'],['square','네모']],if:g=>g('sp.avatar')&&L!=='log'},
       {p:'sp.size',l:'사진 크기',t:'slider',min:30,max:180,step:1,u:'px',if:g=>g('sp.avatar')&&(L==='novel'||L==='ooc'||L==='prose')},
       {p:'sp.nameColor',l:'이름 색',t:'seg',opts:[['char','캐릭터 색'],[th.sp.nameColor==='char'?th.text.color:th.sp.nameColor,'한 색']],if:g=>g('sp.name')},
