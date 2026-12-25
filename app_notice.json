@@ -129,11 +129,19 @@
   ]
  },
  "teapotchat.com": {
-  "code": 26,
-  "name": "26",
+  "code": 27,
+  "name": "27",
   "own": 22,
-  "url": "https://drive.google.com/uc?export=download&id=1_ee90oaNHt6ythy6QLZHS8HCoyyaMBoN",
+  "url": "https://drive.google.com/uc?export=download&id=1wiZ-mqzWCP63b5MA1Z44MRpVBdMMUGX6",
   "notes": [
+   {
+    "v": 27,
+    "t": "흰 응답칸만 뜨다 새로고침해서 보낸 글이 사라지면 입력칸에 되살려 줘요"
+   },
+   {
+    "v": 27,
+    "t": "마지막 응답 삭제는 티팟 삭제 기능으로 — 화면을 다시 불러오지 않아요"
+   },
    {
     "v": 26,
     "t": "OOC 폴더 키워드 — 담을 때 맞는 폴더로 저절로 나눠요"
