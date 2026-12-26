@@ -335,7 +335,7 @@ function scriptMix(t){
   return {ko:ko,fo:fo,foreign:fo>=3&&ko/(ko+fo)<.15,korean:ko>=2&&ko/(ko+fo)>.5};
 }
 /* 괄호 · 따옴표로 감싼 해석 줄 — 이 꼴이면 짧은 외국어(嗯…… · Hm.) · 짧은 해석(응……)도 뜻풀이로 본다 */
-const GLOSS_WRAP=/^[(（\[『「"“'‘]([\s\S]+)[)）\]』」"”'’]$/;
+const GLOSS_WRAP=/^[(（\[［『「"“'‘]([\s\S]+)[)）\]］』」"”'’]$/;
 function foreignFor(prev,line){
   const k=scriptMix(prev); if(k.foreign) return true;
   return k.fo>=1&&k.ko===0&&GLOSS_WRAP.test(String(line||'').trim());
@@ -354,6 +354,14 @@ function glossOf(prevText,line,loose){
   if(/다[.。!?…]/.test(inner)||/["“「『][^"”」』]+["”」』]/.test(inner)) return null;
   if(inner.length>Math.max(60,plen*1.8)) return null;
   return inner;
+}
+/* 줄 전체가 괄호인 한국어 줄이 바로 앞 외국어 줄의 번역인가 → 번역 글 | null.
+   보내는 쪽이 줄마다 같은 화자 이름을 붙였어도(이름 | 외국어 ↵ 이름 | (한국어)) · 따옴표가 없어 지문으로 읽힌 줄이어도 번역으로 붙인다 */
+const PAREN_LINE=/^[(（\[［][^()（）\[\]［］]+[)）\]］]$/;
+function parenGloss(prevText,line,named){   /* named: 두 줄에 같은 화자 이름이 붙어 있다 — 짧은 외국어(嗯… · Ja.)도 */
+  const t=String(line||'').trim(); if(!PAREN_LINE.test(t)) return null;
+  const f=scriptMix(prevText).foreign;
+  return f||(named&&foreignFor(prevText,t))?glossOf(prevText,t,!f):null;
 }
 /* 이름만 있는 짧은 줄 (다음 줄이 ‘: 대사’ 처럼 기호로 시작할 때 화자로 본다) */
 function nameLine(L){
@@ -831,6 +839,10 @@ function parseTextDoc(src,opt,known){
     if(pb&&pb.type==='p'&&pb.kind==='d'&&!pb.gloss&&!explicit&&foreignFor(pb.text,L)){
       const g=glossOf(pb.text,L,!scriptMix(pb.text).foreign);
       if(g){ pb.gloss=g; gap=false; continue; }
+    }
+    if(pb&&pb.type==='p'&&!pb.gloss&&!pb.plain&&(explicit?pb.explicit&&who===pb.who:pb.kind!=='d')){
+      const g=parenGloss(pb.text,text,explicit);
+      if(g){ pb.gloss=g; gap=false; rLast=null; continue; }
     }
     /* 외국어 대사 바로 뒤 같은 줄 괄호 속 한국어 뜻풀이:  "English…" (한국어…) → 대사 + 뜻풀이(다음 줄 뜻풀이와 같게) */
     let gl0=null;

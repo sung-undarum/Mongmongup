@@ -196,14 +196,19 @@ function txSpeakers(items){
     rLast=null;
     /* 외국어 대사 바로 뒤 한국어 뜻풀이 */
     if(it.kind!=='gloss'&&prevDlg&&(it.kind==='normal'||it.kind==='scene')&&scriptMix(prevDlg.text).foreign){
-      const g=glossOf(prevDlg.text,it.text);
-      if(g){ it.kind='gloss'; it.text=g; }
+      /* 이름이 붙은 줄이면 이름을 떼고 본다 — 앞 대사와 다른 사람이면 번역이 아니라 그 사람 대사 */
+      const r0=it.who?null:speakerOf(it.text,known,seps), w0=it.who||(r0&&r0.who&&r0.rest?txCanon(r0.who,known):'');
+      const g=w0&&w0!==prevDlg.who?null:glossOf(prevDlg.text,w0&&!it.who?r0.rest:it.text);
+      if(g){ it.kind='gloss'; it.text=g; it.who=''; }
     }
     if(it.kind==='gloss'){ prevDlg=null; out.push(it); return; }
-    prevDlg=null;
+    const pd=prevDlg; prevDlg=null;
     if(it.kind==='scene'){ lastScene=it; out.push(it); return; }
     if(it.kind!=='normal'){ out.push(it); return; }
     prevDlg=it;
+    /* 줄마다 같은 이름이 붙어 온 번역 줄: 이름 | 외국어 ↵ 이름 | (한국어) */
+    const asGloss=(who,text)=>{ const g=pd&&pd.who&&pd.who===who?parenGloss(pd.text,text,true):null; if(!g) return false; it.kind='gloss'; it.text=g; it.who=''; prevDlg=null; pend=''; rPend=null; out.push(it); return true; };
+    if(it.who&&asGloss(it.who,it.text)) return;
     if(it.who){ found[it.who]=(found[it.who]||0)+1; pend=''; out.push(it); return; }   /* 우리 파서가 이미 찾은 화자 */
     /* 이름만 있는 줄: 다음 대사의 화자 */
     const first=it.text.split('\n')[0], restLines=it.text.split('\n').slice(1).join('\n').trim();
@@ -221,6 +226,7 @@ function txSpeakers(items){
     if(lb&&restLines&&/^[“"「『‘'«*(]/.test(restLines)){ it.who=txCanon(lb,known); it.whoSrc='label'; it.pre=first; it.text=restLines; found[it.who]=(found[it.who]||0)+1; out.push(it); return; }
     const r=speakerOf(it.text,known,seps);
     if(r&&r.who&&r.rest){
+      if(asGloss(txCanon(r.who,known),r.rest)) return;
       it.who=txCanon(r.who,known); it.whoSrc='prefix'; it.pre=it.text.slice(0,it.text.length-r.rest.length); it.text=r.rest.trim();
       found[it.who]=(found[it.who]||0)+1;
     }else if(pend){ it.who=pend; it.whoSrc='label'; if(rPend){ rLast={rule:rPend,it:it}; prevDlg=null; } }
