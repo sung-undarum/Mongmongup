@@ -741,7 +741,7 @@ function paneTheme(){
   const g2=UI.grp('테마 만들기 · 나누기');
   const row=el('div','row wrap');
   row.appendChild(UI.btn('테마 편집 '+(S.ui.editTheme?'끄기':'켜기'),()=>toggleEditTheme(),S.ui.editTheme?'on':'ghost'));
-  row.appendChild(UI.btn('지금 테마를 새 테마로',async()=>{ const n=await Modal.prompt('새 테마 이름',(Themes.base(S.doc.theme).name||'테마')+' 사본'); if(n==null) return; const id=await Themes.saveAs(S.doc.theme,n); copyThemeDoc(S.doc,S.doc.theme,id); S.doc.theme=id; saveDoc(); refreshAll(); toast('새 테마를 만들었습니다'); }));
+  row.appendChild(UI.btn('지금 테마를 새 테마로',async()=>{ const n=await Modal.prompt('새 테마 이름',(Themes.base(S.doc.theme).name||'테마')+' 사본'); if(n==null) return; const id=await Themes.saveAs(S.doc.theme,n,S.doc,S.page); copyThemeDoc(S.doc,S.doc.theme,id); S.doc.theme=id; saveDoc(); refreshAll(); toast('새 테마를 만들었습니다'); }));
   row.appendChild(UI.btn('테마 파일 불러오기',async()=>{ const f=await pickFile('.json,application/json'); if(!f) return; try{ const o=JSON.parse(await readFile(f,'text')); const id=await Themes.importJson(o.theme||o); applyTheme(id); toast('테마를 불러왔습니다'); }catch(e){ toast('테마 파일을 읽지 못했습니다','warn'); } }));
   row.appendChild(UI.btn('지금 테마 파일로',()=>{ const t=merge(Themes.base(S.doc.theme),Themes.ov[S.doc.theme]||{}); delete t.builtin; downloadBlob(new Blob([JSON.stringify({mongmongup:'theme',theme:t},null,1)],{type:'application/json'}),safeName(t.name||'theme')+'.mmtheme.json'); }));
   g2.body.appendChild(row);
@@ -876,7 +876,7 @@ function bgBar(){
       const t=el('button','bgdot ico'+((th.scr.fit||'band')===q[0]?' on':''),'<i>'+ico(q[1])+'</i>'); t.title='사진 — '+q[2]; t.setAttribute('aria-label',q[2]);
       on(t,'click',()=>{ Themes.setOv(S.doc.theme,'scr.fit',q[0]); themeCommit(); bgBar(); }); b.appendChild(t);
     });
-    if(themePhoto(S.doc,th.id)&&th.sampleImg){ const rb=el('button','bgdot txt','기본 사진'); rb.title='이 테마의 기본 사진으로 되돌리기'; on(rb,'click',()=>resetPhoto()); resetPh=rb; }   /* 자리는 ‘기본 설정’ 옆 (아래에서 붙임) */
+    { const df=themeDef(th.id), own=df&&df.asset?!!(S.doc.photoT||{})[th.id]:themePhoto(S.doc,th.id)&&th.sampleImg; if(own){ const rb=el('button','bgdot txt','기본 사진'); rb.title='이 테마의 기본 사진으로 되돌리기'; on(rb,'click',()=>resetPhoto()); resetPh=rb; } }   /* 자리는 ‘기본 설정’ 옆 (아래에서 붙임) */
   }
   /* 사진 창(테마 것 · 더한 것)이 있으면: 그라데이션 얹기 켜고 끄기 */
   const pans=(th.panels||[]).map(p=>({fade:docPhoto(S.doc,S.doc.theme,p.slot).fade||p.fade})).concat((S.doc.panels||[]).map(p=>({fade:p.fade})));
@@ -1568,12 +1568,16 @@ function paneStyle(){
     UI.form([{p:'title.show',l:'제목',t:'toggle'}],ovGet,function(p,v,live){ ovSet(p,v,live); if(!live) setTimeout(paneStyle,0); },b);
     /* 제목 글: 처음엔 내용 탭의 제목이 그대로 — 여기서 바꾸면 이 글의 그림 제목만 바뀌고, 비우면 다시 내용 제목을 따라간다 */
     if(th.title.show){
-      const cur=String(S.doc.ttl||S.doc.title||'');
+      const fixT=Themes.fixedTitle(S.doc.theme), cur=String(S.doc.ttl||fixT||S.doc.title||'');
       b.appendChild(UI.fld('제목 글',UI.text(cur,v=>{
         const x=String(v||'').trim();
-        change(d=>{ if(!x||x===String(d.title||'').trim()) delete d.ttl; else d.ttl=x; });
+        change(d=>{ if(!x||(!fixT&&x===String(d.title||'').trim())) delete d.ttl; else d.ttl=x; });
         stySums();
       },{ph:'내용 탭의 제목을 따라갑니다'}),{hint:S.doc.ttl?'내용 탭 제목(‘'+(S.doc.title||'없음')+'’)과 다르게 이 그림에만 씁니다. 비우면 다시 내용 제목을 따라갑니다.':'처음엔 내용 탭에서 넣은 제목이 들어갑니다. 여기서 바꾸면 이 그림의 제목만 바뀝니다.'}));
+      if(fixT){
+        const fr=el('div','hint','이 테마에는 제목이 ‘'+esc(fixT)+'’(으)로 고정돼 있습니다. ');
+        fr.appendChild(UI.btn('고정 풀기',async()=>{ await Themes.freeTitle(S.doc.theme); scheduleRender(); paneStyle(); toast('이제 글마다 제 제목이 들어갑니다'); },'ghost sm')); b.appendChild(fr);
+      }
       UI.form([
         {p:'title.size',l:'제목 크기',t:'slider',min:12,max:120,step:1,u:'px'},
         {p:'title.weight',l:'제목 굵기',t:'slider',min:100,max:900,step:100}

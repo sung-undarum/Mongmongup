@@ -325,15 +325,35 @@ const Themes={
   },
   _persistOv:function(id){ Store.set('ov:'+id,{ov:this.ov[id]||{},t:Date.now()}); },
   /* 덧씌움을 새 테마로 굳힌다 */
-  saveAs:async function(id,name){
-    const t=merge(this.base(id),this.ov[id]||{});
+  /* 테마에 박힌 제목 글({제목} 자리가 없는 글) — 어느 글에서든 그 제목이 나온다 */
+  fixedTitle:function(id){ const x=String((this.eff(id).title||{}).text||'').trim(); return x&&!/\{제목\}/.test(x)?x:''; },
+  /* 제목 고정 풀기: 다시 글마다 제 제목 */
+  freeTitle:async function(id){
+    const o=this.ov[id]; if(o&&o.title){ delete o.title.text; prune(o); this._persistOv(id); }
+    if(!this.fixedTitle(id)) return;
+    if(this.user[id]){ const t=this.user[id]; t.title.text=''; t.t=Date.now(); await Store.set('theme:'+id,t); }
+    else{ this.setOv(id,'title.text','{제목}'); this._persistOv(id); }
+  },
+  /* doc 을 주면: 지금 글의 사진 · 효과를 새 테마의 기본값으로, 이 글의 제목은 테마가 아니라 글에 */
+  saveAs:async function(id,name,doc,pi){
+    const t=merge(this.base(id),this.ov[id]||{}), fx=doc?this.fixedTitle(id):'';
+    if(fx){ t.title.text=''; if(!doc.ttl&&fx!==String(doc.title||'').trim()) doc.ttl=fx; }
+    const mh=doc&&t.layout==='memo'?String((t.memo||{}).head||'').trim():'';   /* 메모의 제목 칸도 같게 */
+    if(mh){ t.memo.head=''; if(!doc.ttl&&mh!==String(doc.title||'').trim()) doc.ttl=mh; }
+    if(doc&&typeof bakeThemePhoto==='function') bakeThemePhoto(t,doc,id,pi);
     delete t.builtin;
     if(this.palText(Object.assign({},t,{id:id}))) t.palText=true;   /* 사진 색 글상자 테마의 사본도 글자 색은 사진 색에서 */
     t.id='u'+uid(6); t.name=name||((t.name||'테마')+' 사본'); t.ct=Date.now(); t.t=Date.now();
     this.user[t.id]=t;
     await Store.set('theme:'+t.id,t);
     /* 덧씌움도 그대로 옮긴다 — 직접 고른 글자 색 · 자동 여부가 사본에서도 같게 */
-    const o=this.ov[id]; if(o&&Object.keys(o).length){ this.ov[t.id]=JSON.parse(JSON.stringify(o)); this._persistOv(t.id); }
+    const o=this.ov[id]; if(o&&Object.keys(o).length){
+      const c=JSON.parse(JSON.stringify(o));
+      if(fx&&c.title) delete c.title.text;
+      if(mh&&c.memo) delete c.memo.head;
+      if(t.photo0){ if(c.bg) delete c.bg.photo; delete c.panels; }   /* 사진 효과는 방금 테마에 담았다 */
+      prune(c); this.ov[t.id]=c; this._persistOv(t.id);
+    }
     return t.id;
   },
   bake:async function(id){

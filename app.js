@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.66-a44cce3f (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.67-33b26b82 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.66-a44cce3f';
+const VERSION='1.13.67-33b26b82';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -1943,15 +1943,35 @@ const Themes={
   },
   _persistOv:function(id){ Store.set('ov:'+id,{ov:this.ov[id]||{},t:Date.now()}); },
   /* 덧씌움을 새 테마로 굳힌다 */
-  saveAs:async function(id,name){
-    const t=merge(this.base(id),this.ov[id]||{});
+  /* 테마에 박힌 제목 글({제목} 자리가 없는 글) — 어느 글에서든 그 제목이 나온다 */
+  fixedTitle:function(id){ const x=String((this.eff(id).title||{}).text||'').trim(); return x&&!/\{제목\}/.test(x)?x:''; },
+  /* 제목 고정 풀기: 다시 글마다 제 제목 */
+  freeTitle:async function(id){
+    const o=this.ov[id]; if(o&&o.title){ delete o.title.text; prune(o); this._persistOv(id); }
+    if(!this.fixedTitle(id)) return;
+    if(this.user[id]){ const t=this.user[id]; t.title.text=''; t.t=Date.now(); await Store.set('theme:'+id,t); }
+    else{ this.setOv(id,'title.text','{제목}'); this._persistOv(id); }
+  },
+  /* doc 을 주면: 지금 글의 사진 · 효과를 새 테마의 기본값으로, 이 글의 제목은 테마가 아니라 글에 */
+  saveAs:async function(id,name,doc,pi){
+    const t=merge(this.base(id),this.ov[id]||{}), fx=doc?this.fixedTitle(id):'';
+    if(fx){ t.title.text=''; if(!doc.ttl&&fx!==String(doc.title||'').trim()) doc.ttl=fx; }
+    const mh=doc&&t.layout==='memo'?String((t.memo||{}).head||'').trim():'';   /* 메모의 제목 칸도 같게 */
+    if(mh){ t.memo.head=''; if(!doc.ttl&&mh!==String(doc.title||'').trim()) doc.ttl=mh; }
+    if(doc&&typeof bakeThemePhoto==='function') bakeThemePhoto(t,doc,id,pi);
     delete t.builtin;
     if(this.palText(Object.assign({},t,{id:id}))) t.palText=true;   /* 사진 색 글상자 테마의 사본도 글자 색은 사진 색에서 */
     t.id='u'+uid(6); t.name=name||((t.name||'테마')+' 사본'); t.ct=Date.now(); t.t=Date.now();
     this.user[t.id]=t;
     await Store.set('theme:'+t.id,t);
     /* 덧씌움도 그대로 옮긴다 — 직접 고른 글자 색 · 자동 여부가 사본에서도 같게 */
-    const o=this.ov[id]; if(o&&Object.keys(o).length){ this.ov[t.id]=JSON.parse(JSON.stringify(o)); this._persistOv(t.id); }
+    const o=this.ov[id]; if(o&&Object.keys(o).length){
+      const c=JSON.parse(JSON.stringify(o));
+      if(fx&&c.title) delete c.title.text;
+      if(mh&&c.memo) delete c.memo.head;
+      if(t.photo0){ if(c.bg) delete c.bg.photo; delete c.panels; }   /* 사진 효과는 방금 테마에 담았다 */
+      prune(c); this.ov[t.id]=c; this._persistOv(t.id);
+    }
     return t.id;
   },
   bake:async function(id){
@@ -3058,8 +3078,13 @@ function addHex(a,b){
    예전 문서의 같이 쓰던 사진(doc.mainPhoto)은 그 테마에서 아직 고르지 않았을 때만 깔린다.
    위치 · 배율 · 흑백 · 폭 · 그라데이션도 테마마다 따로(doc.photoAdj['테마/칸']) */
 function photoAdjKey(themeId,slot){ return themeId+'/'+slot; }
+/* 내 테마의 기본 사진: 새 테마로 저장할 때의 사진과 그 자리 — t.photo0={asset, pos:{칸:{ox,oy,zoom,dx,dy}}} (효과는 테마의 bg.photo · panels 에).
+   이 글에서 그 테마에 사진을 따로 넣지 않았으면 이것을 쓴다. 사진이 저장소에서 지워졌으면 없는 것으로 */
+const POS_KEYS=['ox','oy','zoom','dx','dy'];
+function themeDef(themeId){ const p=Themes.exists(themeId)&&Themes.base(themeId).photo0; return p&&(!p.asset||Assets.info(p.asset))?p:null; }
 function themePhoto(doc,themeId){
-  const T=doc.photoT||{};
+  const T=doc.photoT||{}, D=themeDef(themeId);
+  if(D&&D.asset) return T[themeId]||D.asset;
   return Object.prototype.hasOwnProperty.call(T,themeId)?(T[themeId]||''):(doc.mainPhoto||'');
 }
 /* 나눈 장마다 따로 넣은 사진 — doc.pagePh[장 번호][열쇠] = {asset, ox, oy, zoom, dx, dy, filter, fade}.
@@ -3076,7 +3101,8 @@ function recFx(base,rec){
 }
 function docPhoto(doc,themeId,slot,pi){
   const adj=((doc.photoAdj||{})[photoAdjKey(themeId,slot)])||{};
-  const r=Object.assign({},adj,{asset:themePhoto(doc,themeId)});
+  const asset=themePhoto(doc,themeId), D=themeDef(themeId);
+  const r=Object.assign({},D&&asset===(D.asset||'')?(D.pos||{})[slot]:null,adj,{asset:asset});
   const ov=pagePhoto(doc,pi,photoAdjKey(themeId,slot));
   return ov?Object.assign(r,ov,{own:true}):r;
 }
@@ -3088,6 +3114,30 @@ function copyThemeDoc(d,from,to){
   if(d.photoAdj) Object.keys(d.photoAdj).forEach(k=>{ if(k.indexOf(pre)===0) d.photoAdj[to+'/'+k.slice(pre.length)]=cl(d.photoAdj[k]); });
   if(d.pagePh) Object.keys(d.pagePh).forEach(pi=>{ const P=d.pagePh[pi]; if(P) Object.keys(P).forEach(k=>{ if(k.indexOf(pre)===0) P[to+'/'+k.slice(pre.length)]=cl(P[k]); }); });
   if(d.rgnT&&d.rgnT[from]) d.rgnT[to]=cl(d.rgnT[from]);
+  /* 사진 · 효과가 새 테마의 기본값이 되었으면 이 글에 따로 둘 것이 없다 */
+  if(Themes.exists(to)&&Themes.base(to).photo0){ if(d.photoT) delete d.photoT[to]; const q=to+'/'; Object.keys(d.photoAdj||{}).forEach(k=>{ if(k.indexOf(q)===0) delete d.photoAdj[k]; }); }
+}
+/* 새 테마 t 에 지금 글(doc)의 from 테마 사진 · 자리 · 효과를 기본값으로 — 모든 장이 같이 쓰는 사진, 없으면 지금 보는 장의 사진 */
+function bakeThemePhoto(t,doc,from,pi){
+  const isBg=t.bg&&t.bg.type==='photo', slots=(isBg?['bg']:[]).concat((t.panels||[]).map(p=>p.slot).filter(Boolean));
+  if(!doc||!slots.length) return;
+  const page=themePhoto(doc,from)?null:slots.some(s=>{ const o=pagePhoto(doc,pi,photoAdjKey(from,s)); return !!(o&&o.asset); })?pi:null;
+  const D={asset:'',pos:{}};
+  slots.forEach(function(sl){
+    const ph=docPhoto(doc,from,sl,page), pos={};
+    if(!D.asset&&ph.asset) D.asset=ph.asset;
+    POS_KEYS.forEach(k=>{ if(ph[k]!=null&&ph[k]!=='') pos[k]=ph[k]; });
+    if(Object.keys(pos).length) D.pos[sl]=pos;
+    if(sl==='bg'){
+      const f=recFx(merge(T0.bg.photo,t.bg.photo||{}),ph);
+      t.bg.photo=Object.assign({},t.bg.photo||{},{filter:f.filter,duoA:f.duoA,duoB:f.duoB,th:f.th});
+      if(ph.pa&&/thresh|duo/.test(f.filter||'')) t.bg.photo.inv=!!ph.pinv;
+    }else{
+      const p=t.panels.find(x=>x.slot===sl);
+      Object.keys(ph).forEach(k=>{ if(k!=='asset'&&k!=='own'&&POS_KEYS.indexOf(k)<0&&ph[k]!=null&&ph[k]!=='') p[k]=ph[k]; });
+    }
+  });
+  t.photo0=D;
 }
 /* 판화 글 자리도 테마마다 */
 function rgnOf(doc,themeId){ return ((doc.rgnT||{})[themeId])||{}; }
@@ -8329,7 +8379,7 @@ function paneTheme(){
   const g2=UI.grp('테마 만들기 · 나누기');
   const row=el('div','row wrap');
   row.appendChild(UI.btn('테마 편집 '+(S.ui.editTheme?'끄기':'켜기'),()=>toggleEditTheme(),S.ui.editTheme?'on':'ghost'));
-  row.appendChild(UI.btn('지금 테마를 새 테마로',async()=>{ const n=await Modal.prompt('새 테마 이름',(Themes.base(S.doc.theme).name||'테마')+' 사본'); if(n==null) return; const id=await Themes.saveAs(S.doc.theme,n); copyThemeDoc(S.doc,S.doc.theme,id); S.doc.theme=id; saveDoc(); refreshAll(); toast('새 테마를 만들었습니다'); }));
+  row.appendChild(UI.btn('지금 테마를 새 테마로',async()=>{ const n=await Modal.prompt('새 테마 이름',(Themes.base(S.doc.theme).name||'테마')+' 사본'); if(n==null) return; const id=await Themes.saveAs(S.doc.theme,n,S.doc,S.page); copyThemeDoc(S.doc,S.doc.theme,id); S.doc.theme=id; saveDoc(); refreshAll(); toast('새 테마를 만들었습니다'); }));
   row.appendChild(UI.btn('테마 파일 불러오기',async()=>{ const f=await pickFile('.json,application/json'); if(!f) return; try{ const o=JSON.parse(await readFile(f,'text')); const id=await Themes.importJson(o.theme||o); applyTheme(id); toast('테마를 불러왔습니다'); }catch(e){ toast('테마 파일을 읽지 못했습니다','warn'); } }));
   row.appendChild(UI.btn('지금 테마 파일로',()=>{ const t=merge(Themes.base(S.doc.theme),Themes.ov[S.doc.theme]||{}); delete t.builtin; downloadBlob(new Blob([JSON.stringify({mongmongup:'theme',theme:t},null,1)],{type:'application/json'}),safeName(t.name||'theme')+'.mmtheme.json'); }));
   g2.body.appendChild(row);
@@ -8464,7 +8514,7 @@ function bgBar(){
       const t=el('button','bgdot ico'+((th.scr.fit||'band')===q[0]?' on':''),'<i>'+ico(q[1])+'</i>'); t.title='사진 — '+q[2]; t.setAttribute('aria-label',q[2]);
       on(t,'click',()=>{ Themes.setOv(S.doc.theme,'scr.fit',q[0]); themeCommit(); bgBar(); }); b.appendChild(t);
     });
-    if(themePhoto(S.doc,th.id)&&th.sampleImg){ const rb=el('button','bgdot txt','기본 사진'); rb.title='이 테마의 기본 사진으로 되돌리기'; on(rb,'click',()=>resetPhoto()); resetPh=rb; }   /* 자리는 ‘기본 설정’ 옆 (아래에서 붙임) */
+    { const df=themeDef(th.id), own=df&&df.asset?!!(S.doc.photoT||{})[th.id]:themePhoto(S.doc,th.id)&&th.sampleImg; if(own){ const rb=el('button','bgdot txt','기본 사진'); rb.title='이 테마의 기본 사진으로 되돌리기'; on(rb,'click',()=>resetPhoto()); resetPh=rb; } }   /* 자리는 ‘기본 설정’ 옆 (아래에서 붙임) */
   }
   /* 사진 창(테마 것 · 더한 것)이 있으면: 그라데이션 얹기 켜고 끄기 */
   const pans=(th.panels||[]).map(p=>({fade:docPhoto(S.doc,S.doc.theme,p.slot).fade||p.fade})).concat((S.doc.panels||[]).map(p=>({fade:p.fade})));
@@ -9156,12 +9206,16 @@ function paneStyle(){
     UI.form([{p:'title.show',l:'제목',t:'toggle'}],ovGet,function(p,v,live){ ovSet(p,v,live); if(!live) setTimeout(paneStyle,0); },b);
     /* 제목 글: 처음엔 내용 탭의 제목이 그대로 — 여기서 바꾸면 이 글의 그림 제목만 바뀌고, 비우면 다시 내용 제목을 따라간다 */
     if(th.title.show){
-      const cur=String(S.doc.ttl||S.doc.title||'');
+      const fixT=Themes.fixedTitle(S.doc.theme), cur=String(S.doc.ttl||fixT||S.doc.title||'');
       b.appendChild(UI.fld('제목 글',UI.text(cur,v=>{
         const x=String(v||'').trim();
-        change(d=>{ if(!x||x===String(d.title||'').trim()) delete d.ttl; else d.ttl=x; });
+        change(d=>{ if(!x||(!fixT&&x===String(d.title||'').trim())) delete d.ttl; else d.ttl=x; });
         stySums();
       },{ph:'내용 탭의 제목을 따라갑니다'}),{hint:S.doc.ttl?'내용 탭 제목(‘'+(S.doc.title||'없음')+'’)과 다르게 이 그림에만 씁니다. 비우면 다시 내용 제목을 따라갑니다.':'처음엔 내용 탭에서 넣은 제목이 들어갑니다. 여기서 바꾸면 이 그림의 제목만 바뀝니다.'}));
+      if(fixT){
+        const fr=el('div','hint','이 테마에는 제목이 ‘'+esc(fixT)+'’(으)로 고정돼 있습니다. ');
+        fr.appendChild(UI.btn('고정 풀기',async()=>{ await Themes.freeTitle(S.doc.theme); scheduleRender(); paneStyle(); toast('이제 글마다 제 제목이 들어갑니다'); },'ghost sm')); b.appendChild(fr);
+      }
       UI.form([
         {p:'title.size',l:'제목 크기',t:'slider',min:12,max:120,step:1,u:'px'},
         {p:'title.weight',l:'제목 굵기',t:'slider',min:100,max:900,step:100}
@@ -9891,7 +9945,7 @@ function themeEditor(box){
   const top=el('div','grp'); top.appendChild(ovNote());
   const sv=el('div','row wrap');
   if(!base.builtin) sv.appendChild(UI.btn('이 테마에 저장',async()=>{ await Themes.bake(S.doc.theme); refreshAll(); toast('저장했습니다'); },'primary sm'));
-  sv.appendChild(UI.btn('새 테마로 저장',async()=>{ const n=await Modal.prompt('새 테마 이름',(base.name||'테마')+' 사본'); if(n==null) return; const id=await Themes.saveAs(S.doc.theme,n); change(d=>{ copyThemeDoc(d,d.theme,id); d.theme=id; }); refreshAll(); toast('새 테마를 만들었습니다'); },base.builtin?'primary sm':'ghost sm'));
+  sv.appendChild(UI.btn('새 테마로 저장',async()=>{ const n=await Modal.prompt('새 테마 이름',(base.name||'테마')+' 사본'); if(n==null) return; const id=await Themes.saveAs(S.doc.theme,n,S.doc,S.page); change(d=>{ copyThemeDoc(d,d.theme,id); d.theme=id; }); refreshAll(); toast('새 테마를 만들었습니다'); },base.builtin?'primary sm':'ghost sm'));
   sv.appendChild(UI.btn(S.ui.guide?'가이드 끄기':'가이드 보기',()=>{ S.ui.guide=!S.ui.guide; refreshInspector(); scheduleRender(); },S.ui.guide?'on sm':'ghost sm'));
   top.appendChild(sv);
   top.appendChild(el('p','hint','미리보기의 파란 글상자를 끌어 옮기고, 양옆 손잡이로 폭을 바꿉니다. 가운데로 가까이 가면 붙습니다.')).style.marginTop='8px';
@@ -10064,7 +10118,7 @@ function themeEditor(box){
   const gx=G('제목 · 서명 · 액자','deco');
   form([
     {t:'h',l:'제목'},
-    {p:'title.show',l:'보이기',t:'toggle'},{p:'title.text',l:'글',t:'text',ph:'비우면 {제목} — 글의 제목',if:g=>g('title.show')},{p:'title.font',l:'글꼴',t:'font',inherit:'본문과 같게',if:g=>g('title.show')},
+    {p:'title.show',l:'보이기',t:'toggle'},{p:'title.text',l:'글',t:'text',ph:'비우면 글마다 제 제목',hint:'적으면 이 테마를 쓰는 모든 글에 이 제목이 들어갑니다',if:g=>g('title.show')},{p:'title.font',l:'글꼴',t:'font',inherit:'본문과 같게',if:g=>g('title.show')},
     {p:'title.size',l:'크기',t:'slider',min:10,max:200,step:1,u:'px',if:g=>g('title.show')},{p:'title.weight',l:'굵기',t:'seg',opts:[[400,'보통'],[700,'굵게']],if:g=>g('title.show')&&!fontVarRange(g('title.font')||g('text.font'))},{p:'title.weight',l:'굵기',t:'slider',min:100,max:900,step:10,def:700,if:g=>g('title.show')&&!!fontVarRange(g('title.font')||g('text.font'))},
     {p:'title.color',l:'색',t:'color',empty:true,extra:extra,if:g=>g('title.show')},
     {p:'title.pos',l:'자리',t:'select',opts:[['flow','글 위 (따라 흐름)'],['tl','왼쪽 위'],['tc','가운데 위'],['tr','오른쪽 위'],['ml','왼쪽 가운데'],['mc','정가운데'],['mr','오른쪽 가운데'],['bl','왼쪽 아래'],['bc','가운데 아래'],['br','오른쪽 아래']],if:g=>g('title.show')},

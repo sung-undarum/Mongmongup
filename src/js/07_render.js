@@ -227,8 +227,13 @@ function addHex(a,b){
    예전 문서의 같이 쓰던 사진(doc.mainPhoto)은 그 테마에서 아직 고르지 않았을 때만 깔린다.
    위치 · 배율 · 흑백 · 폭 · 그라데이션도 테마마다 따로(doc.photoAdj['테마/칸']) */
 function photoAdjKey(themeId,slot){ return themeId+'/'+slot; }
+/* 내 테마의 기본 사진: 새 테마로 저장할 때의 사진과 그 자리 — t.photo0={asset, pos:{칸:{ox,oy,zoom,dx,dy}}} (효과는 테마의 bg.photo · panels 에).
+   이 글에서 그 테마에 사진을 따로 넣지 않았으면 이것을 쓴다. 사진이 저장소에서 지워졌으면 없는 것으로 */
+const POS_KEYS=['ox','oy','zoom','dx','dy'];
+function themeDef(themeId){ const p=Themes.exists(themeId)&&Themes.base(themeId).photo0; return p&&(!p.asset||Assets.info(p.asset))?p:null; }
 function themePhoto(doc,themeId){
-  const T=doc.photoT||{};
+  const T=doc.photoT||{}, D=themeDef(themeId);
+  if(D&&D.asset) return T[themeId]||D.asset;
   return Object.prototype.hasOwnProperty.call(T,themeId)?(T[themeId]||''):(doc.mainPhoto||'');
 }
 /* 나눈 장마다 따로 넣은 사진 — doc.pagePh[장 번호][열쇠] = {asset, ox, oy, zoom, dx, dy, filter, fade}.
@@ -245,7 +250,8 @@ function recFx(base,rec){
 }
 function docPhoto(doc,themeId,slot,pi){
   const adj=((doc.photoAdj||{})[photoAdjKey(themeId,slot)])||{};
-  const r=Object.assign({},adj,{asset:themePhoto(doc,themeId)});
+  const asset=themePhoto(doc,themeId), D=themeDef(themeId);
+  const r=Object.assign({},D&&asset===(D.asset||'')?(D.pos||{})[slot]:null,adj,{asset:asset});
   const ov=pagePhoto(doc,pi,photoAdjKey(themeId,slot));
   return ov?Object.assign(r,ov,{own:true}):r;
 }
@@ -257,6 +263,30 @@ function copyThemeDoc(d,from,to){
   if(d.photoAdj) Object.keys(d.photoAdj).forEach(k=>{ if(k.indexOf(pre)===0) d.photoAdj[to+'/'+k.slice(pre.length)]=cl(d.photoAdj[k]); });
   if(d.pagePh) Object.keys(d.pagePh).forEach(pi=>{ const P=d.pagePh[pi]; if(P) Object.keys(P).forEach(k=>{ if(k.indexOf(pre)===0) P[to+'/'+k.slice(pre.length)]=cl(P[k]); }); });
   if(d.rgnT&&d.rgnT[from]) d.rgnT[to]=cl(d.rgnT[from]);
+  /* 사진 · 효과가 새 테마의 기본값이 되었으면 이 글에 따로 둘 것이 없다 */
+  if(Themes.exists(to)&&Themes.base(to).photo0){ if(d.photoT) delete d.photoT[to]; const q=to+'/'; Object.keys(d.photoAdj||{}).forEach(k=>{ if(k.indexOf(q)===0) delete d.photoAdj[k]; }); }
+}
+/* 새 테마 t 에 지금 글(doc)의 from 테마 사진 · 자리 · 효과를 기본값으로 — 모든 장이 같이 쓰는 사진, 없으면 지금 보는 장의 사진 */
+function bakeThemePhoto(t,doc,from,pi){
+  const isBg=t.bg&&t.bg.type==='photo', slots=(isBg?['bg']:[]).concat((t.panels||[]).map(p=>p.slot).filter(Boolean));
+  if(!doc||!slots.length) return;
+  const page=themePhoto(doc,from)?null:slots.some(s=>{ const o=pagePhoto(doc,pi,photoAdjKey(from,s)); return !!(o&&o.asset); })?pi:null;
+  const D={asset:'',pos:{}};
+  slots.forEach(function(sl){
+    const ph=docPhoto(doc,from,sl,page), pos={};
+    if(!D.asset&&ph.asset) D.asset=ph.asset;
+    POS_KEYS.forEach(k=>{ if(ph[k]!=null&&ph[k]!=='') pos[k]=ph[k]; });
+    if(Object.keys(pos).length) D.pos[sl]=pos;
+    if(sl==='bg'){
+      const f=recFx(merge(T0.bg.photo,t.bg.photo||{}),ph);
+      t.bg.photo=Object.assign({},t.bg.photo||{},{filter:f.filter,duoA:f.duoA,duoB:f.duoB,th:f.th});
+      if(ph.pa&&/thresh|duo/.test(f.filter||'')) t.bg.photo.inv=!!ph.pinv;
+    }else{
+      const p=t.panels.find(x=>x.slot===sl);
+      Object.keys(ph).forEach(k=>{ if(k!=='asset'&&k!=='own'&&POS_KEYS.indexOf(k)<0&&ph[k]!=null&&ph[k]!=='') p[k]=ph[k]; });
+    }
+  });
+  t.photo0=D;
 }
 /* 판화 글 자리도 테마마다 */
 function rgnOf(doc,themeId){ return ((doc.rgnT||{})[themeId])||{}; }
