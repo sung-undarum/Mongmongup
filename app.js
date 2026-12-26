@@ -1,9 +1,9 @@
-/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.67-33b26b82 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 먼백업 · 발췌 이미지 메이커 — 빌드 1.13.68-26000dc6 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL
    ============================================================ */
-const VERSION='1.13.67-33b26b82';
+const VERSION='1.13.68-26000dc6';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -1974,9 +1974,11 @@ const Themes={
     }
     return t.id;
   },
-  bake:async function(id){
+  /* doc 을 주면 지금 글의 사진 · 자리 · 효과도 이 테마의 기본값으로 (뒤에 dropBaked 로 글 쪽을 비운다) */
+  bake:async function(id,doc,pi){
     if(!this.user[id]) return this.saveAs(id);
     const t=merge(this.user[id],this.ov[id]||{}); t.t=Date.now();
+    if(doc&&typeof bakeThemePhoto==='function') bakeThemePhoto(t,doc,id,pi);
     this.user[id]=t; this.ov[id]={};
     await Store.setMany({['theme:'+id]:t,['ov:'+id]:{ov:{},t:Date.now()}});
     return id;
@@ -3115,7 +3117,12 @@ function copyThemeDoc(d,from,to){
   if(d.pagePh) Object.keys(d.pagePh).forEach(pi=>{ const P=d.pagePh[pi]; if(P) Object.keys(P).forEach(k=>{ if(k.indexOf(pre)===0) P[to+'/'+k.slice(pre.length)]=cl(P[k]); }); });
   if(d.rgnT&&d.rgnT[from]) d.rgnT[to]=cl(d.rgnT[from]);
   /* 사진 · 효과가 새 테마의 기본값이 되었으면 이 글에 따로 둘 것이 없다 */
-  if(Themes.exists(to)&&Themes.base(to).photo0){ if(d.photoT) delete d.photoT[to]; const q=to+'/'; Object.keys(d.photoAdj||{}).forEach(k=>{ if(k.indexOf(q)===0) delete d.photoAdj[k]; }); }
+  dropBaked(d,to);
+}
+function dropBaked(d,id){
+  if(!Themes.exists(id)||!Themes.base(id).photo0) return;
+  if(d.photoT) delete d.photoT[id];
+  const q=id+'/'; Object.keys(d.photoAdj||{}).forEach(k=>{ if(k.indexOf(q)===0) delete d.photoAdj[k]; });
 }
 /* 새 테마 t 에 지금 글(doc)의 from 테마 사진 · 자리 · 효과를 기본값으로 — 모든 장이 같이 쓰는 사진, 없으면 지금 보는 장의 사진 */
 function bakeThemePhoto(t,doc,from,pi){
@@ -9944,7 +9951,7 @@ function themeEditor(box){
   box.appendChild(h);
   const top=el('div','grp'); top.appendChild(ovNote());
   const sv=el('div','row wrap');
-  if(!base.builtin) sv.appendChild(UI.btn('이 테마에 저장',async()=>{ await Themes.bake(S.doc.theme); refreshAll(); toast('저장했습니다'); },'primary sm'));
+  if(!base.builtin) sv.appendChild(UI.btn('이 테마에 저장',async()=>{ const id=S.doc.theme; await Themes.bake(id,S.doc,S.page); change(d=>dropBaked(d,id)); refreshAll(); toast('저장했습니다'); },'primary sm'));
   sv.appendChild(UI.btn('새 테마로 저장',async()=>{ const n=await Modal.prompt('새 테마 이름',(base.name||'테마')+' 사본'); if(n==null) return; const id=await Themes.saveAs(S.doc.theme,n,S.doc,S.page); change(d=>{ copyThemeDoc(d,d.theme,id); d.theme=id; }); refreshAll(); toast('새 테마를 만들었습니다'); },base.builtin?'primary sm':'ghost sm'));
   sv.appendChild(UI.btn(S.ui.guide?'가이드 끄기':'가이드 보기',()=>{ S.ui.guide=!S.ui.guide; refreshInspector(); scheduleRender(); },S.ui.guide?'on sm':'ghost sm'));
   top.appendChild(sv);

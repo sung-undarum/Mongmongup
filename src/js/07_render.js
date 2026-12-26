@@ -264,7 +264,12 @@ function copyThemeDoc(d,from,to){
   if(d.pagePh) Object.keys(d.pagePh).forEach(pi=>{ const P=d.pagePh[pi]; if(P) Object.keys(P).forEach(k=>{ if(k.indexOf(pre)===0) P[to+'/'+k.slice(pre.length)]=cl(P[k]); }); });
   if(d.rgnT&&d.rgnT[from]) d.rgnT[to]=cl(d.rgnT[from]);
   /* 사진 · 효과가 새 테마의 기본값이 되었으면 이 글에 따로 둘 것이 없다 */
-  if(Themes.exists(to)&&Themes.base(to).photo0){ if(d.photoT) delete d.photoT[to]; const q=to+'/'; Object.keys(d.photoAdj||{}).forEach(k=>{ if(k.indexOf(q)===0) delete d.photoAdj[k]; }); }
+  dropBaked(d,to);
+}
+function dropBaked(d,id){
+  if(!Themes.exists(id)||!Themes.base(id).photo0) return;
+  if(d.photoT) delete d.photoT[id];
+  const q=id+'/'; Object.keys(d.photoAdj||{}).forEach(k=>{ if(k.indexOf(q)===0) delete d.photoAdj[k]; });
 }
 /* 새 테마 t 에 지금 글(doc)의 from 테마 사진 · 자리 · 효과를 기본값으로 — 모든 장이 같이 쓰는 사진, 없으면 지금 보는 장의 사진 */
 function bakeThemePhoto(t,doc,from,pi){

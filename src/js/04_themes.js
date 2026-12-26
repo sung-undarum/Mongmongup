@@ -356,9 +356,11 @@ const Themes={
     }
     return t.id;
   },
-  bake:async function(id){
+  /* doc 을 주면 지금 글의 사진 · 자리 · 효과도 이 테마의 기본값으로 (뒤에 dropBaked 로 글 쪽을 비운다) */
+  bake:async function(id,doc,pi){
     if(!this.user[id]) return this.saveAs(id);
     const t=merge(this.user[id],this.ov[id]||{}); t.t=Date.now();
+    if(doc&&typeof bakeThemePhoto==='function') bakeThemePhoto(t,doc,id,pi);
     this.user[id]=t; this.ov[id]={};
     await Store.setMany({['theme:'+id]:t,['ov:'+id]:{ov:{},t:Date.now()}});
     return id;

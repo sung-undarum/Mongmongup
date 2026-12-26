@@ -77,7 +77,7 @@ function themeEditor(box){
   box.appendChild(h);
   const top=el('div','grp'); top.appendChild(ovNote());
   const sv=el('div','row wrap');
-  if(!base.builtin) sv.appendChild(UI.btn('이 테마에 저장',async()=>{ await Themes.bake(S.doc.theme); refreshAll(); toast('저장했습니다'); },'primary sm'));
+  if(!base.builtin) sv.appendChild(UI.btn('이 테마에 저장',async()=>{ const id=S.doc.theme; await Themes.bake(id,S.doc,S.page); change(d=>dropBaked(d,id)); refreshAll(); toast('저장했습니다'); },'primary sm'));
   sv.appendChild(UI.btn('새 테마로 저장',async()=>{ const n=await Modal.prompt('새 테마 이름',(base.name||'테마')+' 사본'); if(n==null) return; const id=await Themes.saveAs(S.doc.theme,n,S.doc,S.page); change(d=>{ copyThemeDoc(d,d.theme,id); d.theme=id; }); refreshAll(); toast('새 테마를 만들었습니다'); },base.builtin?'primary sm':'ghost sm'));
   sv.appendChild(UI.btn(S.ui.guide?'가이드 끄기':'가이드 보기',()=>{ S.ui.guide=!S.ui.guide; refreshInspector(); scheduleRender(); },S.ui.guide?'on sm':'ghost sm'));
   top.appendChild(sv);
