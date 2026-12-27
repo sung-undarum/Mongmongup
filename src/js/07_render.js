@@ -174,11 +174,20 @@ function avatarEl(info,ctx){
   if(sh&&AV_SHAPE[sh]) n.style.borderRadius=(sh==='round'&&ctx.th.layout==='chat')?'38%':AV_SHAPE[sh];
   return n;
 }
+/* 기본 프사의 단색: 프로필에서 정한 이름 색 → 꾸미기의 ‘기본 프사 색’ → 테마에서 정한 이름 색(한 색 · 채팅의 이름 색) → 캐릭터 색.
+   이름이 ‘한 색’ 이면 프로필 색은 이름에도 안 쓰이므로 여기서도 건너뛴다 */
+function avatarBg(info,th){
+  const sp=th.sp, one=sp.nameColor&&sp.nameColor!=='char'?sp.nameColor:'';
+  if(info&&!info.auto&&!one) return info.color;
+  if(sp.avBg) return sp.avBg;
+  const nm=sp.name?one||(th.layout==='chat'&&th.chat&&th.chat.name2)||'':'';
+  return nm||(info?info.color:'#c7c7cc');
+}
 function avatarEl0(info,ctx){
   if(info&&info.hideAv) return null;
   if(info&&info.av){ const im=el('img','mm-av'); im.src=info.av; im.alt=''; im.setAttribute('data-who',info.name); return im; }
   if(ctx.opt.noMissing) return null;
-  const d=el('div','mm-av ph'); const bg=ctx.th.sp.avBg||(info?info.color:'#c7c7cc');   /* 기본 프사 색: 꾸미기에서 정한 색 → 캐릭터 색 */ d.style.background=bg; d.style.color=inkOn(bg); d.textContent=info&&ctx.th.sp.avInit?initials(info.name):''; if(info) d.setAttribute('data-who',info.name); return d;
+  const d=el('div','mm-av ph'); const bg=avatarBg(info,ctx.th); d.style.background=bg; d.style.color=inkOn(bg); d.textContent=info&&ctx.th.sp.avInit?initials(info.name):''; if(info) d.setAttribute('data-who',info.name); return d;
 }
 /* 서명: {캐릭터}는 글에서 읽은 이름, {제작자}는 설정의 이름. 빈 칸은 그 마디째 빠지고, 다 비면 안 그린다 */
 function mainChars(ctx){
