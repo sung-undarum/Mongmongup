@@ -60,7 +60,10 @@ function fitScale(w,h,want){
 }
 async function pageToCanvas(page,want,fontCss){
   /* 소수 높이(예: 812.4px)를 반올림하면 그림 아래 · 오른쪽에 투명한 1px 줄이 생길 수 있어 — 실제 크기로 재고 내림 */
-  const br=page.getBoundingClientRect(), w=br.width||page.offsetWidth, h=br.height||page.offsetHeight;
+  const br=page.getBoundingClientRect(), w=br.width||page.offsetWidth; let h=br.height||page.offsetHeight;
+  /* 바탕은 배율을 곱하기 전에 정수 높이로 맞춰 칠해진다 — 500.4px 를 3배로 뽑으면 1501 줄 중 1500 줄만 칠해져 아래에 빈 줄이 남는다.
+     장 높이부터 정수로 올려 끝까지 칠하게 */
+  if(Math.abs(h-Math.round(h))>.001){ h=Math.ceil(h); page.style.minHeight=h+'px'; } else h=Math.round(h);
   const s=fitScale(w,h,want);
   const W=Math.max(1,Math.floor(w*s+.01)), H=Math.max(1,Math.floor(h*s+.01));
   const xml=new XMLSerializer().serializeToString(page);
