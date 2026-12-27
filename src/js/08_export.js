@@ -63,7 +63,9 @@ async function pageToCanvas(page,want,fontCss){
   const br=page.getBoundingClientRect(), w=br.width||page.offsetWidth; let h=br.height||page.offsetHeight;
   /* 바탕은 배율을 곱하기 전에 정수 높이로 맞춰 칠해진다 — 500.4px 를 3배로 뽑으면 1501 줄 중 1500 줄만 칠해져 아래에 빈 줄이 남는다.
      장 높이부터 정수로 올려 끝까지 칠하게 */
-  if(Math.abs(h-Math.round(h))>.001){ h=Math.ceil(h); page.style.minHeight=h+'px'; } else h=Math.round(h);
+  h=Math.ceil(h-.01);
+  /* 화면(브라우저 확대 · 폰 배율)에서 잰 높이와 그림 속에서 다시 놓인 높이가 몇 분의 1px 다를 수 있어, 정수로 떨어졌을 때도 늘 못 박는다 */
+  page.style.minHeight=h+'px';
   const s=fitScale(w,h,want);
   const W=Math.max(1,Math.floor(w*s+.01)), H=Math.max(1,Math.floor(h*s+.01));
   const xml=new XMLSerializer().serializeToString(page);
