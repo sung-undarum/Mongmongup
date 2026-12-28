@@ -129,11 +129,15 @@
   ]
  },
  "teapotchat.com": {
-  "code": 31,
-  "name": "31",
+  "code": 33,
+  "name": "33",
   "own": 22,
-  "url": "https://drive.google.com/uc?export=download&id=1u2xf4-ZcoNdXDblh5rVg3eAtIvmdu7YN",
+  "url": "https://drive.google.com/uc?export=download&id=1mMY8OV79Stud4lOu6zqFimw_Peh9rMIo",
   "notes": [
+   {
+    "v": 33,
+    "t": "글을 드래그해도 복사 메뉴가 안 뜨던 것 고침"
+   },
    {
     "v": 31,
     "t": "JSX 카드도 화면 그대로 스크린샷돼요 — 접은 채로, 펼친 채로, 중간만도 돼요"
