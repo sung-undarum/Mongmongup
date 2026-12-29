@@ -1,11 +1,19 @@
 {
  "_": "뷰어 앱 새 판 알림. 열쇠 = 넘어온 글 주소의 서비스 도메인. code 0 = 끔. own = 앱이 스스로 알리는 첫 판(그 이상은 여기서 안 띄움). notes 는 v(그 줄이 들어간 판) · t(한 줄). vr = 탭만 열었을 때 서비스를 판 번호로 가릴 범위(겹치면 안 씀).",
  "wrtn.ai": {
-  "code": 102,
-  "name": "102",
+  "code": 103,
+  "name": "103",
   "own": 94,
-  "url": "https://drive.google.com/uc?export=download&id=1FFr3_7sIc5aEifOejMLycp9jGU7BT3Lu",
+  "url": "https://drive.google.com/uc?export=download&id=1SO8bes9hv65owrkeE7v5iyY7iaov2lDA",
   "notes": [
+   {
+    "v": 103,
+    "t": "이미지 발췌에서도 삭제 · 가리기 · 형광펜을 쓸 수 있어요 — 그대로 내보내기와 발췌기로 넘기기에 모두 반영돼요"
+   },
+   {
+    "v": 103,
+    "t": "글을 드래그해도 복사 메뉴가 안 뜨던 것 고침"
+   },
    {
     "v": 102,
     "t": "띄어쓰기만 다른 OOC도 중복으로 보고 안 담아요"
@@ -45,14 +53,6 @@
    {
     "v": 96,
     "t": "OOC 이름과 본문을 연필 하나로 수정"
-   },
-   {
-    "v": 96,
-    "t": "크랙 ☰ 메뉴 두 줄로 — 채팅방 목록이 더 보여요"
-   },
-   {
-    "v": 96,
-    "t": "같은 OOC 다시 보내도 중복으로 안 담겨요"
    }
   ],
   "vr": [
@@ -61,15 +61,23 @@
   ]
  },
  "rofan.ai": {
-  "code": 397,
-  "name": "397",
+  "code": 398,
+  "name": "398",
   "own": 393,
-  "url": "https://drive.google.com/uc?export=download&id=1G3qDrbEnCXHMua_3gijyZSezwajDXUQz",
+  "url": "https://drive.google.com/uc?export=download&id=1YaovfRA0EUhN-wCfbFBSpxvsdHNTb5BX",
   "vr": [
    300,
    9999
   ],
   "notes": [
+   {
+    "v": 398,
+    "t": "이미지 발췌에서도 삭제 · 가리기 · 형광펜을 쓸 수 있어요 — 그대로 내보내기와 발췌기로 넘기기에 모두 반영돼요"
+   },
+   {
+    "v": 398,
+    "t": "글을 드래그해도 복사 메뉴가 안 뜨던 것 고침"
+   },
    {
     "v": 397,
     "t": "띄어쓰기 · 줄바꿈만 다른 OOC 도 같은 것으로 봐요 — 다시 담지 않고 확인 창도 안 떠요"
