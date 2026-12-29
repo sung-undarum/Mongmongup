@@ -137,11 +137,27 @@
   ]
  },
  "teapotchat.com": {
-  "code": 33,
-  "name": "33",
+  "code": 34,
+  "name": "34",
   "own": 22,
-  "url": "https://drive.google.com/uc?export=download&id=1mMY8OV79Stud4lOu6zqFimw_Peh9rMIo",
+  "url": "https://drive.google.com/uc?export=download&id=1ahJfyrCSKaNm5Na-kZ3NC9GRbupOluSQ",
   "notes": [
+   {
+    "v": 34,
+    "t": "여러 장으로 캡처할 때 JSX 카드가 마지막 하나만 나오던 것 고침"
+   },
+   {
+    "v": 34,
+    "t": "펼친 JSX 카드가 캡처에서 빠지던 것 고침 — 화면 밖 카드도 불러와서 찍어요(카드가 많으면 조금 걸려요)"
+   },
+   {
+    "v": 34,
+    "t": "삭제 표시를 쓰면 캡처 맨 앞 · 맨 끝의 카드나 사진이 지워지던 것 고침"
+   },
+   {
+    "v": 34,
+    "t": "글 선택이 막힌 카드도 스크린샷 바를 열면 길게 눌러 시작점 · 종료점을 찍을 수 있어요"
+   },
    {
     "v": 33,
     "t": "글을 드래그해도 복사 메뉴가 안 뜨던 것 고침"
