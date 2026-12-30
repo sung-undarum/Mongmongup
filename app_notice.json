@@ -137,11 +137,15 @@
   ]
  },
  "teapotchat.com": {
-  "code": 34,
-  "name": "34",
+  "code": 37,
+  "name": "37",
   "own": 22,
-  "url": "https://drive.google.com/uc?export=download&id=1ahJfyrCSKaNm5Na-kZ3NC9GRbupOluSQ",
+  "url": "https://drive.google.com/uc?export=download&id=1fTggw9L2rHWy0Rv4Z9rWiQVvCZNBVS2n",
   "notes": [
+   {
+    "v": 37,
+    "t": "글을 드래그해도 복사 메뉴가 안 뜰 때가 있던 것 고침 — 입력칸의 붙여넣기 메뉴도 함께"
+   },
    {
     "v": 34,
     "t": "여러 장으로 캡처할 때 JSX 카드가 마지막 하나만 나오던 것 고침"
